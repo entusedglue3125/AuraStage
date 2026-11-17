@@ -1,0 +1,16 @@
+Keyboard sound sets that come with Needle
+
+Each set was cut into single key presses and releases from the recordings below, trimmed where each
+sound dies away, faded at both ends and evened out in loudness. Nothing else was changed.
+
+Office (folder: office)
+  "Keyboard Soundpack #1 – Typing and Single Keystrokes" by unicaegames
+  Cherry KC 1000, recorded with a Shure SM7B
+  https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes
+  License: CC0 1.0 (public domain) — https://creativecommons.org/publicdomain/zero/1.0/
+
+Retro (folder: retro)
+  "Single Key Press Sounds" by eklee and qubodup (the "Old" key presses)
+  based on https://freesound.org/people/eklee/sounds/158057/ and /158058/
+  https://opengameart.org/content/single-key-press-sounds
+  License: CC BY 3.0 — https://creativecommons.org/licenses/by/3.0/

@@ -1,0 +1,16 @@
+[package]
+name = "needle-mpris"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+needle-core = { path = "../needle-core" }
+tokio = { workspace = true }
+zbus = { workspace = true }
+serde = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+
+[lib]
+name = "needle_mpris"
+path = "src/lib.rs"

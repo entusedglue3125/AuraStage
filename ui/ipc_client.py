@@ -1,0 +1,162 @@
+"""
+Needle IPC Client: connects to needled Unix Domain Socket.
+"""
+
+import json
+import os
+import socket
+from typing import Any, Dict, Optional
+
+
+class NeedleIpcClient:
+    """Client for communicating with the needled daemon over a Unix Domain Socket."""
+
+    def __init__(self, socket_path: Optional[str] = None):
+        if socket_path:
+            self.socket_path = socket_path
+        elif "XDG_RUNTIME_DIR" in os.environ:
+            self.socket_path = os.path.join(
+                os.environ["XDG_RUNTIME_DIR"], "needle-linux.sock"
+            )
+        else:
+            user = os.environ.get("USER", "default")
+            self.socket_path = f"/tmp/needle-linux-{user}.sock"
+
+    def is_daemon_running(self) -> bool:
+        """Check if daemon socket exists and is accepting connections."""
+        if not os.path.exists(self.socket_path):
+            return False
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(0.2)
+                s.connect(self.socket_path)
+                return True
+        except Exception:
+            return False
+
+    def send_request(self, action: str, payload: Any = None) -> Dict[str, Any]:
+        """Send a JSON request to needled and return the response."""
+        req = {"action": action}
+        if payload is not None:
+            req["payload"] = payload
+
+        if not os.path.exists(self.socket_path):
+            return {"status": "error", "data": "Daemon not running"}
+
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(1.0)
+                s.connect(self.socket_path)
+                req_bytes = json.dumps(req).encode("utf-8")
+                s.sendall(req_bytes)
+                data = s.recv(16384)
+                if not data:
+                    return {"status": "error", "data": "Empty response"}
+                return json.loads(data.decode("utf-8"))
+        except Exception as e:
+            return {"status": "error", "data": str(e)}
+
+    def get_state(self) -> Optional[Dict[str, Any]]:
+        """Fetch current NowPlaying state."""
+        resp = self.send_request("get_state")
+        if resp.get("status") == "ok":
+            return resp.get("data")
+        return None
+
+    def get_lyrics(self) -> Dict[str, Any]:
+        """Fetch current lyrics line and timing."""
+        resp = self.send_request("get_lyrics")
+        if resp.get("status") == "ok":
+            return resp.get("data", {})
+        return {}
+
+    def get_weather(self) -> Optional[Dict[str, Any]]:
+        """Fetch cached weather forecast."""
+        resp = self.send_request("get_weather")
+        if resp.get("status") == "ok":
+            return resp.get("data")
+        return None
+
+    def get_diary(self) -> Dict[str, Any]:
+        """Fetch listening diary statistics."""
+        resp = self.send_request("get_diary")
+        if resp.get("status") == "ok":
+            return resp.get("data", {})
+        return {}
+
+    def get_settings(self) -> Dict[str, Any]:
+        """Fetch application settings."""
+        resp = self.send_request("get_settings")
+        if resp.get("status") == "ok":
+            return resp.get("data", {})
+        return {}
+
+    def save_settings(self, settings: Dict[str, Any]) -> bool:
+        """Save application settings."""
+        resp = self.send_request("save_settings", settings)
+        return resp.get("status") == "ok"
+
+    def player_action(self, action: str) -> bool:
+        """Trigger a player action (e.g. 'play_pause', 'next', 'previous')."""
+        # Try daemon IPC request
+        resp = self.send_request("player_action", action)
+        if resp.get("status") == "ok":
+            return True
+
+        # Redundant D-Bus fallback directly to MPRIS player(s)
+        action_map = {
+            "play_pause": "PlayPause",
+            "play": "Play",
+            "pause": "Pause",
+            "next": "Next",
+            "previous": "Previous",
+            "stop": "Stop",
+        }
+        method = action_map.get(action)
+        if method:
+            import subprocess
+            try:
+                subprocess.run(
+                    [
+                        "dbus-send",
+                        "--session",
+                        "--type=method_call",
+                        "--dest=org.mpris.MediaPlayer2.spotify",
+                        "/org/mpris/MediaPlayer2",
+                        f"org.mpris.MediaPlayer2.Player.{method}",
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=0.5,
+                )
+                return True
+            except Exception:
+                pass
+        return False
+
+    def seek(self, offset_us: int) -> bool:
+        """Seek player by offset microseconds."""
+        import subprocess
+        try:
+            subprocess.run(
+                [
+                    "dbus-send",
+                    "--session",
+                    "--type=method_call",
+                    "--dest=org.mpris.MediaPlayer2.spotify",
+                    "/org/mpris/MediaPlayer2",
+                    "org.mpris.MediaPlayer2.Player.Seek",
+                    f"int64:{offset_us}",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=0.5,
+            )
+            return True
+        except Exception:
+            return False
+
+    def play_sound(self, key_type: str = "down") -> bool:
+        """Trigger a keycap sound effect ('down' or 'up')."""
+        resp = self.send_request("play_sound", {"key_type": key_type})
+        return resp.get("status") == "ok"

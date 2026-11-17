@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/needle-core",
+    "crates/needle-mpris",
+    "crates/needle-lyrics",
+    "crates/needle-weather",
+    "crates/needle-beat",
+    "crates/needle-tray",
+    "crates/needle-diary",
+    "crates/needle-browser",
+    "crates/needle-sounds",
+    "crates/needle-daemon",
+]
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+thiserror = "2"
+dirs = "6"
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

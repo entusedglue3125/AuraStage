@@ -1,0 +1,30 @@
+{
+  "version": "1.1.1",
+  "build": 13,
+  "highlights": [
+    {
+      "symbol": "capsule.fill",
+      "title": "A New Island",
+      "text": "Bigger, in liquid glass, with bigger buttons. Set its size in Settings."
+    },
+    {
+      "symbol": "gearshape",
+      "title": "New Settings",
+      "text": "Calmer and clearer, with search, big choices and their own window buttons."
+    },
+    {
+      "symbol": "hand.tap",
+      "title": "Haptic Feedback",
+      "text": "Soft taps in the trackpad as you reach the island and drag a slider."
+    },
+    {
+      "symbol": "lock",
+      "title": "Lock Screen Glass",
+      "text": "The player on your lock screen in the same liquid glass."
+    }
+  ],
+  "added": [],
+  "fixed": [
+    "A few small things under the hood"
+  ]
+}

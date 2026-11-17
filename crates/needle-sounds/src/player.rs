@@ -1,0 +1,99 @@
+//! SoundPlayer: plays a randomised key-press or key-release sound from a set.
+
+use anyhow::Result;
+use rand::Rng;
+use std::path::PathBuf;
+use tracing::warn;
+
+/// Sound set configuration from set.json.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct SoundSet {
+    pub name: String,
+    pub detail: String,
+}
+
+pub struct SoundPlayer {
+    sounds_dir: PathBuf,
+    set_name: String,
+    down_count: usize,
+    up_count: usize,
+}
+
+impl SoundPlayer {
+    pub fn new(set_name: &str) -> Result<Self> {
+        let sounds_dir = dirs::data_local_dir()
+            .unwrap_or_else(|| PathBuf::from("~/.local/share"))
+            .join("needle-linux")
+            .join("sounds")
+            .join(set_name);
+
+        // Count available sounds.
+        let down_count = count_sound_files(&sounds_dir, "letter-down");
+        let up_count = count_sound_files(&sounds_dir, "letter-up");
+
+        Ok(Self {
+            sounds_dir,
+            set_name: set_name.to_string(),
+            down_count,
+            up_count,
+        })
+    }
+
+    /// Name of the active sound set (e.g. "office" or "retro").
+    #[must_use]
+    pub fn set_name(&self) -> &str {
+        &self.set_name
+    }
+
+    /// Play a random key-down sound (non-blocking).
+    pub fn play_down(&self) {
+        if self.down_count == 0 { return; }
+        let idx = rand::thread_rng().gen_range(1..=self.down_count);
+        let path = self.sounds_dir.join(format!("letter-down-{idx:02}.ogg"));
+        self.play_file(&path);
+    }
+
+    /// Play a random key-up sound (non-blocking).
+    pub fn play_up(&self) {
+        if self.up_count == 0 { return; }
+        let idx = rand::thread_rng().gen_range(1..=self.up_count);
+        let path = self.sounds_dir.join(format!("letter-up-{idx:02}.ogg"));
+        self.play_file(&path);
+    }
+
+    fn play_file(&self, path: &PathBuf) {
+        if !path.exists() {
+            return;
+        }
+        let path = path.clone();
+        // Spawn a quick thread for non-blocking audio playback.
+        std::thread::spawn(move || {
+            if let Err(e) = play_ogg(&path) {
+                warn!("Sound playback error: {e}");
+            }
+        });
+    }
+}
+
+fn count_sound_files(dir: &PathBuf, prefix: &str) -> usize {
+    (1..=50)
+        .take_while(|i| dir.join(format!("{prefix}-{i:02}.ogg")).exists())
+        .count()
+}
+
+fn play_ogg(path: &PathBuf) -> Result<()> {
+    // Use `paplay` (PulseAudio) or `pw-play` (PipeWire) or `aplay` as fallback.
+    let path_str = path.to_string_lossy();
+    for cmd in &["pw-play", "paplay", "aplay"] {
+        if std::process::Command::new(cmd)
+            .arg(&*path_str)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+        {
+            return Ok(());
+        }
+    }
+    warn!("No audio playback tool found (pw-play, paplay, aplay)");
+    Ok(())
+}
