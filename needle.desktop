@@ -2,7 +2,7 @@
 Name=Needle
 GenericName=Music Record Player Companion
 Comment=Your music in the island, on the lock screen and on the desktop. For Spotify, browsers and all MPRIS players.
-Exec=needle-ui
+Exec=/home/chakradhar/.local/bin/needle-ui
 Icon=needle
 Terminal=false
 Type=Application

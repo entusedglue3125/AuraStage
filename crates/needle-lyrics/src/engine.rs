@@ -10,6 +10,8 @@ use tracing::{debug, warn};
 #[derive(Debug, Clone)]
 struct CachedLyrics {
     key: (String, String, u64),
+    raw_lrc: String,
+    lyricsfile: Option<String>,
     lines: Vec<LrcLine>,
 }
 
@@ -48,21 +50,44 @@ impl LyricsEngine {
 
         // Fetch new lyrics.
         match fetch_lyrics(&self.client, title, artist, track.duration).await {
-            Ok(Some(lrc_text)) => {
-                let lines = parse_lrc(&lrc_text);
-                debug!(count = lines.len(), "Lyrics loaded");
+            Ok(Some(fetched)) => {
+                let raw_lrc = fetched.synced_lyrics.unwrap_or_default();
+                let lines = parse_lrc(&raw_lrc);
+                debug!(count = lines.len(), has_file = fetched.lyricsfile.is_some(), "Lyrics loaded");
                 let mut cache = self.cache.write().await;
-                *cache = Some(CachedLyrics { key, lines });
+                *cache = Some(CachedLyrics {
+                    key,
+                    raw_lrc,
+                    lyricsfile: fetched.lyricsfile,
+                    lines,
+                });
             }
             Ok(None) => {
                 debug!("No lyrics found");
                 let mut cache = self.cache.write().await;
-                *cache = Some(CachedLyrics { key, lines: vec![] });
+                *cache = Some(CachedLyrics {
+                    key,
+                    raw_lrc: String::new(),
+                    lyricsfile: None,
+                    lines: vec![],
+                });
             }
             Err(e) => {
                 warn!("Lyrics fetch error: {e}");
             }
         }
+    }
+
+    /// Return the raw LRC string if available.
+    pub async fn raw_lrc(&self) -> Option<String> {
+        let cache = self.cache.read().await;
+        Some(cache.as_ref()?.raw_lrc.clone())
+    }
+
+    /// Return the raw word-sync lyricsfile YAML if available.
+    pub async fn lyricsfile(&self) -> Option<String> {
+        let cache = self.cache.read().await;
+        cache.as_ref()?.lyricsfile.clone()
     }
 
     /// Return the current lyric line for a given playback position.

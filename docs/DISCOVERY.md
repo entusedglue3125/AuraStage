@@ -453,3 +453,60 @@ content.js  →  background.js  →  Native Messaging (app.needle.mac)
 | 1.0.9 | 2026-11-13 | Open from Applications/Spotlight → settings |
 | 1.1 | 2026-11-14 | Liquid glass island, new settings UI with search, haptic feedback, lock screen glass |
 | **1.1.1** | **2026-11-14** | **Small bug fixes (current)** |
+
+---
+
+## 16. Motion Graphics Engine & Shader Specifications (Extracted from Live Source)
+
+### 16.1 Aura Liquid Mesh Shader (GLSL)
+Extracted directly from `https://needlemac.com/in.js`:
+```glsl
+// A room of nothing but light: slow glows in an album's colours on its far wall, mirrored dimly in a dark floor
+vec3 auraRoom(vec2 s, float uAsp, float uSkyT) {
+  float fl = 1.0 - smoothstep(0.3, 0.33, s.y);   // 1 on the floor
+  vec2 p = vec2(s.x * uAsp / 1.6, mix(s.y, 0.63 - s.y, fl));
+  float t = uSkyT * 0.07;
+  vec3 col = vec3(0.1, 0.06, 0.26);
+  col = mix(col, vec3(0.34, 0.2, 0.86), 1.0 - smoothstep(0.0, 0.85, length((p - vec2(0.18 + 0.1 * sin(t), 0.82)) * vec2(1.0, 1.25))));
+  col = mix(col, vec3(0.92, 0.24, 0.62), (1.0 - smoothstep(0.0, 0.7, length((p - vec2(0.8 + 0.08 * cos(t * 1.3), 0.62)) * vec2(1.0, 1.2)))) * 0.92);
+  col = mix(col, vec3(1.0, 0.64, 0.32), (1.0 - smoothstep(0.0, 0.5, length((p - vec2(0.5 + 0.14 * sin(t * 0.7 + 1.0), 0.36)) * vec2(0.6, 1.7)))) * 0.9);
+  col *= mix(1.0, 0.42, fl);
+  return col * (1.0 - 0.3 * exp(-abs(s.y - 0.315) * 70.0));   // seam where wall meets floor
+}
+```
+
+### 16.2 Beat Glow Rim Specification
+- **Perimeter Ring:** Fixed border 1.5–2px, runs around the outer display edges.
+- **Audio Reactivity:** Driven by sub-bass energy ($20\text{Hz}-120\text{Hz}$) from live system audio FFT.
+- **Glow Blur:** `filter: blur(1.5cqw); opacity: calc(0.55 + var(--beat) * 0.35);`.
+- **Dynamic Wave:** Color gradient sampled from album dominant & accent palette orbiting clockwise at 360° per 4 bars.
+
+### 16.3 The 5 Kinetic Word-by-Word Lyric Styles
+1. **`Big Words`:**
+   - Massive kinetic typography filling the screen one word at a time.
+   - **Scatter Slider (0–100%):** Controls spatial random offset $\Delta x \in [-\text{scatter} \cdot 180\text{px}, \text{scatter} \cdot 180\text{px}]$, $\Delta y \in [-\text{scatter} \cdot 90\text{px}, \text{scatter} \cdot 90\text{px}]$.
+   - **Lean Slider (0–100%):** Controls rotation angle $\theta \in [-\text{lean} \cdot 15^\circ, \text{lean} \cdot 15^\circ]$.
+   - **Spring Physics:** Stiffness $k=300$, damping $d=24$, mass $m=1$. Word scales from 0.82 to 1.05 and settles at 1.0 on beat.
+2. **`Lines`:**
+   - Smooth Apple Music-style vertical scrolling list.
+   - Active line: $100\%$ opacity, crisp focus, word fill sweep.
+   - Inactive lines: blurred depth-of-field (`blur(4px)` to `blur(12px)`), opacity scaling from $0.25$ to $0.45$.
+3. **`Lens`:**
+   - Focal optical magnifying lens centered on active word.
+   - Chromatic aberration shader: separates RGB channels by $3-6\text{px}$ at lens perimeter.
+   - Magnification scale $1.25\times-1.4\times$.
+4. **`Stars`:**
+   - 3D parallax cosmic starfield/particle system (Three.js / WebGL).
+   - Lyrics spawn as glowing constellation text blocks floating in Z-depth.
+   - Bass beats send ripple pulses through the starfield.
+5. **`Terminal`:**
+   - Monospace cybernetic prompt (`JetBrains Mono` / `Courier`).
+   - Glitch typewriter effect with blinking block cursor `█`.
+   - Real-time telemetry: timestamp `[00:02:14.300]`, bitrate, sample rate, track duration.
+
+### 16.4 Key Sounds & Audio Parameters
+From `https://needlemac.com/keys.js`:
+- **Office Pack:** Cherry KC 1000 mechanical switch (`letter-down`: 12 variants, `letter-up`: 8 variants, gain: 0.75, space/enter pitch shift: 0.86).
+- **Retro Pack:** Vintage Typewriter (`letter-down`: 5 variants, `letter-up`: 1 variant, gain: 0.6).
+- **WPM Tracker:** Sliding window of 6 seconds, 5 keystrokes per word.
+

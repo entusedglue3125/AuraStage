@@ -1,0 +1,70 @@
+/**
+ * Needle Linux: Core Type Definitions for the GPU-accelerated motion graphics engine.
+ */
+
+export interface TrackState {
+  title: string;
+  artist: string;
+  album: string;
+  duration: number; // in seconds
+  position: number; // in seconds
+  playing: boolean;
+  artwork_url: string;
+  source?: string;
+}
+
+export interface LyricWord {
+  text: string;
+  start_ms: number;
+  end_ms: number;
+}
+
+export interface LyricLine {
+  text: string;
+  timestamp_ms: number;
+  words: LyricWord[];
+}
+
+export type LyricStyle = 'big_words' | 'lines' | 'lens' | 'stars' | 'terminal';
+export type BackgroundMode = 'black' | 'white' | 'album' | 'aura';
+export type ColorPreset = 'album' | 'monochrome' | 'orange' | 'neon' | 'sunset';
+export type TurntableMode = 'turntable' | 'sleeve' | 'aura';
+export type IslandShape = 'classic' | 'floating';
+export type IslandLook = 'glass' | 'black';
+
+export interface ColorPalette {
+  dominant: string;
+  accent: string;
+  secondary: string;
+  background: string;
+  text: string;
+}
+
+export interface AudioSpectrum {
+  bass: number; // 0.0 - 1.0
+  mid: number;  // 0.0 - 1.0
+  treble: number; // 0.0 - 1.0
+  beat: boolean;
+  energy: number; // overall RMS 0.0 - 1.0
+  bands: number[]; // 16 frequency bands
+}
+
+export interface NeedleMotionSettings {
+  style: LyricStyle;
+  background: BackgroundMode;
+  colorPreset: ColorPreset;
+  scatter: number; // 0 - 100
+  lean: number;    // 0 - 100
+  beatGlowEnabled: boolean;
+  turntableMode: TurntableMode;
+  islandShape: IslandShape;
+  islandLook: IslandLook;
+  weatherEnabled: boolean;
+}
+
+export interface WeatherData {
+  temp_c: number;
+  symbol: string;
+  condition: string;
+  hours: { hour_offset: number; temp_c: number; symbol: string }[];
+}

@@ -6,21 +6,31 @@ use tracing::debug;
 
 const LRCLIB_BASE: &str = "https://lrclib.net";
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct LrclibResponse {
     #[serde(rename = "syncedLyrics")]
     pub synced_lyrics: Option<String>,
     #[serde(rename = "plainLyrics")]
     pub plain_lyrics: Option<String>,
+    #[serde(rename = "hasWordSync")]
+    pub has_word_sync: Option<bool>,
+    pub lyricsfile: Option<String>,
 }
 
-/// Fetch synced LRC lyrics, falling back to plain lyrics or search query if no synced version is available.
+#[derive(Debug, Clone, Default)]
+pub struct FetchedLyrics {
+    pub synced_lyrics: Option<String>,
+    pub plain_lyrics: Option<String>,
+    pub lyricsfile: Option<String>,
+}
+
+/// Fetch synced LRC lyrics and word-sync lyricsfile from lrclib.net.
 pub async fn fetch_lyrics(
     client: &reqwest::Client,
     title: &str,
     artist: &str,
     duration: f64,
-) -> Result<Option<String>> {
+) -> Result<Option<FetchedLyrics>> {
     let dur_round = duration.round() as u64;
 
     // 1. Try exact match if duration > 0
@@ -36,11 +46,14 @@ pub async fn fetch_lyrics(
         if let Ok(resp) = client.get(&url).send().await {
             if resp.status().is_success() {
                 if let Ok(data) = resp.json::<LrclibResponse>().await {
-                    if let Some(synced) = data.synced_lyrics.filter(|s| !s.is_empty()) {
-                        return Ok(Some(synced));
-                    }
-                    if let Some(plain) = data.plain_lyrics.filter(|s| !s.is_empty()) {
-                        return Ok(Some(plain));
+                    let has_synced = data.synced_lyrics.as_ref().map(|s| !s.is_empty()).unwrap_or(false);
+                    let has_file = data.lyricsfile.as_ref().map(|s| !s.is_empty()).unwrap_or(false);
+                    if has_synced || has_file {
+                        return Ok(Some(FetchedLyrics {
+                            synced_lyrics: data.synced_lyrics,
+                            plain_lyrics: data.plain_lyrics,
+                            lyricsfile: data.lyricsfile,
+                        }));
                     }
                 }
             }
@@ -59,11 +72,14 @@ pub async fn fetch_lyrics(
         if resp.status().is_success() {
             if let Ok(list) = resp.json::<Vec<LrclibResponse>>().await {
                 for item in list {
-                    if let Some(synced) = item.synced_lyrics.filter(|s| !s.is_empty()) {
-                        return Ok(Some(synced));
-                    }
-                    if let Some(plain) = item.plain_lyrics.filter(|s| !s.is_empty()) {
-                        return Ok(Some(plain));
+                    let has_synced = item.synced_lyrics.as_ref().map(|s| !s.is_empty()).unwrap_or(false);
+                    let has_file = item.lyricsfile.as_ref().map(|s| !s.is_empty()).unwrap_or(false);
+                    if has_synced || has_file {
+                        return Ok(Some(FetchedLyrics {
+                            synced_lyrics: item.synced_lyrics,
+                            plain_lyrics: item.plain_lyrics,
+                            lyricsfile: item.lyricsfile,
+                        }));
                     }
                 }
             }

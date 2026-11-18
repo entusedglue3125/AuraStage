@@ -304,14 +304,20 @@ async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> R
             if let Some(track) = &state.track {
                 ctx.lyrics.load_for(track).await;
                 let current_line = ctx.lyrics.current_line(track.position).await;
+                let raw_lrc = ctx.lyrics.raw_lrc().await;
+                let lyricsfile = ctx.lyrics.lyricsfile().await;
                 IpcResponse::Ok(serde_json::json!({
                     "current_line": current_line,
                     "position": track.position,
+                    "raw_lrc": raw_lrc,
+                    "lyricsfile": lyricsfile,
                 }))
             } else {
                 IpcResponse::Ok(serde_json::json!({
                     "current_line": null,
                     "position": 0.0,
+                    "raw_lrc": null,
+                    "lyricsfile": null,
                 }))
             }
         }

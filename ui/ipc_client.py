@@ -45,11 +45,18 @@ class NeedleIpcClient:
 
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                s.settimeout(1.0)
+                s.settimeout(2.0)
                 s.connect(self.socket_path)
                 req_bytes = json.dumps(req).encode("utf-8")
                 s.sendall(req_bytes)
-                data = s.recv(16384)
+                s.shutdown(socket.SHUT_WR)
+                chunks = []
+                while True:
+                    part = s.recv(65536)
+                    if not part:
+                        break
+                    chunks.append(part)
+                data = b"".join(chunks)
                 if not data:
                     return {"status": "error", "data": "Empty response"}
                 return json.loads(data.decode("utf-8"))

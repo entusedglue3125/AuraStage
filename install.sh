@@ -36,14 +36,15 @@ SCRIPT_PATH="$(dirname "$(readlink -f "$0")")/../share/needle-linux"
 if [ ! -d "${SCRIPT_PATH}" ]; then
     SCRIPT_PATH="${HOME}/.local/share/needle-linux"
 fi
-export PYTHONPATH="${SCRIPT_PATH}/ui:${PYTHONPATH:-}"
-exec python3 "${SCRIPT_PATH}/ui/main.py" "$@"
+export PYTHONPATH="${SCRIPT_PATH}:${SCRIPT_PATH}/ui:${PYTHONPATH:-}"
+exec python3 "${SCRIPT_PATH}/ui/needle_stage.py" "$@"
 EOF
 chmod +x "${BIN_DIR}/needle-ui"
 
-# Copy python UI code to data directory
-mkdir -p "${DATA_DIR}/ui"
+# Copy python UI code and compiled web dist to data directory
+mkdir -p "${DATA_DIR}/ui" "${DATA_DIR}/web"
 cp -r "${SCRIPT_DIR}/ui/"*.py "${DATA_DIR}/ui/"
+cp -r "${SCRIPT_DIR}/web/dist" "${DATA_DIR}/web/"
 
 # 6. Install desktop entry and icon
 echo "-> Installing desktop entry and icon..."
