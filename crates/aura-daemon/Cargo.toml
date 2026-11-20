@@ -1,0 +1,35 @@
+[package]
+name = "aura-daemon"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "aurastaged"
+path = "src/main.rs"
+
+[dependencies]
+aura-core = { path = "../aura-core" }
+aura-mpris = { path = "../aura-mpris" }
+aura-lyrics = { path = "../aura-lyrics" }
+aura-weather = { path = "../aura-weather" }
+aura-beat = { path = "../aura-beat" }
+aura-diary = { path = "../aura-diary" }
+aura-tray = { path = "../aura-tray" }
+aura-sounds = { path = "../aura-sounds" }
+aura-browser = { path = "../aura-browser" }
+
+tokio = { workspace = true }
+zbus = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+dirs = { workspace = true }
+reqwest = { workspace = true }
+sha2 = "0.10"
+walkdir = "2"
+notify = "6"
+
+[dev-dependencies]
+tempfile = "3"

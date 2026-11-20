@@ -1,8 +1,8 @@
-# Needle Linux — Phased Sprint Implementation Plan
+# AuraStage — Phased Sprint Implementation Plan
 
 > **Document Version**: 1.0.0  
 > **Status**: APPROVED & READY FOR SPRINT EXECUTION  
-> **Target Release**: Needle Linux v1.0.0  
+> **Target Release**: AuraStage v1.0.0  
 > **Standard**: Zero vague descriptions, concrete Rust types, explicit file paths, and verifiable acceptance criteria for every phase.
 
 ---
@@ -11,7 +11,7 @@
 
 ```mermaid
 gantt
-    title Needle Linux Implementation Roadmap
+    title AuraStage Implementation Roadmap
     dateFormat  YYYY-MM-DD
     section Core Infrastructure
     Phase 0: Workspace Scaffold & CI          :done,    p0, 2026-11-18, 2d
@@ -39,25 +39,25 @@ gantt
 Establish the Cargo workspace, cross-cutting error handling, logging, common directories helper, development scripts, and strict GitHub Actions CI workflow.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/Cargo.toml` (Updated root workspace)
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-core/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-core/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-core/src/error.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-core/src/dirs.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-core/src/events.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/.github/workflows/ci.yml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/scripts/setup-dev.sh`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/rustfmt.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/clippy.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/Cargo.toml` (Updated root workspace)
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-core/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-core/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-core/src/error.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-core/src/dirs.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-core/src/events.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/.github/workflows/ci.yml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/scripts/setup-dev.sh`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/rustfmt.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/clippy.toml`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-core/src/error.rs
+// crates/aura-core/src/error.rs
 use thiserror::Error;
 
 #[derive(Error, Debug)]
-pub enum NeedleError {
+pub enum AuraStageError {
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
     #[error("Serialization error: {0}")]
@@ -72,26 +72,26 @@ pub enum NeedleError {
     Config(String),
 }
 
-pub type Result<T> = std::result::Result<T, NeedleError>;
+pub type Result<T> = std::result::Result<T, AuraStageError>;
 
-// crates/needle-core/src/dirs.rs
+// crates/aura-core/src/dirs.rs
 use std::path::PathBuf;
 
-pub struct NeedleDirs;
+pub struct AuraStageDirs;
 
-impl NeedleDirs {
-    pub fn config_dir() -> PathBuf;           // ~/.config/needle-linux
-    pub fn data_dir() -> PathBuf;             // ~/.local/share/needle-linux
-    pub fn cache_dir() -> PathBuf;            // ~/.cache/needle-linux
-    pub fn runtime_socket_path() -> PathBuf;  // $XDG_RUNTIME_DIR/needle-linux.sock
-    pub fn artwork_cache_dir() -> PathBuf;    // ~/.cache/needle-linux/artwork
-    pub fn wallpaper_cache_dir() -> PathBuf;  // ~/.cache/needle-linux/wallpapers
+impl AuraStageDirs {
+    pub fn config_dir() -> PathBuf;           // ~/.config/aurastage
+    pub fn data_dir() -> PathBuf;             // ~/.local/share/aurastage
+    pub fn cache_dir() -> PathBuf;            // ~/.cache/aurastage
+    pub fn runtime_socket_path() -> PathBuf;  // $XDG_RUNTIME_DIR/aurastage.sock
+    pub fn artwork_cache_dir() -> PathBuf;    // ~/.cache/aurastage/artwork
+    pub fn wallpaper_cache_dir() -> PathBuf;  // ~/.cache/aurastage/wallpapers
     pub fn ensure_all_exist() -> std::io::Result<()>;
 }
 ```
 
 ### 4. Implementation Steps
-1. Populate `crates/needle-core/Cargo.toml` with `serde`, `serde_json`, `thiserror`, `tracing`, and `dirs`.
+1. Populate `crates/aura-core/Cargo.toml` with `serde`, `serde_json`, `thiserror`, `tracing`, and `dirs`.
 2. Implement directory resolution in `dirs.rs` respecting `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`, and `$XDG_RUNTIME_DIR`.
 3. Create `scripts/setup-dev.sh` to install system development headers (`libgtk-4-dev`, `libadwaita-1-dev`, `libpipewire-0.3-dev`, `libspa-0.2-dev`, `libasound2-dev`).
 4. Set up `.github/workflows/ci.yml` testing `cargo check`, `cargo test`, `cargo clippy -- -D warnings`, and `cargo fmt --check`.
@@ -99,7 +99,7 @@ impl NeedleDirs {
 ### 5. Acceptance Criteria
 - [ ] `cargo check --workspace` compiles clean with zero warnings.
 - [ ] `cargo test --workspace` passes.
-- [ ] `NeedleDirs::ensure_all_exist()` creates required directories with proper permissions (`0700`).
+- [ ] `AuraStageDirs::ensure_all_exist()` creates required directories with proper permissions (`0700`).
 
 ---
 
@@ -109,20 +109,20 @@ impl NeedleDirs {
 Build the headless MPRIS2 client with `zbus 5.0` to discover active desktop players, listen to track changes via D-Bus properties, poll positions at 500ms with exponential idle backoff, download/cache album art, and expose a `watch::Sender<NowPlayingState>`.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-mpris/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-mpris/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-mpris/src/client.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-mpris/src/discovery.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-mpris/src/poller.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-mpris/src/metadata.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-core/src/palette.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-mpris/tests/mpris_mock_test.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-mpris/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-mpris/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-mpris/src/client.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-mpris/src/discovery.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-mpris/src/poller.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-mpris/src/metadata.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-core/src/palette.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-mpris/tests/mpris_mock_test.rs`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-mpris/src/client.rs
-use needle_core::{NowPlayingState, TrackInfo, PlaybackStatus};
+// crates/aura-mpris/src/client.rs
+use aura_core::{NowPlayingState, TrackInfo, PlaybackStatus};
 use tokio::sync::watch;
 use zbus::Connection;
 
@@ -132,22 +132,22 @@ pub struct MprisManager {
 }
 
 impl MprisManager {
-    pub async fn new(state_tx: watch::Sender<NowPlayingState>) -> needle_core::Result<Self>;
-    pub async fn run_loop(self) -> needle_core::Result<()>;
-    pub async fn play_pause(&self) -> needle_core::Result<()>;
-    pub async fn next(&self) -> needle_core::Result<()>;
-    pub async fn previous(&self) -> needle_core::Result<()>;
-    pub async fn seek(&self, position_micros: i64) -> needle_core::Result<()>;
+    pub async fn new(state_tx: watch::Sender<NowPlayingState>) -> aura_core::Result<Self>;
+    pub async fn run_loop(self) -> aura_core::Result<()>;
+    pub async fn play_pause(&self) -> aura_core::Result<()>;
+    pub async fn next(&self) -> aura_core::Result<()>;
+    pub async fn previous(&self) -> aura_core::Result<()>;
+    pub async fn seek(&self, position_micros: i64) -> aura_core::Result<()>;
 }
 
-// crates/needle-mpris/src/metadata.rs
+// crates/aura-mpris/src/metadata.rs
 use std::collections::HashMap;
 use zbus::zvariant::Value;
 
 pub fn parse_mpris_metadata(raw: &HashMap<String, Value>) -> Option<TrackInfo>;
 pub async fn resolve_artwork(art_url: Option<&str>) -> Option<std::path::PathBuf>;
 
-// crates/needle-core/src/palette.rs
+// crates/aura-core/src/palette.rs
 use crate::AuraPalette;
 use std::path::Path;
 
@@ -161,7 +161,7 @@ pub async fn extract_palette(image_path: &Path) -> AuraPalette;
    - Status `Playing`: `tokio::time::interval(Duration::from_millis(500))`.
    - Status `Paused`: Inactive polling; relying purely on `PropertiesChanged`.
    - No players found: Exponential backoff `1s -> 2s -> 5s`.
-4. Implement `resolve_artwork` to fetch HTTP/HTTPS art asynchronously to `~/.cache/needle-linux/artwork/{sha256}.jpg` using `reqwest`.
+4. Implement `resolve_artwork` to fetch HTTP/HTTPS art asynchronously to `~/.cache/aurastage/artwork/{sha256}.jpg` using `reqwest`.
 5. Connect `extract_palette` using `color-thief` to extract primary, vibrant, and dark colors.
 
 ### 5. Acceptance Criteria
@@ -179,24 +179,24 @@ pub async fn extract_palette(image_path: &Path) -> AuraPalette;
 Implement the top-bar Island HUD window using GTK4, Libadwaita, and `gtk4-layer-shell`. The HUD must support closed pill mode (mini-vinyl + wave bars), open music card mode, hover expansion flare, and smooth size transitions.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/app.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/island/mod.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/island/window.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/island/mini_view.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/island/card_view.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/island/waveform.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/island/vinyl.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/resources/style.css`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/app.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/island/mod.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/island/window.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/island/mini_view.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/island/card_view.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/island/waveform.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/island/vinyl.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/resources/style.css`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-ui/src/island/window.rs
+// crates/aurastage/src/island/window.rs
 use gtk4::prelude::*;
 use gtk4_layer_shell::{Edge, Layer, LayerShell};
-use needle_core::NowPlayingState;
+use aura_core::NowPlayingState;
 use tokio::sync::watch;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -221,7 +221,7 @@ impl IslandWindow {
     pub fn update_now_playing(&self, state: &NowPlayingState);
 }
 
-// crates/needle-ui/src/island/waveform.rs
+// crates/aurastage/src/island/waveform.rs
 pub struct WaveformWidget {
     container: gtk4::Box,
     bars: [gtk4::Box; 4],
@@ -268,26 +268,26 @@ impl WaveformWidget {
 ## Phase 3: System Tray (SNI) & Settings Window
 
 ### 1. Objectives & Scope
-Implement the StatusNotifierItem system tray icon via `ksni` and the full Libadwaita settings window with preferences search, island shape/look toggles, and atomic JSON persistence to `~/.config/needle-linux/settings.json`.
+Implement the StatusNotifierItem system tray icon via `ksni` and the full Libadwaita settings window with preferences search, island shape/look toggles, and atomic JSON persistence to `~/.config/aurastage/settings.json`.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-tray/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-tray/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-tray/src/tray.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-core/src/settings.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/settings/mod.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/settings/window.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/settings/general_page.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/settings/island_page.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-tray/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-tray/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-tray/src/tray.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-core/src/settings.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/settings/mod.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/settings/window.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/settings/general_page.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/settings/island_page.rs`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-core/src/settings.rs
+// crates/aura-core/src/settings.rs
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct NeedleSettings {
+pub struct AuraStageSettings {
     pub island_shape: IslandShape,       // Classic (top-flush) vs Floating
     pub island_look: IslandLook,         // Glass vs Black
     pub beat_glow_enabled: bool,
@@ -301,26 +301,26 @@ pub struct NeedleSettings {
 
 pub struct SettingsStore {
     path: std::path::PathBuf,
-    current: NeedleSettings,
+    current: AuraStageSettings,
 }
 
 impl SettingsStore {
     pub fn load_or_default() -> Self;
     pub fn save_atomic(&self) -> std::io::Result<()>;
-    pub fn get(&self) -> &NeedleSettings;
-    pub fn update<F: FnOnce(&mut NeedleSettings)>(&mut self, f: F) -> std::io::Result<()>;
+    pub fn get(&self) -> &AuraStageSettings;
+    pub fn update<F: FnOnce(&mut AuraStageSettings)>(&mut self, f: F) -> std::io::Result<()>;
 }
 
-// crates/needle-tray/src/tray.rs
+// crates/aura-tray/src/tray.rs
 use ksni::{Tray, MenuItem, Handle};
 
-pub struct NeedleTrayItem {
+pub struct AuraStageTrayItem {
     title: String,
     status: String,
     is_playing: bool,
 }
 
-impl Tray for NeedleTrayItem {
+impl Tray for AuraStageTrayItem {
     fn id(&self) -> String;
     fn icon_name(&self) -> String;
     fn title(&self) -> String;
@@ -329,16 +329,16 @@ impl Tray for NeedleTrayItem {
 ```
 
 ### 4. Implementation Steps
-1. In `settings.rs`, implement `save_atomic` using `tempfile::NamedTempFile` and atomic rename to `~/.config/needle-linux/settings.json`.
+1. In `settings.rs`, implement `save_atomic` using `tempfile::NamedTempFile` and atomic rename to `~/.config/aurastage/settings.json`.
 2. In `tray.rs`, register the SNI item with actions: Play/Pause, Next, Previous, Toggle Island, Open Settings, Quit.
 3. In `settings/window.rs`, build an `adw::PreferencesWindow` with searchable sections: Island, Lock Screen, Desktop, Beat Glow, Wallpapers, Michael, Weather.
-4. Hook GTK toggle changes directly into `SettingsStore::update` and broadcast updates via `watch::Sender<NeedleSettings>`.
+4. Hook GTK toggle changes directly into `SettingsStore::update` and broadcast updates via `watch::Sender<AuraStageSettings>`.
 
 ### 5. Acceptance Criteria
 - [ ] Tray icon appears in GNOME / KDE / Waybar system tray.
 - [ ] Clicking tray menu items triggers expected playback actions.
 - [ ] Settings window displays with full Libadwaita styling and functional search.
-- [ ] Toggling settings updates `~/.config/needle-linux/settings.json` on disk instantly.
+- [ ] Toggling settings updates `~/.config/aurastage/settings.json` on disk instantly.
 
 ---
 
@@ -348,16 +348,16 @@ impl Tray for NeedleTrayItem {
 Monitor systemd-logind session lock signals via D-Bus and display a fullscreen, dark-ambient overlay featuring the spinning vinyl record (Record mode), full-screen artwork (Cover mode), and synchronized lyrics (Lyrics mode).
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/lockscreen/mod.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/lockscreen/overlay.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/lockscreen/record_mode.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/lockscreen/cover_mode.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/lockscreen/session_watcher.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/lockscreen/mod.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/lockscreen/overlay.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/lockscreen/record_mode.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/lockscreen/cover_mode.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/lockscreen/session_watcher.rs`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-ui/src/lockscreen/session_watcher.rs
+// crates/aurastage/src/lockscreen/session_watcher.rs
 use tokio::sync::watch;
 use zbus::Connection;
 
@@ -366,10 +366,10 @@ pub struct SessionWatcher {
 }
 
 impl SessionWatcher {
-    pub async fn run_monitor(lock_tx: watch::Sender<bool>) -> needle_core::Result<()>;
+    pub async fn run_monitor(lock_tx: watch::Sender<bool>) -> aura_core::Result<()>;
 }
 
-// crates/needle-ui/src/lockscreen/overlay.rs
+// crates/aurastage/src/lockscreen/overlay.rs
 use gtk4_layer_shell::{Layer, LayerShell};
 
 pub enum LockMode {
@@ -417,17 +417,17 @@ impl LockScreenOverlay {
 Create a transparent, borderless floating desktop companion placed on Wayland `Layer::Bottom` (directly above wallpaper) with shaped input masks allowing click-through except on interactive buttons.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/desktop/mod.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/desktop/window.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/desktop/turntable.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/desktop/sleeve.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/desktop/aura.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-ui/src/desktop/input_mask.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/desktop/mod.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/desktop/window.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/desktop/turntable.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/desktop/sleeve.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/desktop/aura.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aurastage/src/desktop/input_mask.rs`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-ui/src/desktop/window.rs
+// crates/aurastage/src/desktop/window.rs
 pub enum DesktopSceneMode {
     Turntable,
     Sleeve,
@@ -445,7 +445,7 @@ impl DesktopWidgetWindow {
     pub fn update_input_mask(&self);
 }
 
-// crates/needle-ui/src/desktop/input_mask.rs
+// crates/aurastage/src/desktop/input_mask.rs
 use cairo::Region;
 use gtk4::prelude::*;
 
@@ -473,21 +473,21 @@ pub fn compute_interactive_input_region(buttons: &[gtk4::Widget]) -> Region;
 Implement an asynchronous lyrics client querying `lrclib.net`, an LRC parser supporting both line and word-by-word timestamps, and 5 distinct visual styles in the UI.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-lyrics/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-lyrics/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-lyrics/src/client.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-lyrics/src/parser.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-lyrics/src/sync.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-ui/src/lyrics/mod.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-ui/src/lyrics/view.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-ui/src/lyrics/styles.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-lyrics/tests/parser_test.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-lyrics/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-lyrics/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-lyrics/src/client.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-lyrics/src/parser.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-lyrics/src/sync.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/src/lyrics/mod.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/src/lyrics/view.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/src/lyrics/styles.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-lyrics/tests/parser_test.rs`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-lyrics/src/parser.rs
-use needle_core::{LyricLine, LyricWord};
+// crates/aura-lyrics/src/parser.rs
+use aura_core::{LyricLine, LyricWord};
 
 pub struct LrcParser;
 
@@ -496,7 +496,7 @@ impl LrcParser {
     pub fn parse_plain(plain_content: &str) -> Vec<LyricLine>;
 }
 
-// crates/needle-lyrics/src/client.rs
+// crates/aura-lyrics/src/client.rs
 pub struct LrcLibClient {
     client: reqwest::Client,
 }
@@ -508,11 +508,11 @@ impl LrcLibClient {
         artist: &str,
         track: &str,
         duration_secs: u64,
-    ) -> needle_core::Result<Option<String>>;
+    ) -> aura_core::Result<Option<String>>;
 }
 
-// crates/needle-lyrics/src/sync.rs
-use needle_core::LyricsState;
+// crates/aura-lyrics/src/sync.rs
+use aura_core::LyricsState;
 use std::time::Duration;
 
 pub struct LyricsSynchronizer {
@@ -549,29 +549,29 @@ impl LyricsSynchronizer {
 Capture system audio monitor stream from PipeWire, process real-time 2048-sample FFTs to extract sub-bass, mid, and treble energy envelopes, and render an animated, color-matched glow around the outer screen edge with an empty input mask.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-beat/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-beat/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-beat/src/capture.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-beat/src/fft.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/crates/needle-beat/src/envelope.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-ui/src/glow/mod.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-ui/src/glow/overlay.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-ui/src/glow/renderer.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-beat/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-beat/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-beat/src/capture.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-beat/src/fft.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/crates/aura-beat/src/envelope.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/src/glow/mod.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/src/glow/overlay.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/src/glow/renderer.rs`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-beat/src/capture.rs
+// crates/aura-beat/src/capture.rs
 use tokio::sync::watch;
-use needle_core::BeatGlowState;
+use aura_core::BeatGlowState;
 
 pub struct PipewireStreamTap;
 
 impl PipewireStreamTap {
-    pub fn start_tap(beat_tx: watch::Sender<BeatGlowState>) -> needle_core::Result<()>;
+    pub fn start_tap(beat_tx: watch::Sender<BeatGlowState>) -> aura_core::Result<()>;
 }
 
-// crates/needle-beat/src/fft.rs
+// crates/aura-beat/src/fft.rs
 use rustfft::FftPlanner;
 use std::sync::Arc;
 
@@ -586,7 +586,7 @@ impl FftProcessor {
     pub fn compute_bands(&mut self, samples: &[f32]) -> (f32, f32, f32); // (bass, mid, treble)
 }
 
-// crates/needle-ui/src/glow/overlay.rs
+// crates/aurastage/src/glow/overlay.rs
 pub struct BeatGlowOverlay {
     window: gtk4::ApplicationWindow,
 }
@@ -620,25 +620,25 @@ impl BeatGlowOverlay {
 Acquire location coordinates asynchronously from GeoClue2 over D-Bus, query `api.met.no` for hourly forecast timeseries, and render the weather page in the Island HUD with swipe gesture navigation.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-weather/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-weather/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-weather/src/geoclue.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-weather/src/met_no.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-weather/src/cache.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-ui/src/island/weather_view.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-weather/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-weather/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-weather/src/geoclue.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-weather/src/met_no.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-weather/src/cache.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/src/island/weather_view.rs`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-weather/src/geoclue.rs
+// crates/aura-weather/src/geoclue.rs
 pub struct GeoClueClient;
 
 impl GeoClueClient {
-    pub async fn get_location() -> needle_core::Result<(f64, f64)>; // (lat, lon)
+    pub async fn get_location() -> aura_core::Result<(f64, f64)>; // (lat, lon)
 }
 
-// crates/needle-weather/src/met_no.rs
-use needle_core::WeatherState;
+// crates/aura-weather/src/met_no.rs
+use aura_core::WeatherState;
 
 pub struct MetNoClient {
     client: reqwest::Client,
@@ -646,10 +646,10 @@ pub struct MetNoClient {
 
 impl MetNoClient {
     pub fn new() -> Self;
-    pub async fn fetch_forecast(&self, lat: f64, lon: f64) -> needle_core::Result<WeatherState>;
+    pub async fn fetch_forecast(&self, lat: f64, lon: f64) -> aura_core::Result<WeatherState>;
 }
 
-// crates/needle-ui/src/island/weather_view.rs
+// crates/aurastage/src/island/weather_view.rs
 pub struct WeatherViewWidget {
     container: gtk4::Box,
 }
@@ -662,7 +662,7 @@ impl WeatherViewWidget {
 
 ### 4. Implementation Steps
 1. In `geoclue.rs`, connect to `org.freedesktop.GeoClue2` on the system bus. Request City-level accuracy.
-2. In `met_no.rs`, query MET Norway API with required `User-Agent: NeedleLinux/1.0.0` header.
+2. In `met_no.rs`, query MET Norway API with required `User-Agent: AuraStageLinux/1.0.0` header.
 3. Parse hourly timeseries extracting temperature, weather symbol code, and precipitation.
 4. Build `weather_view.rs` for the Island displaying current condition icon, temperature, city, high/low, and 6-hour forecast pills.
 5. Enable horizontal swipe gesture in the Island to slide between Music and Weather views.
@@ -678,21 +678,21 @@ impl WeatherViewWidget {
 ## Phase 9: Browser Extension & Native Messaging Host
 
 ### 1. Objectives & Scope
-Implement the lightweight `needle-browser-relay` binary, deploy native messaging host manifests for Chrome and Firefox, and adapt `background.js` and `content.js` to communicate video states and playback commands bi-directionally over the Unix domain socket.
+Implement the lightweight `aura-browser-relay` binary, deploy native messaging host manifests for Chrome and Firefox, and adapt `background.js` and `content.js` to communicate video states and playback commands bi-directionally over the Unix domain socket.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-browser/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-browser/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-browser/src/bin/relay.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-browser/src/protocol.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/scripts/install-browser-host.sh`
-- Updated `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/browser-extension/manifest.json`
-- Updated `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/browser-extension/background.js`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-browser/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-browser/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-browser/src/bin/relay.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-browser/src/protocol.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/scripts/install-browser-host.sh`
+- Updated `/home/chakradhar/.gemini/antigravity/scratch/aurastage/browser-extension/manifest.json`
+- Updated `/home/chakradhar/.gemini/antigravity/scratch/aurastage/browser-extension/background.js`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-browser/src/protocol.rs
+// crates/aura-browser/src/protocol.rs
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -726,15 +726,15 @@ pub struct BrowserCommand {
 ```
 
 ### 4. Implementation Steps
-1. Build `needle-browser-relay` to read length-prefixed JSON from `std::io::stdin`, forward to `~/.run/needle-linux.sock`, and return responses to `stdout`.
+1. Build `aura-browser-relay` to read length-prefixed JSON from `std::io::stdin`, forward to `~/.run/aurastage.sock`, and return responses to `stdout`.
 2. Write `scripts/install-browser-host.sh` installing:
-   - Chrome: `~/.config/google-chrome/NativeMessagingHosts/app.needle.linux.json`
-   - Firefox: `~/.mozilla/native-messaging-hosts/app.needle.linux.json`
-3. In `background.js`, set `api.runtime.sendNativeMessage('app.needle.linux', message)`.
-4. Handle incoming browser video in `needle-core` media aggregator with immediate takeover priority when playing.
+   - Chrome: `~/.config/google-chrome/NativeMessagingHosts/app.aurastage.linux.json`
+   - Firefox: `~/.mozilla/native-messaging-hosts/app.aurastage.linux.json`
+3. In `background.js`, set `api.runtime.sendNativeMessage('app.aurastage.linux', message)`.
+4. Handle incoming browser video in `aura-core` media aggregator with immediate takeover priority when playing.
 
 ### 5. Acceptance Criteria
-- [ ] `needle-browser-relay` successfully connects to the daemon Unix socket.
+- [ ] `aura-browser-relay` successfully connects to the daemon Unix socket.
 - [ ] Playing YouTube or Twitch in Chrome/Firefox updates Island HUD with video title, channel, and thumbnail.
 - [ ] Clicking Play/Pause or Skip in the Island immediately controls the browser video tab.
 
@@ -746,21 +746,21 @@ pub struct BrowserCommand {
 Integrate mechanical keyboard audio synthesis with `rodio`, real-time WPM calculation for Michael the Typing Buddy, local listening diary storage in `diary.json`, and the CDN wallpaper gallery.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-sounds/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-sounds/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-sounds/src/keyboard.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-sounds/src/player.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-sounds/src/wpm.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-diary/Cargo.toml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-diary/src/lib.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-diary/src/store.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-diary/src/stats.rs`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-ui/src/settings/wallpapers.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-sounds/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-sounds/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-sounds/src/keyboard.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-sounds/src/player.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-sounds/src/wpm.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-diary/Cargo.toml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-diary/src/lib.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-diary/src/store.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aura-diary/src/stats.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/src/settings/wallpapers.rs`
 
 ### 3. Key Rust Types & Signatures
 
 ```rust
-// crates/needle-sounds/src/player.rs
+// crates/aura-sounds/src/player.rs
 pub struct KeySoundPlayer {
     sink: rodio::Sink,
     office_down_samples: Vec<Vec<u8>>,
@@ -770,12 +770,12 @@ pub struct KeySoundPlayer {
 }
 
 impl KeySoundPlayer {
-    pub fn new() -> needle_core::Result<Self>;
+    pub fn new() -> aura_core::Result<Self>;
     pub fn play_key_down(&self, sound_set: &str);
     pub fn play_key_up(&self, sound_set: &str);
 }
 
-// crates/needle-sounds/src/wpm.rs
+// crates/aura-sounds/src/wpm.rs
 pub struct WpmCalculator {
     timestamps: std::collections::VecDeque<std::time::Instant>,
 }
@@ -785,7 +785,7 @@ impl WpmCalculator {
     pub fn current_wpm(&self) -> u32;
 }
 
-// crates/needle-diary/src/store.rs
+// crates/aura-diary/src/store.rs
 #[derive(Debug, Serialize, Deserialize)]
 pub struct DiaryRecord {
     pub id: String,
@@ -804,16 +804,16 @@ pub struct DiaryStore {
 
 impl DiaryStore {
     pub fn load_or_create() -> Self;
-    pub fn register_play(&mut self, track: &needle_core::TrackInfo) -> std::io::Result<()>;
+    pub fn register_play(&mut self, track: &aura_core::TrackInfo) -> std::io::Result<()>;
     pub fn weekly_hours_chart(&self) -> [f32; 7];
 }
 ```
 
 ### 4. Implementation Steps
-1. In `player.rs`, load bundled OGG sound samples from `~/.local/share/needle-linux/sounds/`.
+1. In `player.rs`, load bundled OGG sound samples from `~/.local/share/aurastage/sounds/`.
 2. In `keyboard.rs`, listen to evdev events (`/dev/input/event*`) or Wayland key portal, triggering randomized sample playback.
 3. In `wpm.rs`, calculate typing speed over a sliding 5-second window; update Michael sprite animation in the Island.
-4. In `diary/store.rs`, record songs played continuously for >= 30 seconds into `~/.local/share/needle-linux/diary.json`.
+4. In `diary/store.rs`, record songs played continuously for >= 30 seconds into `~/.local/share/aurastage/diary.json`.
 5. In `settings/wallpapers.rs`, query CDN wallpapers, display preview grid, and apply selected wallpaper to GNOME/KDE/Hyprland.
 
 ### 5. Acceptance Criteria
@@ -830,24 +830,24 @@ impl DiaryStore {
 Assemble release packaging, XDG desktop entry, D-Bus service declarations, an interactive `install.sh` installation script, and automated GitHub release pipelines producing release tarballs and Arch PKGBUILDs.
 
 ### 2. Files to Create
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/packaging/needle-linux.desktop`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/packaging/app.needle.linux.metainfo.xml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/packaging/install.sh`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/packaging/uninstall.sh`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/packaging/PKGBUILD`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/packaging/systemd/needle-linux.service`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/.github/workflows/release.yml`
-- `/home/chakradhar/.gemini/antigravity/scratch/needle-linux/tests/integration_tests.rs`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/packaging/aurastage.desktop`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/packaging/app.aurastage.linux.metainfo.xml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/packaging/install.sh`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/packaging/uninstall.sh`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/packaging/PKGBUILD`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/packaging/systemd/aurastage.service`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/.github/workflows/release.yml`
+- `/home/chakradhar/.gemini/antigravity/scratch/aurastage/tests/integration_tests.rs`
 
-### 3. Desktop Entry Specification (`packaging/needle-linux.desktop`)
+### 3. Desktop Entry Specification (`packaging/aurastage.desktop`)
 
 ```ini
 [Desktop Entry]
-Name=Needle
+Name=AuraStage
 GenericName=Music Companion
 Comment=Ambient music companion showing now-playing media in an island HUD, lock screen, and desktop widgets
-Exec=needle-linux
-Icon=needle-linux
+Exec=aurastage
+Icon=aurastage
 Terminal=false
 Type=Application
 Categories=AudioVideo;Audio;Player;Utility;
@@ -859,19 +859,19 @@ X-GNOME-Autostart-enabled=true
 ### 4. Implementation Steps
 1. Write `install.sh`:
    - Builds release binaries with `cargo build --release`.
-   - Copies `needle-linux` and `needle-browser-relay` to `~/.local/bin/`.
+   - Copies `aurastage` and `aura-browser-relay` to `~/.local/bin/`.
    - Installs desktop entry to `~/.local/share/applications/`.
    - Installs icons to `~/.local/share/icons/hicolor/`.
-   - Copies audio sound sets to `~/.local/share/needle-linux/sounds/`.
+   - Copies audio sound sets to `~/.local/share/aurastage/sounds/`.
    - Registers native messaging hosts for Chrome, Chromium, Brave, and Firefox.
-2. Set up `systemd/needle-linux.service` for user session auto-start:
+2. Set up `systemd/aurastage.service` for user session auto-start:
    ```ini
    [Unit]
-   Description=Needle Linux Music Companion
+   Description=AuraStage Music Companion
    PartOf=graphical-session.target
 
    [Service]
-   ExecStart=%h/.local/bin/needle-linux
+   ExecStart=%h/.local/bin/aurastage
    Restart=on-failure
 
    [Install]
@@ -881,6 +881,6 @@ X-GNOME-Autostart-enabled=true
 
 ### 5. Acceptance Criteria
 - [ ] `./packaging/install.sh` runs cleanly without root privileges, installing to user paths.
-- [ ] Needle launches from application launchers (Rofi, Wofi, GNOME Shell).
+- [ ] AuraStage launches from application launchers (Rofi, Wofi, GNOME Shell).
 - [ ] User systemd service starts and restarts cleanly.
 - [ ] Full end-to-end integration tests pass on GitHub Actions CI.

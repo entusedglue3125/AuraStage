@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine, TrackState } from '../../types/needle';
+import { AudioSpectrum, ColorPalette, LyricLine, TrackState } from '../../types/aurastage';
 
 interface TerminalModeProps {
   lines: LyricLine[];
@@ -65,7 +65,7 @@ export const TerminalMode: React.FC<TerminalModeProps> = ({
     <div className="w-full h-full flex flex-col justify-between p-12 font-mono text-left select-none pointer-events-none">
       {/* Top Telemetry Header */}
       <div className="flex flex-wrap justify-between items-center text-xs tracking-wider opacity-60 border-b border-white/10 pb-4">
-        <div>SYS::NEEDLE_LINUX_v1.1.1 // ENGINE: GPU_ACCELERATED</div>
+        <div>SYS::AURASTAGE_LINUX_v1.1.1 // ENGINE: GPU_ACCELERATED</div>
         <div>TIMESTAMP: [{currentTs} / {totalTs}]</div>
         <div>AUDIO::FFT_BASS: {spectrum.bass.toFixed(3)} | ENERGY: {(spectrum.energy * 100).toFixed(1)}%</div>
         <div className="text-emerald-400 font-bold">SPECTRUM: [{spectrumGraph}]</div>

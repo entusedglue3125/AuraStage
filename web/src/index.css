@@ -9,8 +9,10 @@
     padding: 0;
   }
 
-  body {
-    background-color: #000000;
+  html,
+  body,
+  #root {
+    background-color: transparent !important;
     color: #ffffff;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     overflow: hidden;
@@ -29,30 +31,121 @@
   scrollbar-width: none;
 }
 
-@keyframes spin-slow {
+/* ── GPU Layer Promotion ─────────────────────────────────────────────────── */
+.aura-word,
+.aura-line,
+.aura-bg {
+  will-change: transform, opacity;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+/* ── Kinetic Word Reveal (Soft & non-blinking) ───────────────────────────── */
+/* NEVER start from opacity 0 to prevent dark flashing/blinking on word shifts.
+   Soft 0.88 opacity with a subtle 0.97 scale gives fluid spring transition. */
+@keyframes wordReveal {
   from {
-    transform: rotate(0deg);
+    opacity: 0.88;
+    transform: scale(0.96) translateZ(0);
   }
   to {
-    transform: rotate(360deg);
+    opacity: 1;
+    transform: scale(1) translateZ(0);
   }
+}
+
+.animate-word-reveal {
+  animation: wordReveal 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ── Idle Note Float ─────────────────────────────────────────────────────── */
+@keyframes noteFloat {
+  0%, 100% { transform: translateY(0) scale(1) translateZ(0); opacity: 0.7; }
+  50%       { transform: translateY(-8px) scale(1.04) translateZ(0); opacity: 0.95; }
+}
+
+.animate-note-float {
+  animation: noteFloat 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+/* ── Static Spin ─────────────────────────────────────────────────────────── */
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
 }
 
 .animate-spin-slow {
   animation: spin-slow 8s linear infinite;
 }
 
-@keyframes fadeIn {
-  from {
+/* ── Smooth Spring Modal Animations ──────────────────────────────────────── */
+@keyframes modalEnter {
+  0% {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.94) translateY(8px) translateZ(0);
   }
-  to {
+  100% {
     opacity: 1;
-    transform: scale(1);
+    transform: scale(1) translateY(0) translateZ(0);
   }
 }
 
+@keyframes modalExit {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0) translateZ(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px) translateZ(0);
+  }
+}
+
+.animate-modal-enter {
+  animation: modalEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-modal-exit {
+  animation: modalExit 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ── Fade In ─────────────────────────────────────────────────────────────── */
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.96) translateZ(0); }
+  to   { opacity: 1; transform: scale(1) translateZ(0); }
+}
+
 .animate-fadeIn {
-  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ── Lines Mode Scroll Container ─────────────────────────────────────────── */
+.aura-lines-scroll {
+  scroll-behavior: auto;
+}
+
+/* ── Equalizer Bar ───────────────────────────────────────────────────────── */
+.aura-eq-bar {
+  will-change: height;
+  transform: translateZ(0);
+  transition: height 70ms cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* ── Modal Custom Scrollbar ──────────────────────────────────────────────── */
+.modal-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+.modal-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.modal-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 9999px;
+}
+.modal-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+.modal-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
 }

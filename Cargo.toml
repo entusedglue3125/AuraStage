@@ -1,16 +1,16 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/needle-core",
-    "crates/needle-mpris",
-    "crates/needle-lyrics",
-    "crates/needle-weather",
-    "crates/needle-beat",
-    "crates/needle-tray",
-    "crates/needle-diary",
-    "crates/needle-browser",
-    "crates/needle-sounds",
-    "crates/needle-daemon",
+    "crates/aura-core",
+    "crates/aura-mpris",
+    "crates/aura-lyrics",
+    "crates/aura-weather",
+    "crates/aura-beat",
+    "crates/aura-tray",
+    "crates/aura-diary",
+    "crates/aura-browser",
+    "crates/aura-sounds",
+    "crates/aura-daemon",
 ]
 
 [workspace.dependencies]

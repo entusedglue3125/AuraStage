@@ -1,26 +1,39 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
+  Cloud,
   CloudSun,
+  Droplets,
+  GripHorizontal,
+  Layers,
   Maximize2,
   Music2,
   Pause,
   Play,
+  RotateCcw,
   Settings,
   SkipBack,
   SkipForward,
+  Sun,
+  Wind,
 } from 'lucide-react';
-import { AudioSpectrum, ColorPalette, NeedleMotionSettings, TrackState } from '../../types/needle';
+import { ipcService } from '../../services/ipc';
+import { motionSync } from '../../services/motionSync';
+import { AudioSpectrum, ColorPalette, AuraStageMotionSettings, TrackState } from '../../types/aurastage';
 
 interface FloatingIslandProps {
   track: TrackState;
   palette: ColorPalette;
   spectrum: AudioSpectrum;
-  settings: NeedleMotionSettings;
+  settings: AuraStageMotionSettings;
+  isStandaloneWindow?: boolean;
+  isExpanded?: boolean;
+  onExpand?: () => void;
+  onCollapse?: () => void;
+  onOpenSettings?: () => void;
   onPlayPause: () => void;
   onNext: () => void;
   onPrevious: () => void;
   onSeek: (seconds: number) => void;
-  onToggleSettings: () => void;
   onToggleFullscreen?: () => void;
 }
 
@@ -35,89 +48,296 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   palette,
   spectrum,
   settings,
+  isStandaloneWindow = false,
+  isExpanded,
+  onExpand,
+  onCollapse,
+  onOpenSettings,
   onPlayPause,
   onNext,
   onPrevious,
   onSeek,
-  onToggleSettings,
   onToggleFullscreen,
 }) => {
-  const [expanded, setExpanded] = useState(false);
-  const [activeTab, setActiveTab] = useState<'player' | 'weather'>('player');
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const expanded = isStandaloneWindow && isExpanded !== undefined ? isExpanded : localExpanded;
 
-  const progressPercent = track.duration > 0 ? (track.position / track.duration) * 100 : 0;
+  const setExpanded = (val: boolean) => {
+    if (isStandaloneWindow) {
+      if (val) onExpand?.();
+      else onCollapse?.();
+    } else {
+      setLocalExpanded(val);
+    }
+  };
+
+  const [activeTab, setActiveTab] = useState<'player' | 'weather'>(() => {
+    try {
+      const p = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+      if (p.get('tab') === 'weather') return 'weather';
+    } catch {}
+    return 'player';
+  });
+
+  useEffect(() => {
+    (window as any).setIslandTab = (tab: 'player' | 'weather') => {
+      setActiveTab(tab);
+    };
+    const unsub = motionSync.onIslandTabChange(newTab => {
+      setActiveTab(newTab);
+    });
+    return () => unsub();
+  }, []);
+  const [isDesktopMode, setIsDesktopMode] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+
   const isFloating = settings.islandShape === 'floating';
   const isGlass = settings.islandLook === 'glass';
+  const progressPercent = track.duration > 0 ? (track.position / track.duration) * 100 : 0;
+
+  // Freely movable Dynamic Island position (with persistent localStorage memory)
+  const [pos, setPos] = useState<{ x: number; y: number }>(() => {
+    try {
+      const saved = localStorage.getItem('aurastage_island_position');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+          return parsed;
+        }
+      }
+    } catch {}
+    return {
+      x: typeof window !== 'undefined' ? window.innerWidth / 2 : 600,
+      y: isFloating ? 16 : 0,
+    };
+  });
+
+  // Query native window coordinates on mount if running as standalone floating window
+  useEffect(() => {
+    if (isStandaloneWindow) {
+      ipcService.getIslandPos().then(remotePos => {
+        if (remotePos) setPos(remotePos);
+      });
+    }
+  }, [isStandaloneWindow]);
+
+
+  // Native Mutter / X11 window dragging with hardware pointer tracking
+  const handleStartDrag = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    // Don't drag if clicking buttons, inputs, slider, etc.
+    if ((e.target as HTMLElement).closest('button, input, a, [role="button"]')) return;
+
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    let hasStartedDrag = false;
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const dist = Math.hypot(moveEvent.clientX - startClientX, moveEvent.clientY - startClientY);
+      if (!hasStartedDrag && dist > 4) {
+        hasStartedDrag = true;
+        setIsDragging(true);
+
+        if (isStandaloneWindow) {
+          ipcService.startWindowDrag(startClientX, startClientY);
+        }
+      }
+
+      if (hasStartedDrag && !isStandaloneWindow) {
+        // Fallback for browser preview mode
+        const dx = moveEvent.clientX - startClientX;
+        const dy = moveEvent.clientY - startClientY;
+        setPos(prev => ({
+          x: Math.max(100, Math.min(window.innerWidth - 100, prev.x + dx)),
+          y: Math.max(10, Math.min(window.innerHeight - 70, prev.y + dy)),
+        }));
+      }
+    };
+
+    const handleMouseUp = (upEvent: MouseEvent) => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      setIsDragging(false);
+
+      if (!hasStartedDrag) {
+        // Plain tap/click without moving
+        if (!expanded) {
+          setExpanded(true);
+        } else if ((upEvent.target as HTMLElement)?.closest('.grip-handle, [data-grip]')) {
+          setExpanded(false);
+        }
+      } else {
+        if (isStandaloneWindow) {
+          ipcService.saveIslandPos();
+        } else {
+          setPos(currentPos => {
+            try {
+              localStorage.setItem('aurastage_island_position', JSON.stringify(currentPos));
+            } catch {}
+            return currentPos;
+          });
+        }
+      }
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+  };
+
+  // Reset Island position back to top-center
+  const handleResetPosition = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isStandaloneWindow) {
+      ipcService.resetIsland();
+      setPos({ x: 2720, y: 14 });
+    } else {
+      const defaultPos = {
+        x: window.innerWidth / 2,
+        y: isFloating ? 16 : 0,
+      };
+      setPos(defaultPos);
+      try {
+        localStorage.removeItem('aurastage_island_position');
+      } catch {}
+    }
+  };
+
+  // Toggle Desktop Background / Wallpaper Mode (Pins AuraStage below all windows)
+  const toggleDesktopMode = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next = !isDesktopMode;
+    setIsDesktopMode(next);
+    ipcService.setWindowLevel(next ? 'below' : 'normal');
+  };
 
   return (
     <div
-      className={`fixed z-50 left-1/2 -translate-x-1/2 transition-all duration-300 ease-out select-none ${
-        isFloating ? 'top-3' : 'top-0'
-      }`}
+      onMouseDown={handleStartDrag}
+      className={`${
+        isStandaloneWindow ? 'relative' : 'fixed z-50'
+      } select-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+      style={
+        isStandaloneWindow
+          ? {
+              transition: isDragging
+                ? 'none'
+                : 'box-shadow 250ms ease-out, border-color 250ms ease-out',
+            }
+          : {
+              left: `${pos.x}px`,
+              top: `${pos.y}px`,
+              transform: 'translateX(-50%) translateZ(0)',
+              transition: isDragging
+                ? 'none'
+                : 'box-shadow 250ms ease-out, border-color 250ms ease-out',
+            }
+      }
     >
       <div
-        onClick={() => !expanded && setExpanded(true)}
-        className={`relative transition-all duration-300 ease-out cursor-pointer ${
+        className={`relative overflow-hidden transition-[width,height,border-radius,box-shadow,background-color] duration-[350ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           expanded
-            ? 'w-[420px] rounded-3xl p-5 shadow-2xl'
-            : 'h-11 px-4 flex items-center space-x-3 rounded-full hover:scale-105 shadow-lg'
+            ? 'w-[420px] h-[286px] rounded-[28px]'
+            : 'w-[290px] h-11 rounded-full'
         } ${
-          isGlass
+          isStandaloneWindow
+            ? 'bg-[#0E0E12] border border-white/15'
+            : isGlass
             ? 'bg-black/40 backdrop-blur-2xl border border-white/15'
             : 'bg-[#0E0E12] border border-white/10'
         }`}
         style={{
           boxShadow: expanded
-            ? `0 20px 50px rgba(0,0,0,0.8), 0 0 30px ${palette.accent}22`
-            : `0 10px 25px rgba(0,0,0,0.5)`,
+            ? `0 24px 60px -12px rgba(0, 0, 0, 0.65), 0 12px 28px -6px rgba(0, 0, 0, 0.4), 0 0 36px -4px ${palette.accent}28, inset 0 1px 0 rgba(255, 255, 255, 0.16)`
+            : isDragging
+            ? `0 18px 40px -6px rgba(0, 0, 0, 0.55), 0 8px 20px -4px rgba(0, 0, 0, 0.35), 0 0 24px -2px ${palette.accent}30, inset 0 1px 0 rgba(255, 255, 255, 0.22)`
+            : `0 10px 30px -4px rgba(0, 0, 0, 0.45), 0 4px 12px -2px rgba(0, 0, 0, 0.3), 0 0 16px -2px ${palette.accent}20, inset 0 1px 0 rgba(255, 255, 255, 0.15)`,
+          background:
+            isGlass && expanded && !isStandaloneWindow
+              ? 'linear-gradient(145deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 100%)'
+              : undefined,
+          willChange: isDragging ? 'auto' : 'width, height, border-radius, box-shadow',
+          transform: 'translateZ(0)',
+          backfaceVisibility: 'hidden',
         }}
       >
-        {/* COMPACT ISLAND STATE */}
-        {!expanded ? (
-          <>
-            {/* Spinning mini vinyl thumbnail */}
-            <div
-              className={`w-7 h-7 rounded-full overflow-hidden bg-cover bg-center border border-white/20 ${
-                track.playing ? 'animate-spin' : ''
-              }`}
-              style={{
-                backgroundImage: `url(${track.artwork_url})`,
-                animationDuration: '6s',
-              }}
-            />
+        {/* COMPACT ISLAND STATE (Apple-style Cross-fade / Scale) */}
+        <div
+          className={`absolute inset-x-0 top-0 h-11 px-3.5 flex items-center space-x-2.5 transition-[opacity,transform] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            expanded
+              ? 'opacity-0 scale-90 pointer-events-none duration-[150ms]'
+              : 'opacity-100 scale-100 pointer-events-auto delay-[90ms] duration-[250ms]'
+          }`}
+          style={{ willChange: 'opacity, transform' }}
+        >
+          {/* Subtle drag handle grip indicator */}
+          <div
+            className="text-white/30 group-hover:text-white/60 transition-colors pr-0.5"
+            title="Drag Dynamic Island anywhere"
+          >
+            <GripHorizontal className="w-3.5 h-3.5" />
+          </div>
 
-            {/* Track Info */}
-            <div className="flex flex-col justify-center max-w-[170px] overflow-hidden whitespace-nowrap">
-              <span className="text-xs font-semibold text-white tracking-tight truncate">
-                {track.title}
-              </span>
-              <span className="text-[10px] text-white/50 tracking-wide truncate">
-                {track.artist}
-              </span>
-            </div>
+          {/* Spinning mini vinyl thumbnail */}
+          <div
+            className={`w-7 h-7 rounded-full overflow-hidden bg-cover bg-center border border-white/20 flex-shrink-0 ${
+              track.playing ? 'animate-spin' : ''
+            }`}
+            style={{
+              backgroundImage: `url(${track.artwork_url})`,
+              animationDuration: '6s',
+            }}
+          />
 
-            {/* Mini Equalizer audio bars */}
-            <div className="flex items-end space-x-1 h-3.5 pl-1">
-              {[0, 1, 2, 3].map(i => {
-                const bandVal = spectrum.bands[i * 4] || 0.2;
-                return (
-                  <span
-                    key={i}
-                    className="w-0.5 rounded-full transition-all duration-75"
-                    style={{
-                      height: `${Math.max(3, bandVal * 14)}px`,
-                      backgroundColor: palette.accent,
-                    }}
-                  />
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          /* EXPANDED ISLAND STATE */
-          <div className="flex flex-col space-y-4 w-full" onClick={e => e.stopPropagation()}>
-            {/* Top row: Tab Switcher & Collapse Button */}
-            <div className="flex items-center justify-between pb-1 border-b border-white/10">
+          {/* Track Info */}
+          <div className="flex flex-col justify-center max-w-[150px] overflow-hidden whitespace-nowrap">
+            <span className="text-xs font-semibold text-white tracking-tight truncate">
+              {track.title}
+            </span>
+            <span className="text-[10px] text-white/50 tracking-wide truncate">
+              {track.artist}
+            </span>
+          </div>
+
+          {/* Mini Equalizer audio bars */}
+          <div className="flex items-end space-x-1 h-3.5 pl-1 flex-shrink-0">
+            {[0, 1, 2, 3].map(i => {
+              const bandVal = spectrum.bands[i * 4] || 0.2;
+              return (
+                <span
+                  key={i}
+                  className="aura-eq-bar w-0.5 rounded-full"
+                  style={{
+                    height: `${Math.max(3, bandVal * 18)}px`,
+                    backgroundColor: palette.accent,
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        {/* EXPANDED ISLAND STATE (Apple-style Cross-fade / Scale) */}
+        <div
+          className={`absolute inset-0 p-5 flex flex-col justify-between transition-[opacity,transform] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            expanded
+              ? 'opacity-100 scale-100 delay-[80ms] duration-[280ms] pointer-events-auto'
+              : 'opacity-0 scale-95 duration-[140ms] pointer-events-none'
+          }`}
+          style={{ willChange: 'opacity, transform' }}
+          onClick={e => e.stopPropagation()}
+        >
+          {/* Top Drag Grip Bar */}
+          <div
+            onMouseDown={handleStartDrag}
+            data-grip="true"
+            className="grip-handle w-full flex items-center justify-center -mt-1 pb-1 cursor-grab active:cursor-grabbing text-white/25 hover:text-white/60 transition-colors"
+            title="Drag to move, click to minimize"
+          >
+            <GripHorizontal className="w-5 h-4" />
+          </div>
+
+          {/* Top row: Tab Switcher & Action Buttons */}
+          <div className="flex items-center justify-between pb-1 border-b border-white/10">
               <div className="flex space-x-2">
                 <button
                   onClick={() => setActiveTab('player')}
@@ -145,7 +365,33 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-1.5">
+                {/* Reset to top-center button */}
+                <button
+                  onClick={handleResetPosition}
+                  title="Reset Position to Top Center"
+                  className="p-1.5 rounded-full hover:bg-white/10 text-white/40 hover:text-white transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+
+                {/* Desktop Background Mode (Pin below windows) */}
+                <button
+                  onClick={toggleDesktopMode}
+                  title={
+                    isDesktopMode
+                      ? 'Desktop Wallpaper Mode: ON (AuraStage is behind desktop windows)'
+                      : 'Set as Desktop Wallpaper (Pin behind windows)'
+                  }
+                  className={`p-1.5 rounded-full transition-colors ${
+                    isDesktopMode
+                      ? 'bg-emerald-500/30 text-emerald-300 border border-emerald-400/40'
+                      : 'hover:bg-white/10 text-white/40 hover:text-white'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                </button>
+
                 <button
                   onClick={onToggleFullscreen}
                   title="Fullscreen (F)"
@@ -153,13 +399,15 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
                 </button>
+
                 <button
-                  onClick={onToggleSettings}
+                  onClick={onOpenSettings}
                   title="Settings (S)"
                   className="p-1.5 rounded-full hover:bg-white/10 text-white/50 hover:text-white transition-colors"
                 >
                   <Settings className="w-3.5 h-3.5" />
                 </button>
+
                 <button
                   onClick={() => setExpanded(false)}
                   title="Minimize Island"
@@ -265,37 +513,92 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                 </div>
               </>
             ) : (
-              /* WEATHER VIEW */
-              <div className="flex flex-col space-y-3 py-2 text-white">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-3xl font-light">22°C</div>
-                    <div className="text-xs text-white/60">Partly Cloudy • Mumbai</div>
+              /* WEATHER VIEW (Balanced vertical spacing, rich presentation, zero awkward voids) */
+              <div className="flex-1 flex flex-col justify-between pt-2 pb-0.5 text-white animate-fadeIn">
+                {/* 1. Hero Section: Temperature, Condition, City & Animated Weather Icon */}
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex flex-col">
+                    <div className="flex items-baseline space-x-2.5">
+                      <span className="text-3xl font-bold tracking-tight text-white drop-shadow-sm">
+                        22°
+                      </span>
+                      <span className="text-xs font-semibold text-amber-300 bg-amber-400/15 px-2.5 py-0.5 rounded-full border border-amber-400/30">
+                        Partly Cloudy
+                      </span>
+                    </div>
+                    <div className="flex items-center space-x-2 text-xs text-white/60 mt-1">
+                      <span className="font-medium text-white/85">Mumbai</span>
+                      <span>•</span>
+                      <span>H: 26° L: 19°</span>
+                    </div>
                   </div>
-                  <CloudSun className="w-10 h-10 text-amber-300" />
+
+                  {/* Animated Glowing Weather Icon */}
+                  <div className="relative flex items-center justify-center p-2.5 rounded-2xl bg-white/5 border border-white/10 shadow-lg group">
+                    <div
+                      className="absolute inset-0 rounded-2xl opacity-25 blur-md pointer-events-none transition-opacity duration-500 group-hover:opacity-40"
+                      style={{ backgroundColor: '#FBBF24' }}
+                    />
+                    <CloudSun className="relative w-8 h-8 text-amber-400 animate-pulse transition-transform duration-500 ease-out group-hover:scale-110" />
+                  </div>
                 </div>
-                <div className="flex justify-between text-center pt-2 border-t border-white/10 text-xs text-white/70">
-                  <div>
-                    <div className="text-white/40 text-[10px]">NOW</div>
-                    <div className="font-semibold">22°</div>
+
+                {/* 2. Environmental Metrics Row: Humidity, Wind, UV Index */}
+                <div className="grid grid-cols-3 gap-2 px-0.5">
+                  <div className="flex items-center space-x-2 py-1.5 px-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
+                    <Droplets className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[9px] uppercase font-semibold text-white/40 tracking-wider truncate">
+                        Humidity
+                      </span>
+                      <span className="text-xs font-semibold text-white/90">64%</span>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-white/40 text-[10px]">12:00</div>
-                    <div className="font-semibold">24°</div>
+
+                  <div className="flex items-center space-x-2 py-1.5 px-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
+                    <Wind className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[9px] uppercase font-semibold text-white/40 tracking-wider truncate">
+                        Wind
+                      </span>
+                      <span className="text-xs font-semibold text-white/90">12 km/h</span>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-white/40 text-[10px]">15:00</div>
-                    <div className="font-semibold">26°</div>
+
+                  <div className="flex items-center space-x-2 py-1.5 px-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
+                    <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[9px] uppercase font-semibold text-white/40 tracking-wider truncate">
+                        UV Index
+                      </span>
+                      <span className="text-xs font-semibold text-white/90">3 Mod</span>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-white/40 text-[10px]">18:00</div>
-                    <div className="font-semibold">23°</div>
+                </div>
+
+                {/* 3. Hourly Forecast Row (5 Time Slots) */}
+                <div className="p-2 rounded-2xl bg-white/5 border border-white/10 shadow-sm">
+                  <div className="flex items-center justify-between text-center px-1">
+                    {[
+                      { time: 'NOW', temp: '22°', icon: <CloudSun className="w-4 h-4 text-amber-400" /> },
+                      { time: '12:00', temp: '25°', icon: <Sun className="w-4 h-4 text-amber-300" /> },
+                      { time: '15:00', temp: '26°', icon: <Sun className="w-4 h-4 text-amber-300" /> },
+                      { time: '18:00', temp: '23°', icon: <CloudSun className="w-4 h-4 text-amber-400" /> },
+                      { time: '21:00', temp: '20°', icon: <Cloud className="w-4 h-4 text-slate-300" /> },
+                    ].map((slot, idx) => (
+                      <div key={idx} className="flex flex-col items-center space-y-0.5">
+                        <span className="text-[10px] font-medium tracking-wider text-white/45">
+                          {slot.time}
+                        </span>
+                        <div className="py-0.5">{slot.icon}</div>
+                        <span className="text-xs font-semibold text-white/90">{slot.temp}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
             )}
           </div>
-        )}
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 """
-Needle IPC Client: connects to needled Unix Domain Socket.
+AuraStage IPC Client: connects to aurastaged Unix Domain Socket.
+Provides low-latency IPC requests to the aurastaged daemon and redundant
+direct D-Bus fallback to Spotify/MPRIS.
 """
 
 import json
@@ -8,19 +10,19 @@ import socket
 from typing import Any, Dict, Optional
 
 
-class NeedleIpcClient:
-    """Client for communicating with the needled daemon over a Unix Domain Socket."""
+class AuraStageIpcClient:
+    """Client for communicating with the aurastaged daemon over a Unix Domain Socket."""
 
     def __init__(self, socket_path: Optional[str] = None):
         if socket_path:
             self.socket_path = socket_path
         elif "XDG_RUNTIME_DIR" in os.environ:
             self.socket_path = os.path.join(
-                os.environ["XDG_RUNTIME_DIR"], "needle-linux.sock"
+                os.environ["XDG_RUNTIME_DIR"], "aurastage.sock"
             )
         else:
             user = os.environ.get("USER", "default")
-            self.socket_path = f"/tmp/needle-linux-{user}.sock"
+            self.socket_path = f"/tmp/aurastage-{user}.sock"
 
     def is_daemon_running(self) -> bool:
         """Check if daemon socket exists and is accepting connections."""
@@ -28,14 +30,14 @@ class NeedleIpcClient:
             return False
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                s.settimeout(0.2)
+                s.settimeout(0.15)
                 s.connect(self.socket_path)
                 return True
         except Exception:
             return False
 
     def send_request(self, action: str, payload: Any = None) -> Dict[str, Any]:
-        """Send a JSON request to needled and return the response."""
+        """Send a JSON request to aurastaged and return the response."""
         req = {"action": action}
         if payload is not None:
             req["payload"] = payload
@@ -45,7 +47,7 @@ class NeedleIpcClient:
 
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                s.settimeout(2.0)
+                s.settimeout(0.5)
                 s.connect(self.socket_path)
                 req_bytes = json.dumps(req).encode("utf-8")
                 s.sendall(req_bytes)
@@ -92,10 +94,19 @@ class NeedleIpcClient:
         return {}
 
     def get_settings(self) -> Dict[str, Any]:
-        """Fetch application settings."""
+        """Fetch application settings with disk fallback when daemon is offline."""
         resp = self.send_request("get_settings")
         if resp.get("status") == "ok":
             return resp.get("data", {})
+
+        # Fallback to direct reading of settings.json
+        settings_path = os.path.expanduser("~/.config/aurastage/settings.json")
+        if os.path.exists(settings_path):
+            try:
+                with open(settings_path, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception:
+                pass
         return {}
 
     def save_settings(self, settings: Dict[str, Any]) -> bool:
@@ -134,7 +145,7 @@ class NeedleIpcClient:
                     ],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
-                    timeout=0.5,
+                    timeout=0.3,
                 )
                 return True
             except Exception:
@@ -157,7 +168,7 @@ class NeedleIpcClient:
                 ],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=0.5,
+                timeout=0.3,
             )
             return True
         except Exception:

@@ -1,17 +1,17 @@
 """
-Needle Linux System Tray: Status icon and context menu.
+AuraStage System Tray: Status icon and context menu.
 """
 
 from PyQt6.QtWidgets import QSystemTrayIcon, QMenu
 from PyQt6.QtGui import QIcon, QPixmap, QPainter, QColor
 from PyQt6.QtCore import Qt, QPoint
-from ipc_client import NeedleIpcClient
+from ipc_client import AuraStageIpcClient
 
 
-class NeedleSystemTray(QSystemTrayIcon):
+class AuraStageSystemTray(QSystemTrayIcon):
     """System tray icon and interactive menu."""
 
-    def __init__(self, ipc: NeedleIpcClient, on_open_settings, on_open_lyrics, on_open_widget, parent=None):
+    def __init__(self, ipc: AuraStageIpcClient, on_open_settings, on_open_lyrics, on_open_widget, parent=None):
         super().__init__(parent)
         self.ipc = ipc
         self.on_open_settings = on_open_settings
@@ -19,7 +19,7 @@ class NeedleSystemTray(QSystemTrayIcon):
         self.on_open_widget = on_open_widget
 
         self.setIcon(self.create_tray_icon())
-        self.setToolTip("Needle — a record player for your Linux desktop")
+        self.setToolTip("AuraStage — a record player for your Linux desktop")
 
         self.menu = QMenu()
         self.init_menu()
@@ -56,7 +56,7 @@ class NeedleSystemTray(QSystemTrayIcon):
         return QIcon(pixmap)
 
     def init_menu(self):
-        self.track_action = self.menu.addAction("Needle: Not Playing")
+        self.track_action = self.menu.addAction("AuraStage: Not Playing")
         self.track_action.setEnabled(False)
 
         self.menu.addSeparator()
@@ -80,7 +80,7 @@ class NeedleSystemTray(QSystemTrayIcon):
         self.settings_action.triggered.connect(self.on_open_settings)
 
         self.menu.addSeparator()
-        self.quit_action = self.menu.addAction("Quit Needle")
+        self.quit_action = self.menu.addAction("Quit AuraStage")
         self.quit_action.triggered.connect(self.parent().close if self.parent() else lambda: None)
 
     def update_track(self, title: str, artist: str, playing: bool):
@@ -88,5 +88,5 @@ class NeedleSystemTray(QSystemTrayIcon):
             self.track_action.setText(f"{title} — {artist}")
             self.play_action.setText("Pause" if playing else "Play")
         else:
-            self.track_action.setText("Needle: Not Playing")
+            self.track_action.setText("AuraStage: Not Playing")
             self.play_action.setText("Play")

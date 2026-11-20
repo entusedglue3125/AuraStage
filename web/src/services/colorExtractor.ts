@@ -1,8 +1,8 @@
-import { ColorPalette, ColorPreset } from '../types/needle';
+import { ColorPalette, ColorPreset } from '../types/aurastage';
 import { DEMO_PALETTE } from './demoData';
 
 /**
- * Needle Linux: Real-time Canvas-based Palette Extractor & Presets
+ * AuraStage: Real-time Canvas-based Palette Extractor & Presets
  */
 
 export const PRESET_PALETTES: Record<ColorPreset, ColorPalette> = {

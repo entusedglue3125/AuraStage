@@ -1,5 +1,5 @@
 """
-Needle Linux Lyrics Viewer: Word-by-word synchronized lyrics display with 5 visual styles.
+AuraStage Lyrics Viewer: Word-by-word synchronized lyrics display with 5 visual styles.
 Styles: Lines, Big Words, Lens, Stars, Terminal.
 """
 
@@ -7,13 +7,13 @@ from typing import Optional
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter
 from PyQt6.QtWidgets import QLabel, QVBoxLayout, QWidget
-from ipc_client import NeedleIpcClient
+from ipc_client import AuraStageIpcClient
 
 
 class LyricsWindow(QWidget):
     """Full-screen or floating synchronized lyrics overlay window."""
 
-    def __init__(self, ipc: NeedleIpcClient, style: str = "big_words"):
+    def __init__(self, ipc: AuraStageIpcClient, style: str = "big_words"):
         super().__init__()
         self.ipc = ipc
         self.style = style

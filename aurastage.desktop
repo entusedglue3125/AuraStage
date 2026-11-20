@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=AuraStage
+GenericName=Fluid Dynamic Island & Ambient Music Stage
+Comment=Desktop music companion and ambient overlay for Linux.
+Exec=aurastage
+Icon=aurastage
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Player;
+StartupNotify=true
+X-GNOME-UsesNotifications=true
+Keywords=music;spotify;player;mpris;lyrics;island;notch;

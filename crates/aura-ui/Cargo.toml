@@ -1,0 +1,46 @@
+[package]
+name = "aurastage"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "aurastage"
+path = "src/main.rs"
+
+[dependencies]
+aura-core = { path = "../aura-core" }
+aura-mpris = { path = "../aura-mpris" }
+aura-lyrics = { path = "../aura-lyrics" }
+aura-weather = { path = "../aura-weather" }
+aura-beat = { path = "../aura-beat" }
+aura-diary = { path = "../aura-diary" }
+aura-sounds = { path = "../aura-sounds" }
+aura-browser = { path = "../aura-browser" }
+
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+# GTK4 + layer-shell
+gtk = { version = "0.9", package = "gtk4", features = ["v4_12"] }
+glib = "0.20"
+gdk4 = { version = "0.9", package = "gdk4" }
+cairo-rs = "0.20"
+pango = "0.20"
+pangocairo = "0.20"
+
+# Wayland layer-shell
+gtk4-layer-shell = "0.8"
+
+# System tray
+ksni = "0.2"
+
+# Misc
+dirs = "5"
+chrono = { version = "0.4", features = ["serde"] }
+image = "0.25"
+reqwest = { workspace = true }
+rand = "0.8"

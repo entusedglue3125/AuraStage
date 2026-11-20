@@ -1,5 +1,5 @@
 """
-Needle Linux Desktop Client: Main entry point.
+AuraStage Desktop Client: Main entry point.
 """
 
 import os
@@ -11,27 +11,27 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication
 
 from desktop_widget import DesktopWidgetWindow
-from ipc_client import NeedleIpcClient
+from ipc_client import AuraStageIpcClient
 from island import IslandHUDWindow
 from lyrics import LyricsWindow
 from settings_dialog import SettingsDialog
-from tray import NeedleSystemTray
+from tray import AuraStageSystemTray
 
 
-def ensure_daemon_running(ipc: NeedleIpcClient):
-    """Ensure needled daemon is running; if not, spawn it in the background."""
+def ensure_daemon_running(ipc: AuraStageIpcClient):
+    """Ensure aurastaged daemon is running; if not, spawn it in the background."""
     if ipc.is_daemon_running():
         return
 
-    # Path to needled binary in target/debug or target/release
+    # Path to aurastaged binary in target/debug or target/release
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    needled_path = os.path.join(repo_root, "target", "debug", "needled")
-    if not os.path.exists(needled_path):
-        needled_path = os.path.join(repo_root, "target", "release", "needled")
+    aurastaged_path = os.path.join(repo_root, "target", "debug", "aurastaged")
+    if not os.path.exists(aurastaged_path):
+        aurastaged_path = os.path.join(repo_root, "target", "release", "aurastaged")
 
-    if os.path.exists(needled_path):
+    if os.path.exists(aurastaged_path):
         subprocess.Popen(
-            [needled_path],
+            [aurastaged_path],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
@@ -44,25 +44,25 @@ import fcntl
 
 
 def acquire_single_instance_lock():
-    """Ensure only a single instance of Needle UI runs at any time."""
+    """Ensure only a single instance of AuraStage UI runs at any time."""
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
-    lock_file = os.path.join(runtime_dir, "needle-ui.lock")
+    lock_file = os.path.join(runtime_dir, "aurastage.lock")
     try:
         fd = os.open(lock_file, os.O_CREAT | os.O_RDWR, 0o600)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return fd
     except (IOError, BlockingIOError, OSError):
-        print("Needle UI is already running.")
+        print("AuraStage UI is already running.")
         sys.exit(0)
 
 
 def main():
     _lock = acquire_single_instance_lock()
     app = QApplication(sys.argv)
-    app.setApplicationName("Needle")
+    app.setApplicationName("AuraStage")
     app.setQuitOnLastWindowClosed(False)
 
-    ipc = NeedleIpcClient()
+    ipc = AuraStageIpcClient()
     ensure_daemon_running(ipc)
 
     desktop_widget = DesktopWidgetWindow(ipc, mode="turntable")
@@ -128,7 +128,7 @@ def main():
             desktop_widget.show()
         lyrics_window.set_style(initial_settings.get("lyrics_style", "big_words"))
 
-    tray = NeedleSystemTray(
+    tray = AuraStageSystemTray(
         ipc=ipc,
         on_open_settings=toggle_settings,
         on_open_lyrics=toggle_lyrics,

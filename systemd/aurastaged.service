@@ -1,0 +1,19 @@
+[Unit]
+Description=AuraStage Daemon — Ambient Music Companion Daemon (Linux Native)
+Documentation=https://aurastage.dev
+After=graphical-session.target pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/aurastaged
+Restart=on-failure
+RestartSec=3s
+Nice=19
+IOSchedulingClass=idle
+Environment=RUST_LOG=info
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,99 +1,159 @@
-# Needle for Linux 🎵
+# AuraStage
 
-A 1:1 native, Linux-optimized counterpart of [Needle for Mac](https://needlemac.com) (v1.1.1, build 13), engineered specifically for modern Linux desktop environments (Wayland and X11).
+<div align="center">
 
-Needle turns your top bar into an ambient notch island player, your lock screen into a rotating record and full-size lyrics canvas, and your desktop into an interactive vinyl turntable, sleeve, or glowing album aura.
+![AuraStage Hero](assets/screenshots/island_hero.png)
 
----
+### Fluid Dynamic Island HUD & Ambient Music Stage for Linux
 
-## 🌟 1:1 Feature Counterpart
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Rust: 1.80+](https://img.shields.io/badge/Rust-1.80+-orange.svg)](https://www.rust-lang.org)
+[![Platform: Linux](https://img.shields.io/badge/Platform-Linux-success.svg)](#)
+[![Desktop: Wayland & X11](https://img.shields.io/badge/Desktop-Wayland%20%2F%20X11-purple.svg)](#)
 
-| macOS Feature | Needle Mac Mechanism | Needle Linux 1:1 Implementation |
-|---|---|---|
-| **Now Playing** | AppleScript polling Spotify/Music | **MPRIS2 D-Bus** (`org.mpris.MediaPlayer2.*`) with 500ms reactive polling |
-| **Browser Video** | Safari Extension via Native Messaging | **Native Messaging Host** for Chrome/Firefox WebExtensions (`content.js` + `background.js`) |
-| **Notch Island HUD** | macOS NSPanel floating HUD | **Top-center floating HUD pill** (Classic notch & Floating island modes, Glass & Black looks) |
-| **Lock Screen Companion** | Custom Lock Screen overlay | Fullscreen companion: Vinyl rotation under clock, full cover card, and lyrics canvas |
-| **Desktop Widget** | Turntable / Sleeve / Aura on desktop | Transparent floating desktop widgets with smooth vinyl rotation and radial ambient aura |
-| **Lyrics** | Word-by-word via `lrclib.net` | Millisecond-accurate LRC parser with **5 visual styles**: *Lines*, *Big Words*, *Lens*, *Stars*, and *Terminal* |
-| **Beat Glow** | Screen perimeter light pulse | Audio analysis over **PipeWire monitor source** with real-time frequency band envelope |
-| **Wallpapers** | 90+ oil paintings from CDN | Built-in gallery fetching from `needlemac.com/wallpapers/` with 1-click desktop background apply |
-| **Michael Typing Buddy** | Keycap counting WPM + sound packs | Global keyboard listener + **Office (Cherry KC 1000)** and **Retro** sound effects via audio loop |
-| **Weather** | 6-hour forecast via MET Norway | **GeoClue2 D-Bus** location + `api.met.no` locationforecast 2.0 compact |
-| **Listening Diary** | Private local play records | `~/.local/share/needle-linux/diary.json` tracking weekly listening hours and albums |
-| **System Tray** | macOS NSStatusItem menu | **StatusNotifierItem (SNI)** / System Tray with interactive controls and Settings launcher |
+</div>
 
 ---
 
-## 🏗 Architecture & Hardware Optimization
+## Overview
 
-Needle Linux is architected as a high-performance **Rust daemon (`needled`)** and a lightweight desktop client (`needle-ui`):
+**AuraStage** brings a fluid, reactive Dynamic Island HUD and ambient music stage to the Linux desktop. Designed to integrate seamlessly with modern desktop environments (GNOME, KDE Plasma, Sway, Hyprland, and XFCE), AuraStage tracks currently playing media across all MPRIS2-compliant players and web browsers, displaying live album artwork, real-time audio progress, synchronized lyrics, and local weather forecasts.
+
+---
+
+## Key Features
+
+- **Fluid Floating Island**:
+  - Interactive top HUD pill with expandable compact, expanded, and settings views.
+  - Smooth spring physics transitions powered by CSS transforms and WebKitGTK.
+  - Hardware-accurate root-pointer dragging with zero jitter across multiple displays.
+
+- **Deep Music Player Integration**:
+  - Full MPRIS2 D-Bus support (`org.mpris.MediaPlayer2.*`) for Spotify, VLC, MPV, Rhythmbox, and local players.
+  - Browser media extension for Chrome, Chromium, and Firefox.
+  - Dynamic palette extraction: dominant and accent colors computed from album art in real time.
+
+- **Synchronized Lyrics Stage**:
+  - High-precision LRC parser synchronized to media playback timestamps.
+  - Multiple rendering modes: *Lines*, *Big Words*, *Lens*, *Stars*, and *Terminal*.
+
+- **Ambient Audio & Beat Glow**:
+  - Real-time frequency spectrum analysis tap via PipeWire / PulseAudio monitor sinks.
+  - Subtle audio-reactive lighting effects responsive to low-end bass and transients.
+
+- **Local Weather Widget**:
+  - 6-hour meteorological forecast integration via MET Norway locationforecast API.
+  - Automatic geolocation detection via GeoClue2 D-Bus service.
+
+- **High-Performance Architecture**:
+  - Lightweight async Rust daemon (`aurastaged`) managing D-Bus polling, sockets, and worker tasks.
+  - Bounded memory footprint and minimal CPU idle overhead.
+
+---
+
+## Gallery
+
+<div align="center">
+
+| Compact Island | Expanded Card | Settings Control |
+|:---:|:---:|:---:|
+| ![Compact](assets/screenshots/island_compact.png) | ![Expanded](assets/screenshots/island_expanded.png) | ![Settings](assets/screenshots/island_settings.png) |
+
+</div>
+
+---
+
+## Project Architecture
+
+AuraStage employs a modular, two-tier client/daemon model connected through an authenticated Unix Domain Socket:
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│                      needle-ui                         │
-│  (Notch Island HUD · Desktop Turntable · Lyrics · Tray)│
+│                   AuraStage Client                     │
+│  (GTK4 · WebKitGTK 6.0 · React · Tailwind · Vite)       │
 └───────────────────────────▲────────────────────────────┘
                             │ Unix Domain Socket IPC
-                            │ (< 5ms latency, 0600 mode)
+                            │ JSON-RPC / Bidirectional
 ┌───────────────────────────▼────────────────────────────┐
-│                       needled                          │
-│  (MPRIS2 · lrclib.net · GeoClue2/MET · PipeWire · SHA) │
-└───────────────────────────▼────────────────────────────┘
+│                   aurastaged (Daemon)                  │
+│  (Tokio Runtime · MPRIS2 · PipeWire FFT · GeoClue2)    │
+└────────────────────────────────────────────────────────┘
 ```
 
-- **Target Hardware**:
-  - **CPU:** 13th Gen Intel Core i7 (Worker pool bounded to 4 threads; systemd service set to `Nice=19` and `IOSchedulingClass=idle`)
-  - **RAM:** Bounded to < 55 MB memory footprint
-  - **GPU:** NVIDIA GeForce RTX 4050 (Hardware acceleration on Wayland/X11)
-- **Security**:
-  - Zero shell injection: Process spawning strictly parameterized without `sh -c`.
-  - Unix Domain Socket configured with strict `0600` owner-only permissions.
-  - Complete local privacy: No telemetry, no third-party tracking; diary and face data stay on your machine.
+### Workspace Crates
+
+| Crate | Purpose |
+|---|---|
+| `crates/aura-core` | Core shared data models, state machines, and IPC protocol definitions. |
+| `crates/aura-daemon` | Main system daemon orchestrating background threads and socket listeners. |
+| `crates/aura-mpris` | D-Bus MPRIS2 poller and controller. |
+| `crates/aura-lyrics` | LRC fetching, timestamp interpolation, and synchronized lyrics parser. |
+| `crates/aura-beat` | PipeWire audio monitor tap with 2048-point FFT frequency band analysis. |
+| `crates/aura-weather` | GeoClue2 coordinate locator and MET Norway weather client. |
+| `crates/aura-tray` | StatusNotifierItem (SNI) system tray integration. |
+| `crates/aura-sounds` | Typing companion and feedback sound generator. |
+| `crates/aura-diary` | Local listening history and weekly analytics logger. |
+| `crates/aura-browser` | Native messaging bridge for browser media extensions. |
 
 ---
 
-## 🚀 Quick Start & Installation
+## Installation & Setup
 
-### 1. Requirements
-- Linux with Wayland or X11
-- Rust toolchain (`cargo`, `rustc` 1.80+)
-- Python 3.10+ with `PyQt6` or `PyGObject`
+### Prerequisites
 
-### 2. Build and Test
+- **OS**: Linux (Ubuntu 22.04+, Fedora 39+, Arch Linux, Debian 12+)
+- **Display Server**: X11 or Wayland (with XWayland or layer-shell support)
+- **Rust Toolchain**: `rustc` and `cargo` (1.80+)
+- **System Libraries**:
+  ```bash
+  # Debian / Ubuntu
+  sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev
+  # Fedora
+  sudo dnf install gtk4-devel webkit2gtk4.1-devel pipewire-devel
+  # Arch Linux
+  sudo pacman -S gtk4 webkit2gtk-4.1 pipewire
+  ```
+
+### Build from Source
+
 ```bash
-# Build the workspace daemon and run unit/integration tests
-cargo test --workspace
+# Clone the repository
+git clone https://github.com/entusedglue3125/AuraStage.git
+cd AuraStage
 
-# Build the release daemon binary
-cargo build --release --bin needled
-```
+# Build daemon and Rust workspace
+cargo build --release --bin aurastaged
 
-### 3. Run the Installer
-```bash
+# Build frontend UI assets
+cd web
+npm install
+npm run build
+cd ..
+
+# Run installer script
 ./install.sh
 ```
-This automatically:
-1. Installs `needled` to `~/.local/bin/needled`
-2. Installs `needle-ui` launcher to `~/.local/bin/needle-ui`
-3. Installs and enables the `needled.service` systemd user service
-4. Installs the desktop launcher entry and high-res icon
-5. Configures browser native messaging
+
+### AppImage Package
+
+To produce a portable standalone AppImage:
+
+```bash
+./package_appimage.sh
+```
+The compiled AppImage bundle will be generated in `dist/AuraStage-x86_64.AppImage`.
 
 ---
 
-## ⌨ Interactions & Shortcuts
+## Controls & Usage
 
-- **Click Island:** Expand/collapse between closed pill and music/weather card.
-- **Swipe Island:** Switch between Now-Playing track info and the MET Norway 6-hour weather timeline.
-- **Drag Cover:** Drag the album art out of the island onto your desktop to spawn the ambient Turntable widget.
-- **Tray Menu:** Right-click the tray record icon to toggle Play/Pause, Skip, Lyrics overlay, Turntable, and Settings.
+- **Click Island**: Toggle between compact status pill and expanded media controls.
+- **Drag Island**: Click and drag from the pill to reposition the island on any monitor.
+- **Settings Gear**: Open the configuration drawer to adjust background blur, lyrics styles, and widgets.
+- **Media Keys**: Fully responsive to hardware multimedia keys via MPRIS2.
 
 ---
 
-## 📄 License & Attribution
+## License
 
-- Keyboard sound packs:
-  - *Office* (Cherry KC 1000): CC0 1.0 Public Domain by unicaegames.
-  - *Retro* (Vintage Key Press): CC BY 3.0 by eklee & qubodup.
-- Needle Linux codebase: MIT License.
+Distributed under the MIT License. See [LICENSE](LICENSE) for more information.

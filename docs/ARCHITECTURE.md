@@ -1,8 +1,8 @@
-# Needle Linux — System Architecture Specification
+# AuraStage — System Architecture Specification
 
 > **Document Version**: 1.0.0  
 > **Status**: APPROVED & FINALIZED  
-> **Target Release**: Needle Linux v1.0.0 (1:1 Native Linux Port of Needle Mac v1.1.1)  
+> **Target Release**: AuraStage v1.0.0 (1:1 Native Linux Port of AuraStage Mac v1.1.1)  
 > **Target Platform**: Linux (Wayland primary, X11 fallback)  
 > **Target Hardware**: Intel Core i7 13th Gen, 16 GB RAM, NVIDIA GeForce RTX 4050 (8 GB VRAM)  
 > **Primary Language**: Rust 1.82+ (2021 Edition)  
@@ -13,7 +13,7 @@
 
 ## 1. Executive Summary & Architectural Vision
 
-**Needle Linux** is a zero-compromise, native Linux port of **Needle for Mac** ([needlemac.com](https://needlemac.com)), a companion utility that renders currently playing media (Spotify, local players, browser video) across three ambient visual surfaces:
+**AuraStage** is a zero-compromise, native Linux port of **AuraStage for Mac** ([aurastage.dev](https://aurastage.dev)), a companion utility that renders currently playing media (Spotify, local players, browser video) across three ambient visual surfaces:
 1. **The Island HUD**: An always-on-top, dynamic notch/capsule anchored to the top of the monitor displaying playback status, track progress, interactive media controls, and weather.
 2. **Lock Screen Overlay**: An immersive lock-screen takeover rendering a high-resolution spinning vinyl record, enlarged album artwork, and real-time synchronized lyrics.
 3. **Desktop Floating Widget**: A transparent desktop companion propped in one of three selectable modes: 3D-styled Turntable, Vinyl Sleeve, or ambient Aura glow.
@@ -28,7 +28,7 @@ Beyond the three core surfaces, the application integrates:
 
 ### Core Architectural Mandates
 - **Single Process Model**: The entire application runs as a single, highly concurrent native Rust binary. No external background daemons or microservice swarms. Subsystems execute as isolated Tokio tasks.
-- **Strict Separation of Concerns**: Headless core libraries (`needle-core`, `needle-mpris`, `needle-lyrics`, `needle-beat`, `needle-weather`, `needle-diary`, `needle-sounds`) contain zero UI or windowing dependencies and are fully testable in headless CI environments.
+- **Strict Separation of Concerns**: Headless core libraries (`aura-core`, `aura-mpris`, `aura-lyrics`, `aura-beat`, `aura-weather`, `aura-diary`, `aura-sounds`) contain zero UI or windowing dependencies and are fully testable in headless CI environments.
 - **True Wayland Compositor Integration**: First-class support for `zwlr_layer_shell_v1` to achieve true always-on-top overlaying, custom exclusive zones, and input-region shaping (click-through passthrough), paired with a seamless X11 dock fallback.
 - **Resource Footprint**: Idle memory consumption `< 55 MB RSS`, audio capture and rendering CPU overhead `< 1.2%` on an Intel i7-13700H, zero wake-ups when media is paused.
 
@@ -38,7 +38,7 @@ Beyond the three core surfaces, the application integrates:
 
 ```
 +-------------------------------------------------------------------------------+
-|                               NEEDLE LINUX                                    |
+|                               AURASTAGE LINUX                                    |
 +-------------------------------------------------------------------------------+
 |  UI Layer:           GTK4 (4.16) + Libadwaita (1.6) + gtk4-layer-shell         |
 |  Async Runtime:      Tokio (1.40) + Multi-Threaded Scheduler                  |
@@ -47,7 +47,7 @@ Beyond the three core surfaces, the application integrates:
 |  Audio Tap:          PipeWire (0.3) SPA Loopback + rustfft (6.2)              |
 |  Location & System:  GeoClue2 & systemd-logind via zbus D-Bus                 |
 |  Audio Synthesis:    rodio (0.19) + symphonia OGG decoder                     |
-|  IPC Interface:      Unix Domain Socket (~/.run/needle-linux.sock)            |
+|  IPC Interface:      Unix Domain Socket (~/.run/aurastage.sock)            |
 +-------------------------------------------------------------------------------+
 ```
 
@@ -69,7 +69,7 @@ A primary design decision for the Linux port is selecting between **Tauri v2** (
 
 ## 3. High-Level System Architecture
 
-The following Mermaid diagram illustrates the end-to-end architecture of Needle Linux, tracing inputs from OS buses and protocols to internal reactive processing tasks, ending in the GTK4 presentation surfaces.
+The following Mermaid diagram illustrates the end-to-end architecture of AuraStage, tracing inputs from OS buses and protocols to internal reactive processing tasks, ending in the GTK4 presentation surfaces.
 
 ```mermaid
 flowchart TD
@@ -77,9 +77,9 @@ flowchart TD
         DBusSession["D-Bus Session Bus\n(org.mpris.MediaPlayer2.*)"]
         DBusSystem["D-Bus System Bus\n(login1 PrepareForSleep/Lock, GeoClue2)"]
         PipeWireDaemon["PipeWire Audio Server\n(Stream Monitor / Sink Tap)"]
-        UDSStream["Unix Domain Socket\n(~/.run/needle-linux.sock)"]
+        UDSStream["Unix Domain Socket\n(~/.run/aurastage.sock)"]
         EvdevInput["Evdev / Global Keyboard\n(/dev/input/event*)"]
-        WebAPIs["External HTTP Endpoints\n(lrclib.net, api.met.no, needlemac CDN)"]
+        WebAPIs["External HTTP Endpoints\n(lrclib.net, api.met.no, Music CDNs)"]
     end
 
     subgraph Core_Tokio_Subsystems ["Tokio Async Subsystems (Background Runtime)"]
@@ -176,7 +176,7 @@ GTK4 requires its event loop (`g_main_loop_run`) to reside strictly on **OS Thre
 |  Tokio Multi-Thread Worker Pool (Worker Threads 1 .. N)                       |
 |                                                                               |
 |  - Task 1: MPRIS2 D-Bus Poller & Signal Listener (zbus)                       |
-|  - Task 2: Unix Domain Socket Server (~/.run/needle-linux.sock)               |
+|  - Task 2: Unix Domain Socket Server (~/.run/aurastage.sock)               |
 |  - Task 3: PipeWire Audio Stream Capture & FFT Processor (rustfft)            |
 |  - Task 4: Synced Lyrics Engine (lrclib HTTP + High-Res Interpolator)        |
 |  - Task 5: Weather Service (GeoClue2 + api.met.no Client)                     |
@@ -197,15 +197,15 @@ GTK4 requires its event loop (`g_main_loop_run`) to reside strictly on **OS Thre
 
 ### 5.1 Media Aggregation Architecture (`NowPlayingState`)
 
-Needle Linux handles two concurrent sources of media:
+AuraStage handles two concurrent sources of media:
 1. **Desktop Media Players**: Spotify, VLC, Rhythmbox, Firefox MPRIS, Clementine, etc., discovered via the `org.mpris.MediaPlayer2.*` bus names on D-Bus.
-2. **Browser Video**: Web media elements from Chrome and Firefox captured by the Needle WebExtension and delivered via the Native Messaging Host over the Unix socket.
+2. **Browser Video**: Web media elements from Chrome and Firefox captured by the AuraStage WebExtension and delivered via the Native Messaging Host over the Unix socket.
 
 ```mermaid
 sequenceDiagram
     participant MPRIS as MPRIS2 D-Bus Players
     participant Browser as Chrome/Firefox Extension
-    participant Aggregator as Media Source Aggregator (needle-core)
+    participant Aggregator as Media Source Aggregator (aura-core)
     participant Watch as watch::Sender<NowPlayingState>
     participant Palette as Palette Extractor (color-thief)
     participant UI as GTK4 UI Surfaces
@@ -225,7 +225,7 @@ sequenceDiagram
     UI->>UI: Update Island, Lock Screen, Desktop Widget, & Tray
 ```
 
-### 5.2 Core State Structs (`needle-core`)
+### 5.2 Core State Structs (`aura-core`)
 
 ```rust
 use serde::{Deserialize, Serialize};
@@ -332,7 +332,7 @@ pub struct BeatGlowState {
 
 ## 6. Subsystem Architectural Specifications
 
-### 6.1 Subsystem 1: MPRIS2 Media Source (`needle-mpris`)
+### 6.1 Subsystem 1: MPRIS2 Media Source (`aura-mpris`)
 - **Library**: `zbus 5.0` with Tokio async transport.
 - **Discovery**: Subscribes to `org.freedesktop.DBus` signals `NameOwnerChanged`. Filter on prefix `org.mpris.MediaPlayer2.`.
 - **Property Monitoring**: Listens to `org.freedesktop.DBus.Properties.PropertiesChanged` on interface `org.mpris.MediaPlayer2.Player`.
@@ -341,11 +341,11 @@ pub struct BeatGlowState {
   - While playback status is `Paused`: Cease position polling; wake up only on D-Bus property changes.
   - When no players are active: Exponential backoff polling (1s → 2s → 5s max) to discover newly launched players without CPU spin.
 - **Art Extraction & Caching**:
-  - Remote HTTP/HTTPS URLs: Downloaded asynchronously via `reqwest` into `~/.cache/needle-linux/artwork/{hash}.jpg`.
+  - Remote HTTP/HTTPS URLs: Downloaded asynchronously via `reqwest` into `~/.cache/aurastage/artwork/{hash}.jpg`.
   - Local `file://` URIs: Normalized and verified on disk.
   - Embedded Art (`mpris:artUrl` data URI): Decoded via `base64` and saved to cache directory.
 
-### 6.2 Subsystem 2: Top-Bar Island HUD (`needle-ui::island`)
+### 6.2 Subsystem 2: Top-Bar Island HUD (`aurastage::island`)
 - **Protocol**: Wayland `zwlr_layer_shell_v1` via `gtk4-layer-shell`.
 - **Layer**: `Layer::Top` (above normal windows, below lock screen).
 - **Anchors**: Anchored to `Anchor::Top`. Margins: `top: 0` (Classic Notch mode) or `top: 10px` (Floating Island mode).
@@ -358,7 +358,7 @@ pub struct BeatGlowState {
   - `ExpandedBig`: Height 180px, Width 420px. Enlarged artwork view with full scrub timeline.
 - **X11 Fallback**: When `GDK_BACKEND=x11`, sets window type hint `gdk::SurfaceType::Toplevel`, applies `_NET_WM_WINDOW_TYPE_DOCK`, and sets `_NET_WM_STATE_STAYS_ON_TOP`.
 
-### 6.3 Subsystem 3: Lock Screen Overlay (`needle-ui::lockscreen`)
+### 6.3 Subsystem 3: Lock Screen Overlay (`aurastage::lockscreen`)
 - **Session Detection**: Monitors D-Bus `org.freedesktop.login1.Manager` signals:
   - `PrepareForSleep(bool)`: `true` indicates system is suspending; lock overlay is pre-rendered immediately.
   - `Lock`: Emitted by desktop managers (GDM, LightDM, systemd-homed) upon session lock.
@@ -369,7 +369,7 @@ pub struct BeatGlowState {
   3. *Lyrics Mode*: Word-by-word synchronized lyrics overlay occupying screen center.
 - **Controls**: Media keys and playback buttons function without unlocking the desktop session.
 
-### 6.4 Subsystem 4: Desktop Floating Widget (`needle-ui::desktop`)
+### 6.4 Subsystem 4: Desktop Floating Widget (`aurastage::desktop`)
 - **Window Properties**: Transparent, borderless window placed on Wayland `Layer::Bottom` (directly above wallpaper) or X11 `_NET_WM_WINDOW_TYPE_DESKTOP`.
 - **Click-Through Mechanism**:
   - The window surface calls `gdk::Surface::set_input_region(cairo_region)`.
@@ -380,7 +380,7 @@ pub struct BeatGlowState {
   2. *Sleeve*: Album art jacket angled at 15 degrees with record partially sliding out.
   3. *Aura*: Album cover with radial blur glow extracted from `AuraPalette`.
 
-### 6.5 Subsystem 5: Beat Glow Audio Engine (`needle-beat`)
+### 6.5 Subsystem 5: Beat Glow Audio Engine (`aura-beat`)
 - **Capture Tap**: Connects to the default PipeWire audio sink monitor stream using `libpipewire` (SPA loopback / stream capture) in floating-point 32-bit interleaved format (`F32LE`) at 48,000 Hz.
 - **Digital Signal Processing (DSP)**:
   - Ring buffer accumulates 2,048 samples (~42.6 ms window).
@@ -392,12 +392,12 @@ pub struct BeatGlowState {
     - **Highs (2,000 Hz – 16,000 Hz)**: Drives shimmer/sparkle intensity.
   - Energy smoothing applied via exponential attack/decay envelope:
     $$\text{Attack} = 0.85, \quad \text{Decay} = 0.20$$
-- **Overlay Window (`needle-ui::glow`)**:
+- **Overlay Window (`aurastage::glow`)**:
   - Fullscreen Wayland `Layer::Overlay` window.
   - **Crucial Input Region Setup**: Sets input region to `cairo::Region::empty()`. 100% of the screen remains completely clickable; the glow overlay never intercepts cursor events.
   - **Edge Drawing**: A 12px outer perimeter border drawn with Cairo/GSK linear gradients, tinted with `AuraPalette::accent` and pulsing in opacity from `0.0` to `0.9` synchronously with bass transients.
 
-### 6.6 Subsystem 6: Synced Lyrics Engine (`needle-lyrics`)
+### 6.6 Subsystem 6: Synced Lyrics Engine (`aura-lyrics`)
 - **API Source**: `https://lrclib.net/api/get`
   - Query parameters: `artist_name`, `track_name`, `duration`.
   - Timeout: 3 seconds. Fallback to `plainLyrics` if `syncedLyrics` is unavailable.
@@ -416,43 +416,43 @@ pub struct BeatGlowState {
   4. *Stars*: Words placed at floating coordinates with soft twinkle particles.
   5. *Terminal*: Green-on-black monospace font with typewriter cursor rendering.
 
-### 6.7 Subsystem 7: GeoClue2 & MET Norway Weather (`needle-weather`)
+### 6.7 Subsystem 7: GeoClue2 & MET Norway Weather (`aura-weather`)
 - **Location Acquisition**:
   - Connects to D-Bus `org.freedesktop.GeoClue2` on the system bus.
-  - Creates client session, sets desktop ID `needle-linux`, requests accuracy level 4 (City level).
+  - Creates client session, sets desktop ID `aurastage`, requests accuracy level 4 (City level).
   - Listens to `LocationUpdated` signal returning latitude and longitude.
   - Reverse geocodes nearest city name using offline tz-lookup or MET location metadata.
 - **Weather Fetching**:
   - Endpoint: `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={lat:.2f}&lon={lon:.2f}`
-  - Mandatory Header: `User-Agent: NeedleLinux/1.0.0 github.com/needle-linux`
+  - Mandatory Header: `User-Agent: AuraStageLinux/1.0.0 github.com/aurastage`
   - Refresh Rate: Every 60 minutes or immediately when GeoClue detects a location shift $> 10 \text{ km}$.
-  - Caches last valid response to disk (`~/.cache/needle-linux/weather.json`).
+  - Caches last valid response to disk (`~/.cache/aurastage/weather.json`).
 
-### 6.8 Subsystem 8: Browser Media Native Messaging Host (`needle-browser`)
+### 6.8 Subsystem 8: Browser Media Native Messaging Host (`aura-browser`)
 - **Protocol**: Standard Chrome/Firefox WebExtension Native Messaging protocol.
   - 4-byte native endian unsigned integer specifying payload length, followed by UTF-8 JSON.
 - **Architecture**:
-  - `needle-browser-relay` is a tiny, zero-dependency helper binary registered in:
-    - Chrome: `~/.config/google-chrome/NativeMessagingHosts/app.needle.linux.json`
-    - Firefox: `~/.mozilla/native-messaging-hosts/app.needle.linux.json`
-  - The relay reads from `stdin`, forwards the JSON to the main Needle Unix socket at `~/.run/needle-linux.sock`, and writes the response back to `stdout`.
+  - `aura-browser-relay` is a tiny, zero-dependency helper binary registered in:
+    - Chrome: `~/.config/google-chrome/NativeMessagingHosts/app.aurastage.linux.json`
+    - Firefox: `~/.mozilla/native-messaging-hosts/app.aurastage.linux.json`
+  - The relay reads from `stdin`, forwards the JSON to the main AuraStage Unix socket at `~/.run/aurastage.sock`, and writes the response back to `stdout`.
 - **Extension Script Alignment**:
-  - `content.js` and `background.js` (from extracted bundle) are updated to specify identifier `app.needle.linux`.
+  - `content.js` and `background.js` (from extracted bundle) are updated to specify identifier `app.aurastage.linux`.
   - Commands supported: `toggle`, `skip` (±15s), `seek` (absolute seconds).
 
 ### 6.9 Subsystem 9: Settings & Wallpaper Management
-- **Persistence**: `~/.config/needle-linux/settings.json` serialized via `serde_json` with atomic write (`tempfile` + `fs::rename`).
+- **Persistence**: `~/.config/aurastage/settings.json` serialized via `serde_json` with atomic write (`tempfile` + `fs::rename`).
 - **Settings Window**: Built with `adw::PreferencesWindow`, `adw::PreferencesGroup`, and `adw::ActionRow`.
 - **Wallpaper Gallery**:
-  - Queries `https://needlemac.com/wallpapers/` catalog.
-  - Downloads thumbnails to `~/.cache/needle-linux/wallpapers/thumb_*.jpg`.
+  - Queries `https://aurastage.dev/wallpapers/` catalog.
+  - Downloads thumbnails to `~/.cache/aurastage/wallpapers/thumb_*.jpg`.
   - Setting wallpaper triggers desktop background change via:
     - GNOME: `gsettings set org.gnome.desktop.background picture-uri 'file://...'`
     - KDE Plasma: D-Bus call to `org.kde.plasmashell` script engine.
     - Hyprland / Sway: `swww img` or `wbg` execution.
 
-### 6.10 Subsystem 10: Listening Diary (`needle-diary`)
-- **Data Store**: `~/.local/share/needle-linux/diary.json`
+### 6.10 Subsystem 10: Listening Diary (`aura-diary`)
+- **Data Store**: `~/.local/share/aurastage/diary.json`
 - **Recording Rule**:
   - A track is registered if it plays continuously for at least **30 seconds** or reaches **80% of its duration**.
   - Prevents rapid track skipping from flooding the diary.
@@ -470,17 +470,17 @@ pub struct BeatGlowState {
   ```
 - **Weekly Analytics**: Calculates listening hours per day of the week, total play count, and top 5 artists.
 
-### 6.11 Subsystem 11: System Tray (`needle-tray`)
+### 6.11 Subsystem 11: System Tray (`aura-tray`)
 - **Protocol**: StatusNotifierItem (SNI) D-Bus specification via `ksni` crate.
 - **Features**:
   - Icon dynamically switches between active playing note icon and idle logo.
   - Context menu: Play/Pause, Next Track, Previous Track, Toggle Island, Toggle Beat Glow, Settings, Quit.
   - Tooltip: Displays `Title — Artist (Player Name)`.
 
-### 6.12 Subsystem 12: Mechanical Keyboard Sounds (`needle-sounds`)
+### 6.12 Subsystem 12: Mechanical Keyboard Sounds (`aura-sounds`)
 - **Key Monitoring**: Reads raw keyboard scan codes from Linux evdev interface (`/dev/input/event*`) or Wayland global shortcut portal.
 - **Sound Synthesis**:
-  - `rodio` audio sink initialized with sample files stored in `~/.local/share/needle-linux/sounds/`.
+  - `rodio` audio sink initialized with sample files stored in `~/.local/share/aurastage/sounds/`.
   - Sound Sets: **Office** (Cherry KC 1000) and **Retro** (IBM Model M / Alps style).
   - Separate down-stroke and up-stroke samples with randomized round-robin selection (32 down, 11 up) to prevent machine-gun audio effect.
 - **Michael WPM Calculation**:
@@ -493,10 +493,10 @@ pub struct BeatGlowState {
 
 ## 7. Unix Domain Socket IPC Protocol
 
-Needle Linux exposes an IPC endpoint over a Unix Domain Socket for CLI interaction, external script automation, and browser extension communication.
+AuraStage exposes an IPC endpoint over a Unix Domain Socket for CLI interaction, external script automation, and browser extension communication.
 
-- **Primary Socket Path**: `$XDG_RUNTIME_DIR/needle-linux.sock`
-- **Fallback Socket Path**: `~/.run/needle-linux.sock`
+- **Primary Socket Path**: `$XDG_RUNTIME_DIR/aurastage.sock`
+- **Fallback Socket Path**: `~/.run/aurastage.sock`
 - **Permissions**: `0600` (Read/write exclusively by the running user).
 - **Framing**: Newline-delimited JSON (`\n`).
 
@@ -505,7 +505,7 @@ Needle Linux exposes an IPC endpoint over a Unix Domain Socket for CLI interacti
 ```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "NeedleIpcCommand",
+  "title": "AuraStageIpcCommand",
   "type": "object",
   "required": ["action"],
   "properties": {
@@ -549,7 +549,7 @@ Needle Linux exposes an IPC endpoint over a Unix Domain Socket for CLI interacti
 ```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "NeedleIpcResponse",
+  "title": "AuraStageIpcResponse",
   "type": "object",
   "required": ["success"],
   "properties": {
@@ -574,19 +574,19 @@ Needle Linux exposes an IPC endpoint over a Unix Domain Socket for CLI interacti
 ## 8. Crate Dependency Matrix & Workspace Topology
 
 ```
-needle-linux/
+aurastage/
 ├── Cargo.toml (Workspace Root)
 └── crates/
-    ├── needle-core/       # Pure models, state channels, IPC schemas, config
-    ├── needle-mpris/      # MPRIS2 D-Bus client, player discovery, polling
-    ├── needle-lyrics/     # lrclib client, LRC parser, word-by-word synchronizer
-    ├── needle-weather/    # GeoClue2 client, MET Norway API client
-    ├── needle-beat/       # PipeWire audio stream tap, FFT analyzer, beat detector
-    ├── needle-sounds/     # evdev keyboard monitor, rodio audio player, WPM engine
-    ├── needle-diary/      # JSON listening history, analytics, stats
-    ├── needle-tray/       # StatusNotifierItem system tray implementation (ksni)
-    ├── needle-browser/    # Native messaging host relay & IPC client
-    └── needle-ui/         # GTK4 + libadwaita + gtk4-layer-shell UI surfaces & main binary
+    ├── aura-core/       # Pure models, state channels, IPC schemas, config
+    ├── aura-mpris/      # MPRIS2 D-Bus client, player discovery, polling
+    ├── aura-lyrics/     # lrclib client, LRC parser, word-by-word synchronizer
+    ├── aura-weather/    # GeoClue2 client, MET Norway API client
+    ├── aura-beat/       # PipeWire audio stream tap, FFT analyzer, beat detector
+    ├── aura-sounds/     # evdev keyboard monitor, rodio audio player, WPM engine
+    ├── aura-diary/      # JSON listening history, analytics, stats
+    ├── aura-tray/       # StatusNotifierItem system tray implementation (ksni)
+    ├── aura-browser/    # Native messaging host relay & IPC client
+    └── aurastage/         # GTK4 + libadwaita + gtk4-layer-shell UI surfaces & main binary
 ```
 
 ### 8.1 Detailed Dependency Specifications
@@ -596,16 +596,16 @@ needle-linux/
 [workspace]
 resolver = "2"
 members = [
-    "crates/needle-core",
-    "crates/needle-mpris",
-    "crates/needle-lyrics",
-    "crates/needle-weather",
-    "crates/needle-beat",
-    "crates/needle-sounds",
-    "crates/needle-diary",
-    "crates/needle-tray",
-    "crates/needle-browser",
-    "crates/needle-ui",
+    "crates/aura-core",
+    "crates/aura-mpris",
+    "crates/aura-lyrics",
+    "crates/aura-weather",
+    "crates/aura-beat",
+    "crates/aura-sounds",
+    "crates/aura-diary",
+    "crates/aura-tray",
+    "crates/aura-browser",
+    "crates/aurastage",
 ]
 
 [workspace.dependencies]
@@ -661,7 +661,7 @@ panic = "abort"
 
 ### 9.1 GPU Rendering Pipeline
 - **GSK Backend**: Configured to use the **GSK NGL** (Modern OpenGL) or **Vulkan** renderer.
-- **Environment Variables**: Needle automatically checks and sets standard Linux desktop hints:
+- **Environment Variables**: AuraStage automatically checks and sets standard Linux desktop hints:
   ```bash
   GSK_RENDERER=ngl
   GDK_DEBUG=gl-prefer-gl
@@ -692,7 +692,7 @@ panic = "abort"
 ## 11. Architecture Decision Records (ADRs)
 
 ### ADR-001: Selection of GTK4 + Libadwaita over Tauri v2
-- **Context**: Needle requires always-on-top overlays, layer-shell integration, transparent click-through borders, and low memory consumption.
+- **Context**: AuraStage requires always-on-top overlays, layer-shell integration, transparent click-through borders, and low memory consumption.
 - **Decision**: Adopt GTK4 + Libadwaita with `gtk4-layer-shell`.
 - **Consequences**: Direct protocol control, 45MB RAM footprint, complete click-through support; disqualifies HTML/CSS frontend templates.
 
@@ -702,7 +702,7 @@ panic = "abort"
 - **Consequences**: Sub-5ms capture latency, zero sample conversion overhead on modern Linux distributions (Fedora, Arch, Ubuntu 24.04+).
 
 ### ADR-003: Single Process Tokio + GLib Architecture
-- **Context**: Needle Mac runs as a single `.app` bundle; Linux users expect single-process binary operation rather than managing multi-process daemons.
+- **Context**: AuraStage Mac runs as a single `.app` bundle; Linux users expect single-process binary operation rather than managing multi-process daemons.
 - **Decision**: Run a single binary hosting Tokio worker tasks alongside the GTK4 GLib main thread.
 - **Consequences**: Trivial process lifecycle, no orphan processes, instant IPC communication via in-memory channels.
 
@@ -718,7 +718,7 @@ panic = "abort"
 
 ### ADR-006: Dedicated Native Messaging Helper Relay
 - **Context**: Chrome and Firefox spawn the native messaging binary upon browser launch.
-- **Decision**: Provide `needle-browser-relay`, a 300KB lightweight helper that bridges browser standard I/O to the main Needle Unix socket.
+- **Decision**: Provide `aura-browser-relay`, a 300KB lightweight helper that bridges browser standard I/O to the main AuraStage Unix socket.
 - **Consequences**: Browser does not attempt to launch full GTK4 UI instances; smooth background handover to the active application.
 
 ---
@@ -727,7 +727,7 @@ panic = "abort"
 
 | Dimension | Target Metric | Verification Method |
 |---|---|---|
-| **Memory Footprint** | `< 55 MB RSS` in full ambient operation | `smem -P needle-linux` under Wayland |
+| **Memory Footprint** | `< 55 MB RSS` in full ambient operation | `smem -P aurastage` under Wayland |
 | **CPU Utilization** | `< 1.2%` on Intel Core i7-13700H | `htop` average during 4K 60fps playback |
 | **Beat Glow Latency** | `< 25 ms` from audio transient to rim pulse | High-speed camera capture vs audio waveform |
 | **Lyrics Synchronization** | Within `± 35 ms` of audio vocal arrival | Visual alignment against acoustic track playback |

@@ -7,7 +7,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        needle: {
+        aura: {
           orange: '#FF5500',
           dark: '#07060A',
           card: '#121218',

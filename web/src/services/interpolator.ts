@@ -1,4 +1,4 @@
-import { LyricLine, LyricWord } from '../types/needle';
+import { LyricLine, LyricWord } from '../types/aurastage';
 
 /**
  * Approximate syllable counting for smooth word-timing interpolation.
@@ -20,7 +20,7 @@ const SHORT_PARTICLES = new Set([
 
 /**
  * Parse raw LRC string (standard or enhanced word-level LRC), or utilize
- * direct high-precision word-sync lines from LRCLIB/needled so that every
+ * direct high-precision word-sync lines from LRCLIB/aurastaged so that every
  * word animates with authentic musical timing matching the recording.
  */
 export function parseAndInterpolateLRC(

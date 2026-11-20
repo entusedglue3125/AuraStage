@@ -1,6 +1,6 @@
-// Needle's extension, in the background: of all the pages that have media, the one playing last is the
-// one Needle shows. What it does goes to Needle through Safari's native messaging (Needle's helper writes
-// it where Needle reads it), and the helper's reply carries Needle's command back to that page.
+// AuraStage's extension, in the background: of all the pages that have media, the one playing last is the
+// one AuraStage shows. What it does goes to AuraStage through Safari's native messaging (AuraStage's helper writes
+// it where AuraStage reads it), and the helper's reply carries AuraStage's command back to that page.
 const api = globalThis.browser ?? globalThis.chrome;
 let current = null;   // { tab, frame }
 
@@ -27,10 +27,10 @@ api.tabs.onRemoved.addListener((tab) => {
 
 async function relay(message) {
   try {
-    const reply = await api.runtime.sendNativeMessage('app.needle.mac', message);
+    const reply = await api.runtime.sendNativeMessage('app.aurastage.linux', message);
     const command = reply && reply.command;
     if (command && current) await api.tabs.sendMessage(current.tab, command, { frameId: current.frame });
   } catch (e) {
-    // Needle's helper didn't answer (Needle not installed any more, or Safari closing): nothing to do
+    // AuraStage's helper didn't answer (AuraStage not installed any more, or Safari closing): nothing to do
   }
 }

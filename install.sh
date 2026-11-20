@@ -1,45 +1,45 @@
 #!/usr/bin/env bash
-# Needle Linux 1:1 Counterpart Installer
+# AuraStage 1:1 Counterpart Installer
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="${HOME}/.local/bin"
-DATA_DIR="${HOME}/.local/share/needle-linux"
+DATA_DIR="${HOME}/.local/share/aurastage"
 SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
 APPS_DIR="${HOME}/.local/share/applications"
 ICONS_DIR="${HOME}/.local/share/icons/hicolor/256x256/apps"
 
-echo "=== Installing Needle for Linux (1:1 Native Counterpart) ==="
+echo "=== Installing AuraStage for Linux (1:1 Native Counterpart) ==="
 
 # 1. Build release binaries
-echo "-> Building needled daemon..."
+echo "-> Building aurastaged daemon..."
 cd "${SCRIPT_DIR}"
-cargo build --release --bin needled
+cargo build --release --bin aurastaged
 
 # 2. Create target directories
 mkdir -p "${BIN_DIR}" "${DATA_DIR}" "${SYSTEMD_USER_DIR}" "${APPS_DIR}" "${ICONS_DIR}"
 
 # 3. Install daemon binary
-echo "-> Installing needled to ${BIN_DIR}/needled..."
-cp -f "${SCRIPT_DIR}/target/release/needled" "${BIN_DIR}/needled"
-chmod +x "${BIN_DIR}/needled"
+echo "-> Installing aurastaged to ${BIN_DIR}/aurastaged..."
+cp -f "${SCRIPT_DIR}/target/release/aurastaged" "${BIN_DIR}/aurastaged"
+chmod +x "${BIN_DIR}/aurastaged"
 
 # 4. Copy assets & key sounds
 echo "-> Installing application assets & audio packs..."
 cp -r "${SCRIPT_DIR}/ui/assets/"* "${DATA_DIR}/"
 
 # 5. Install UI runner script
-echo "-> Creating needle-ui runner at ${BIN_DIR}/needle-ui..."
-cat > "${BIN_DIR}/needle-ui" << 'EOF'
+echo "-> Creating aurastage runner at ${BIN_DIR}/aurastage..."
+cat > "${BIN_DIR}/aurastage" << 'EOF'
 #!/usr/bin/env bash
-SCRIPT_PATH="$(dirname "$(readlink -f "$0")")/../share/needle-linux"
+SCRIPT_PATH="$(dirname "$(readlink -f "$0")")/../share/aurastage"
 if [ ! -d "${SCRIPT_PATH}" ]; then
-    SCRIPT_PATH="${HOME}/.local/share/needle-linux"
+    SCRIPT_PATH="${HOME}/.local/share/aurastage"
 fi
 export PYTHONPATH="${SCRIPT_PATH}:${SCRIPT_PATH}/ui:${PYTHONPATH:-}"
-exec python3 "${SCRIPT_PATH}/ui/needle_stage.py" "$@"
+exec python3 "${SCRIPT_PATH}/ui/aurastage.py" "$@"
 EOF
-chmod +x "${BIN_DIR}/needle-ui"
+chmod +x "${BIN_DIR}/aurastage"
 
 # Copy python UI code and compiled web dist to data directory
 mkdir -p "${DATA_DIR}/ui" "${DATA_DIR}/web"
@@ -48,25 +48,25 @@ cp -r "${SCRIPT_DIR}/web/dist" "${DATA_DIR}/web/"
 
 # 6. Install desktop entry and icon
 echo "-> Installing desktop entry and icon..."
-cp -f "${SCRIPT_DIR}/needle.desktop" "${APPS_DIR}/needle.desktop"
+cp -f "${SCRIPT_DIR}/aurastage.desktop" "${APPS_DIR}/aurastage.desktop"
 if [ -f "${SCRIPT_DIR}/assets/icons/256.png" ]; then
-    cp -f "${SCRIPT_DIR}/assets/icons/256.png" "${ICONS_DIR}/needle.png"
+    cp -f "${SCRIPT_DIR}/assets/icons/256.png" "${ICONS_DIR}/aurastage.png"
 fi
 
 # 7. Install and enable systemd user service
 echo "-> Installing systemd user service..."
-cp -f "${SCRIPT_DIR}/systemd/needled.service" "${SYSTEMD_USER_DIR}/needled.service"
+cp -f "${SCRIPT_DIR}/systemd/aurastaged.service" "${SYSTEMD_USER_DIR}/aurastaged.service"
 systemctl --user daemon-reload || true
-systemctl --user enable --now needled.service || true
+systemctl --user enable --now aurastaged.service || true
 
 # 8. Setup Chrome / Chromium / Brave native messaging host
 CHROME_NM_DIR="${HOME}/.config/google-chrome/NativeMessagingHosts"
 mkdir -p "${CHROME_NM_DIR}"
-cat > "${CHROME_NM_DIR}/app.needle.mac.json" << EOF
+cat > "${CHROME_NM_DIR}/app.aurastage.linux.json" << EOF
 {
-  "name": "app.needle.mac",
-  "description": "Needle Linux Browser Media Relay",
-  "path": "${BIN_DIR}/needled",
+  "name": "app.aurastage.linux",
+  "description": "AuraStage Browser Media Relay",
+  "path": "${BIN_DIR}/aurastaged",
   "type": "stdio",
   "allowed_origins": [
     "chrome-extension://*/"
@@ -75,9 +75,9 @@ cat > "${CHROME_NM_DIR}/app.needle.mac.json" << EOF
 EOF
 
 echo ""
-echo "=== Needle Linux Installation Complete! ==="
-echo "You can now launch Needle from your application menu, or run:"
-echo "  needle-ui"
+echo "=== AuraStage Installation Complete! ==="
+echo "You can now launch AuraStage from your application menu, or run:"
+echo "  aurastage"
 echo ""
-echo "Status of needled daemon:"
-systemctl --user status needled.service --no-pager || true
+echo "Status of aurastaged daemon:"
+systemctl --user status aurastaged.service --no-pager || true

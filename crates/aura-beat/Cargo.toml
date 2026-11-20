@@ -1,0 +1,15 @@
+[package]
+name = "aura-beat"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+aura-core = { path = "../aura-core" }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+
+[lib]
+name = "aura_beat"
+path = "src/lib.rs"

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Move, Pause, Play, SkipForward } from 'lucide-react';
-import { AudioSpectrum, ColorPalette, TrackState, TurntableMode } from '../../types/needle';
+import { AudioSpectrum, ColorPalette, TrackState, TurntableMode } from '../../types/aurastage';
 
 interface DesktopWidgetProps {
   track: TrackState;
@@ -98,7 +98,7 @@ export const DesktopWidget: React.FC<DesktopWidgetProps> = ({
               <div className="absolute top-0 right-0 w-5 h-5 rounded-full bg-neutral-300 border border-neutral-500 shadow-md" />
               {/* Metallic arm bar */}
               <div className="absolute top-2.5 right-2 w-1 h-22 bg-neutral-400 rounded-full shadow" />
-              {/* Needle Cartridge headshell */}
+              {/* AuraStage Cartridge headshell */}
               <div
                 className="absolute bottom-0 left-0 w-3 h-6 rounded bg-neutral-800 border border-neutral-600 transform rotate-12"
                 style={{ backgroundColor: palette.accent }}

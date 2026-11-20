@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/needle';
+import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 
 interface StarsModeProps {
   lines: LyricLine[];
@@ -51,8 +51,12 @@ export const StarsMode: React.FC<StarsModeProps> = ({
 
     const render = () => {
       if (!running) return;
-      const w = (canvas.width = window.innerWidth);
-      const h = (canvas.height = window.innerHeight);
+      if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      const w = canvas.width;
+      const h = canvas.height;
 
       ctx.clearRect(0, 0, w, h);
 

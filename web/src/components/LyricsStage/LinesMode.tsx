@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/needle';
+import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 
 interface LinesModeProps {
   lines: LyricLine[];
@@ -17,6 +17,7 @@ export const LinesMode: React.FC<LinesModeProps> = ({
   onSeek,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const prevLineIdxRef = useRef(-1);
 
   // Find active line index
   const activeLineIdx = useMemo(() => {
@@ -33,71 +34,106 @@ export const LinesMode: React.FC<LinesModeProps> = ({
     return idx;
   }, [lines, currentTimeMs]);
 
-  // Smooth auto-scroll active line to center
+  // Smooth auto-scroll: only scroll when activeLineIdx changes.
+  // Uses direct scrollTo with a one-shot lerp to avoid scrollIntoView
+  // competing with ongoing CSS scroll-behavior (which caused jitter).
   useEffect(() => {
     if (!containerRef.current) return;
-    const activeEl = containerRef.current.querySelector(`[data-line-idx="${activeLineIdx}"]`);
-    if (activeEl) {
-      activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (activeLineIdx === prevLineIdxRef.current) return;
+    prevLineIdxRef.current = activeLineIdx;
+
+    const container = containerRef.current;
+    const activeEl = container.querySelector<HTMLElement>(`[data-line-idx="${activeLineIdx}"]`);
+    if (!activeEl) return;
+
+    const containerHeight = container.clientHeight;
+    const targetScrollTop = activeEl.offsetTop - containerHeight / 2 + activeEl.offsetHeight / 2;
+    const startScrollTop = container.scrollTop;
+    const delta = targetScrollTop - startScrollTop;
+    if (Math.abs(delta) < 2) return;
+
+    // Manual lerp scroll — no browser scroll-behavior:smooth interference
+    let start: number | null = null;
+    const duration = 420; // ms
+
+    function step(ts: number) {
+      if (start === null) start = ts;
+      const elapsed = ts - start;
+      const t = Math.min(1, elapsed / duration);
+      // cubic ease-out
+      const eased = 1 - Math.pow(1 - t, 3);
+      container.scrollTop = startScrollTop + delta * eased;
+      if (t < 1) requestAnimationFrame(step);
     }
+
+    requestAnimationFrame(step);
   }, [activeLineIdx]);
 
   return (
     <div
       ref={containerRef}
-      className="w-full h-full overflow-y-auto no-scrollbar flex flex-col items-center py-[45vh] px-8 select-none"
-      style={{ scrollBehavior: 'smooth' }}
+      className="aura-lines-scroll w-full h-full overflow-y-auto no-scrollbar flex flex-col items-center py-[45vh] px-8 select-none"
     >
-      <div className="flex flex-col items-center space-y-8 max-w-4xl text-center">
+      <div className="flex flex-col items-center space-y-7 max-w-4xl text-center">
         {lines.map((line, lIdx) => {
           const isActive = lIdx === activeLineIdx;
           const distFromActive = Math.abs(lIdx - activeLineIdx);
 
-          // Depth of field blur and opacity scaling
-          const blurPx = isActive ? 0 : Math.min(10, distFromActive * 2.5);
-          const opacity = isActive ? 1.0 : Math.max(0.2, 0.6 - distFromActive * 0.15);
-          const scale = isActive ? 1.06 + spectrum.bass * 0.03 : 0.95;
+          // Depth-of-field: sharper active line, progressive blur/fade for others
+          const blurPx = isActive ? 0 : Math.min(8, distFromActive * 2.5);
+          const opacity = isActive ? 1.0 : Math.max(0.15, 0.55 - distFromActive * 0.17);
+          const scale = isActive ? 1.05 : 0.94;
+          const fontSize = isActive ? 'clamp(2.4rem, 5vw, 4.8rem)' : 'clamp(1.8rem, 4vw, 3.8rem)';
 
           return (
             <div
               key={lIdx}
               data-line-idx={lIdx}
               onClick={() => onSeek && onSeek(line.timestamp_ms / 1000)}
-              className="cursor-pointer transition-all duration-300 ease-out py-2 px-4 rounded-xl hover:bg-white/5"
+              className="aura-line cursor-pointer py-2 px-4 rounded-xl hover:bg-white/5"
               style={{
                 opacity,
                 filter: blurPx > 0 ? `blur(${blurPx}px)` : 'none',
-                transform: `scale(${scale})`,
+                transform: `scale(${scale}) translateZ(0)`,
+                // Targeted transitions — not `transition-all` (avoids layout recalcs)
+                transition:
+                  'opacity 350ms cubic-bezier(0.16,1,0.3,1), transform 350ms cubic-bezier(0.16,1,0.3,1), filter 350ms ease',
               }}
             >
               <div
                 className="font-bold tracking-tight leading-snug"
                 style={{
-                  fontSize: 'clamp(2rem, 4.5vw, 4.2rem)',
-                  color: isActive ? palette.text : 'rgba(255,255,255,0.7)',
-                  textShadow: isActive ? `0 0 30px ${palette.accent}66` : 'none',
+                  fontSize,
+                  color: isActive ? palette.text : 'rgba(255,255,255,0.65)',
+                  textShadow: isActive
+                    ? `0 0 40px ${palette.accent}66, 0 0 80px ${palette.accent}22`
+                    : 'none',
+                  transition: 'color 300ms ease, font-size 350ms cubic-bezier(0.16,1,0.3,1)',
                 }}
               >
                 {line.words.map((w, wIdx) => {
                   const isWordActive =
-                    isActive &&
-                    currentTimeMs >= w.start_ms &&
-                    currentTimeMs < w.end_ms;
+                    isActive && currentTimeMs >= w.start_ms && currentTimeMs < w.end_ms;
                   const isWordPast = isActive && currentTimeMs >= w.end_ms;
 
                   return (
                     <span
                       key={wIdx}
-                      className="inline-block mx-1.5 transition-colors duration-150"
+                      className="inline-block mx-1.5"
                       style={{
                         color: isWordActive
                           ? palette.accent
                           : isWordPast
                           ? palette.text
                           : isActive
-                          ? 'rgba(255,255,255,0.45)'
+                          ? 'rgba(255,255,255,0.4)'
                           : undefined,
-                        transform: isWordActive ? 'scale(1.08)' : 'none',
+                        transition: 'color 70ms ease',
+                        transform: isWordActive ? 'scale(1.07)' : 'none',
+                        transformOrigin: 'left center',
+                        textShadow: isWordActive
+                          ? `0 0 ${Math.round(18 + (spectrum.bass || 0) * 10)}px ${palette.accent}bb`
+                          : 'none',
                       }}
                     >
                       {w.text}

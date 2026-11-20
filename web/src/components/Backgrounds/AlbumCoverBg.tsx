@@ -1,5 +1,5 @@
 import React from 'react';
-import { AudioSpectrum, ColorPalette } from '../../types/needle';
+import { AudioSpectrum, ColorPalette } from '../../types/aurastage';
 
 interface AlbumCoverBgProps {
   artworkUrl: string;
@@ -14,11 +14,11 @@ export const AlbumCoverBg: React.FC<AlbumCoverBgProps> = ({ artworkUrl, palette,
     <div className="absolute inset-0 overflow-hidden pointer-events-none" style={{ zIndex: 0 }}>
       {/* Blurred, scaled background cover art */}
       <div
-        className="absolute inset-[-10%] w-[120%] h-[120%] bg-cover bg-center transition-transform duration-100 ease-out"
+        className="aura-bg absolute inset-[-10%] w-[120%] h-[120%] bg-cover bg-center"
         style={{
           backgroundImage: `url(${artworkUrl})`,
-          filter: 'blur(48px) brightness(0.4) saturate(1.4)',
-          transform: `scale(${scale})`,
+          filter: 'blur(36px) brightness(0.4) saturate(1.4)',
+          transform: `scale(${scale}) translateZ(0)`,
         }}
       />
 

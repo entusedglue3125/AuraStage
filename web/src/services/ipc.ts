@@ -1,19 +1,19 @@
-import { AudioSpectrum, ColorPalette, LyricLine, NeedleMotionSettings, TrackState } from '../types/needle';
+import { AudioSpectrum, ColorPalette, LyricLine, AuraStageMotionSettings, TrackState } from '../types/aurastage';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './demoData';
 import { parseAndInterpolateLRC } from './interpolator';
 
 /**
- * Needle Linux: IPC Client & Simulation Bridge
- * Communicates with the native needled daemon / WebKit bridge,
+ * AuraStage: IPC Client & Simulation Bridge
+ * Communicates with the native aurastaged daemon / WebKit bridge,
  * with high-fidelity fallback to real-time audio simulation.
  */
 
 declare global {
   interface Window {
-    needleBridge?: {
+    auraBridge?: {
       getState: () => string; // returns JSON of TrackState
       getLyrics: () => string; // returns raw LRC string
-      getSettings: () => string; // returns JSON of NeedleMotionSettings
+      getSettings: () => string; // returns JSON of AuraStageMotionSettings
       sendCommand: (cmd: string, payload?: string) => void;
       onStateChanged?: (jsonStr: string) => void;
       onSpectrumUpdate?: (bands: number[]) => void;
@@ -24,8 +24,9 @@ declare global {
 export type TrackCallback = (track: TrackState) => void;
 export type LyricsCallback = (lyrics: LyricLine[]) => void;
 export type SpectrumCallback = (spectrum: AudioSpectrum) => void;
+export type SettingsCallback = (settings: AuraStageMotionSettings) => void;
 
-class NeedleIPCService {
+class AuraStageIPCService {
   private currentTrack: TrackState = { ...DEMO_TRACK };
   private currentLyrics: LyricLine[] = DEMO_LYRICS;
   private currentPalette: ColorPalette = DEMO_PALETTE;
@@ -33,6 +34,7 @@ class NeedleIPCService {
   private trackListeners: Set<TrackCallback> = new Set();
   private lyricsListeners: Set<LyricsCallback> = new Set();
   private spectrumListeners: Set<SpectrumCallback> = new Set();
+  private settingsListeners: Set<SettingsCallback> = new Set();
   private animFrameId: number | null = null;
   private lastTime = performance.now();
 
@@ -44,7 +46,7 @@ class NeedleIPCService {
   }
 
   private detectEnvironment(): void {
-    if (typeof window !== 'undefined' && window.needleBridge) {
+    if (typeof window !== 'undefined' && window.auraBridge) {
       this.isSimulation = false;
       this.initNativeBridge();
     } else {
@@ -53,28 +55,28 @@ class NeedleIPCService {
   }
 
   private initNativeBridge(): void {
-    if (!window.needleBridge) return;
+    if (!window.auraBridge) return;
 
     try {
-      const stateJson = window.needleBridge.getState();
+      const stateJson = window.auraBridge.getState();
       if (stateJson) {
         const parsed = JSON.parse(stateJson);
         this.updateTrackState(parsed);
       }
-      const lrc = window.needleBridge.getLyrics();
+      const lrc = window.auraBridge.getLyrics();
       if (lrc) {
         this.updateLyricsFromLrc(lrc);
       }
     } catch (e) {
-      console.warn('[Needle IPC] Error initializing native bridge state:', e);
+      console.warn('[AuraStage IPC] Error initializing native bridge state:', e);
     }
 
-    window.needleBridge.onStateChanged = (jsonStr: string) => {
+    window.auraBridge.onStateChanged = (jsonStr: string) => {
       try {
         const state = JSON.parse(jsonStr);
         this.updateTrackState(state);
       } catch (err) {
-        console.error('[Needle IPC] Failed to parse stateChanged payload:', err);
+        console.error('[AuraStage IPC] Failed to parse stateChanged payload:', err);
       }
     };
   }
@@ -103,13 +105,13 @@ class NeedleIPCService {
           this.currentTrack.playing = remotePlaying;
 
           // Phase-locked position tracking:
-          // If paused, seeking, or major clock divergence, snap immediately.
-          // Otherwise gently pull local 60fps interpolated position toward Spotify's reported clock.
+          // Snap immediately on pause/seek or when drift exceeds 250ms.
+          // Otherwise gently pull local 60fps interpolated position toward Spotify's clock.
           const drift = Math.abs(this.currentTrack.position - remotePos);
-          if (!remotePlaying || drift > 0.4) {
+          if (!remotePlaying || drift > 0.25) {
             this.currentTrack.position = remotePos;
-          } else if (drift > 0.05) {
-            this.currentTrack.position += (remotePos - this.currentTrack.position) * 0.25;
+          } else if (drift > 0.03) {
+            this.currentTrack.position += (remotePos - this.currentTrack.position) * 0.35;
           }
 
           this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
@@ -126,6 +128,10 @@ class NeedleIPCService {
             this.lastLrcText = rawLrc;
             this.lastWordsyncCount = wordsyncCount;
             this.updateLyrics(rawLrc, wordsyncLines);
+          }
+
+          if (data.settings && typeof data.settings === 'object') {
+            this.settingsListeners.forEach(cb => cb(data.settings));
           }
         }
       }
@@ -150,6 +156,9 @@ class NeedleIPCService {
   }
 
   private startLoop(): void {
+    let spectrumFrameCount = 0;
+    let lastNotifiedPos = -1;
+
     const tick = (now: number) => {
       const deltaSec = (now - this.lastTime) / 1000;
       this.lastTime = now;
@@ -164,12 +173,21 @@ class NeedleIPCService {
             this.currentTrack.position = this.currentTrack.duration;
           }
         }
-        this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+        // Only notify when position has changed by at least ~16ms worth to reduce re-renders
+        const posDiff = Math.abs(this.currentTrack.position - lastNotifiedPos);
+        if (posDiff > 0.016) {
+          lastNotifiedPos = this.currentTrack.position;
+          const snapshot = { ...this.currentTrack };
+          this.trackListeners.forEach(cb => cb(snapshot));
+        }
       }
 
-      // Generate or retrieve audio spectrum
-      const spectrum = generateSyntheticSpectrum(this.currentTrack.position);
-      this.spectrumListeners.forEach(cb => cb(spectrum));
+      // Throttle spectrum dispatch to ~30fps (every other frame) to halve React re-render load
+      spectrumFrameCount++;
+      if (spectrumFrameCount % 2 === 0) {
+        const spectrum = generateSyntheticSpectrum(this.currentTrack.position);
+        this.spectrumListeners.forEach(cb => cb(spectrum));
+      }
 
       this.animFrameId = requestAnimationFrame(tick);
     };
@@ -203,8 +221,8 @@ class NeedleIPCService {
   }
 
   public playPause(): void {
-    if (window.needleBridge) {
-      window.needleBridge.sendCommand('play_pause');
+    if (window.auraBridge) {
+      window.auraBridge.sendCommand('play_pause');
     } else {
       this.currentTrack.playing = !this.currentTrack.playing;
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
@@ -213,8 +231,8 @@ class NeedleIPCService {
   }
 
   public nextTrack(): void {
-    if (window.needleBridge) {
-      window.needleBridge.sendCommand('next');
+    if (window.auraBridge) {
+      window.auraBridge.sendCommand('next');
     } else {
       this.currentTrack.position = 0;
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
@@ -223,8 +241,8 @@ class NeedleIPCService {
   }
 
   public previousTrack(): void {
-    if (window.needleBridge) {
-      window.needleBridge.sendCommand('previous');
+    if (window.auraBridge) {
+      window.auraBridge.sendCommand('previous');
     } else {
       this.currentTrack.position = 0;
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
@@ -234,8 +252,8 @@ class NeedleIPCService {
 
   public seek(positionSeconds: number): void {
     const clamped = Math.max(0, Math.min(positionSeconds, this.currentTrack.duration));
-    if (window.needleBridge) {
-      window.needleBridge.sendCommand('seek', clamped.toString());
+    if (window.auraBridge) {
+      window.auraBridge.sendCommand('seek', clamped.toString());
     } else {
       this.currentTrack.position = clamped;
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
@@ -243,11 +261,65 @@ class NeedleIPCService {
     this.sendHttpCommand('seek', clamped);
   }
 
-  public saveSettings(settings: NeedleMotionSettings): void {
-    if (window.needleBridge) {
-      window.needleBridge.sendCommand('save_settings', JSON.stringify(settings));
+  public onSettingsChange(cb: SettingsCallback): () => void {
+    this.settingsListeners.add(cb);
+    return () => this.settingsListeners.delete(cb);
+  }
+
+  public saveSettings(settings: AuraStageMotionSettings): void {
+    try {
+      localStorage.setItem('aurastage_motion_settings', JSON.stringify(settings));
+    } catch {}
+    if (window.auraBridge) {
+      window.auraBridge.sendCommand('save_settings', JSON.stringify(settings));
     }
     this.sendHttpCommand('save_settings', settings);
+  }
+
+  public setWindowLevel(level: 'below' | 'normal'): void {
+    if (window.auraBridge) {
+      window.auraBridge.sendCommand('set_window_level', level);
+    }
+    this.sendHttpCommand('set_window_level', level);
+  }
+
+  public setIslandPos(x: number, y: number): void {
+    this.sendHttpCommand('set_island_pos', { x, y });
+  }
+
+  public moveIsland(deltaX: number, deltaY: number): void {
+    this.sendHttpCommand('move_island', { deltaX, deltaY });
+  }
+
+  public startWindowDrag(offsetX: number, offsetY: number): void {
+    this.sendHttpCommand('start_window_drag', { offsetX, offsetY, screenX: offsetX, screenY: offsetY });
+  }
+
+  public saveIslandPos(): void {
+    this.sendHttpCommand('save_island_pos');
+  }
+
+  public resizeIsland(width: number, height: number): void {
+    this.sendHttpCommand('resize_island', { width, height });
+  }
+
+  public resetIsland(): void {
+    this.sendHttpCommand('reset_island');
+  }
+
+  public async getIslandPos(): Promise<{ x: number; y: number } | null> {
+    try {
+      const res = await fetch('http://127.0.0.1:8765/api/island_pos', {
+        signal: AbortSignal.timeout(1000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.pos && typeof data.pos.x === 'number') {
+          return data.pos;
+        }
+      }
+    } catch {}
+    return null;
   }
 
   public getTrack(): TrackState {
@@ -277,7 +349,8 @@ class NeedleIPCService {
     this.trackListeners.clear();
     this.lyricsListeners.clear();
     this.spectrumListeners.clear();
+    this.settingsListeners.clear();
   }
 }
 
-export const ipcService = new NeedleIPCService();
+export const ipcService = new AuraStageIPCService();

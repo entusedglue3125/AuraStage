@@ -1,10 +1,10 @@
-// Needle, in each page: watches the page's video (or other media) and tells the extension what it's
+// AuraStage, in each page: watches the page's video (or other media) and tells the extension what it's
 // doing, at once when it plays, pauses, jumps or ends and twice a second while it plays; and carries
-// out what Needle asks (play or pause, 15 seconds back or on, a jump). Reads nothing else on the page.
+// out what AuraStage asks (play or pause, 15 seconds back or on, a jump). Reads nothing else on the page.
 (() => {
   const api = globalThis.browser ?? globalThis.chrome;
-  if (!api?.runtime?.sendMessage || window.__needleWatching) return;
-  window.__needleWatching = true;
+  if (!api?.runtime?.sendMessage || window.__auraWatching) return;
+  window.__auraWatching = true;
 
   let current = null;   // the media last seen playing here
   let last = 0;
@@ -19,7 +19,7 @@
     return current && document.contains(current) ? current : null;
   }
 
-  // the same fields Needle reads from a page through AppleScript (BrowserVideo.probe)
+  // the same fields AuraStage reads from a page through AppleScript (BrowserVideo.probe)
   function describe(m) {
     const md = navigator.mediaSession && navigator.mediaSession.metadata;
     const art = md && md.artwork && md.artwork.length ? md.artwork[md.artwork.length - 1].src : '';

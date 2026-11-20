@@ -1,44 +1,791 @@
 """
-Needle Linux: Local HTTP & REST Bridge Server.
+AuraStage: High-Performance Local HTTP & REST Bridge Server.
 Serves the compiled React motion graphics stage (web/dist) and provides
-instant IPC REST endpoints connecting Spotify/MPRIS and needled daemon.
+instant IPC REST endpoints connecting Spotify/MPRIS and aurastaged daemon.
+Features a persistent, thread-safe X11 display management engine with
+deque-based FIFO head-coalescing and atomic motion settings persistence.
 """
 
+import atexit
+import collections
+import ctypes
 import http.server
 import json
 import os
 import socketserver
 import threading
+import time
 import urllib.parse
-from typing import Optional
-from ui.ipc_client import NeedleIpcClient
+from typing import Any, Callable, Dict, List, Optional, Tuple
+from ui.ipc_client import AuraStageIpcClient
 
 PORT = 8765
 DEV_DIST = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "web", "dist"))
-INSTALL_DIST = os.path.expanduser("~/.local/share/needle-linux/web/dist")
-DIST_DIR = DEV_DIST if os.path.exists(DEV_DIST) else INSTALL_DIST
+INSTALL_DIST = os.path.expanduser("~/.local/share/aurastage/web/dist")
+ENV_DIST = os.environ.get("AURASTAGE_DIST_DIR")
+if ENV_DIST and os.path.exists(ENV_DIST):
+    DIST_DIR = ENV_DIST
+elif os.path.exists(DEV_DIST):
+    DIST_DIR = DEV_DIST
+else:
+    DIST_DIR = INSTALL_DIST
+
+CONFIG_DIR = os.path.expanduser("~/.config/aurastage")
+os.makedirs(CONFIG_DIR, exist_ok=True)
+ISLAND_CONFIG = os.path.join(CONFIG_DIR, "island.json")
+MOTION_SETTINGS_FILE = os.path.join(CONFIG_DIR, "motion_settings.json")
 
 
-class NeedleBridgeHandler(http.server.SimpleHTTPRequestHandler):
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. MOTION GRAPHICS SETTINGS PERSISTENCE & DAEMON FORWARDING
+# ─────────────────────────────────────────────────────────────────────────────
+
+DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
+    "style": "big_words",
+    "background": "aura",
+    "colorPreset": "album",
+    "scatter": 45,
+    "lean": 30,
+    "beatGlowEnabled": True,
+    "turntableMode": "turntable",
+    "islandShape": "floating",
+    "islandLook": "glass",
+    "weatherEnabled": True,
+}
+
+_settings_lock = threading.Lock()
+_cached_motion_settings: Optional[Dict[str, Any]] = None
+
+
+def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Strictly normalize and validate all 10 motion settings."""
+    style = data.get("style") or data.get("lyrics_style") or DEFAULT_MOTION_SETTINGS["style"]
+    if style not in ("big_words", "lines", "lens", "stars", "terminal"):
+        style = DEFAULT_MOTION_SETTINGS["style"]
+
+    background = data.get("background") or DEFAULT_MOTION_SETTINGS["background"]
+    if background not in ("aura", "album", "black", "white"):
+        background = DEFAULT_MOTION_SETTINGS["background"]
+
+    color_preset = data.get("colorPreset") or data.get("color_preset") or DEFAULT_MOTION_SETTINGS["colorPreset"]
+    if color_preset not in ("album", "monochrome", "orange", "neon", "sunset"):
+        color_preset = DEFAULT_MOTION_SETTINGS["colorPreset"]
+
+    try:
+        scatter = max(0, min(100, int(data.get("scatter", DEFAULT_MOTION_SETTINGS["scatter"]))))
+    except (ValueError, TypeError):
+        scatter = DEFAULT_MOTION_SETTINGS["scatter"]
+
+    try:
+        lean = max(0, min(100, int(data.get("lean", DEFAULT_MOTION_SETTINGS["lean"]))))
+    except (ValueError, TypeError):
+        lean = DEFAULT_MOTION_SETTINGS["lean"]
+
+    beat_glow = data.get("beatGlowEnabled")
+    if beat_glow is None:
+        beat_glow = data.get("beat_glow_enabled", DEFAULT_MOTION_SETTINGS["beatGlowEnabled"])
+    beat_glow = bool(beat_glow)
+
+    turntable_mode = data.get("turntableMode") or data.get("desktop_mode") or DEFAULT_MOTION_SETTINGS["turntableMode"]
+    if turntable_mode not in ("turntable", "sleeve", "aura"):
+        turntable_mode = DEFAULT_MOTION_SETTINGS["turntableMode"]
+
+    island_shape = data.get("islandShape") or data.get("island_shape") or DEFAULT_MOTION_SETTINGS["islandShape"]
+    if island_shape not in ("classic", "floating"):
+        island_shape = DEFAULT_MOTION_SETTINGS["islandShape"]
+
+    island_look = data.get("islandLook") or data.get("island_look") or DEFAULT_MOTION_SETTINGS["islandLook"]
+    if island_look not in ("glass", "black"):
+        island_look = DEFAULT_MOTION_SETTINGS["islandLook"]
+
+    weather = data.get("weatherEnabled")
+    if weather is None:
+        weather = data.get("weather_enabled", DEFAULT_MOTION_SETTINGS["weatherEnabled"])
+    weather = bool(weather)
+
+    return {
+        "style": style,
+        "background": background,
+        "colorPreset": color_preset,
+        "scatter": scatter,
+        "lean": lean,
+        "beatGlowEnabled": beat_glow,
+        "turntableMode": turntable_mode,
+        "islandShape": island_shape,
+        "islandLook": island_look,
+        "weatherEnabled": weather,
+    }
+
+
+def load_motion_settings() -> Dict[str, Any]:
+    """Load settings from ~/.config/aurastage/motion_settings.json with thread-safe caching."""
+    global _cached_motion_settings
+    with _settings_lock:
+        if _cached_motion_settings is not None:
+            return dict(_cached_motion_settings)
+
+        if os.path.exists(MOTION_SETTINGS_FILE):
+            try:
+                with open(MOTION_SETTINGS_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if isinstance(data, dict):
+                        _cached_motion_settings = normalize_motion_settings(data)
+                        return dict(_cached_motion_settings)
+            except Exception:
+                pass
+
+        # Seed from aurastaged settings.json if present
+        daemon_settings_file = os.path.join(CONFIG_DIR, "settings.json")
+        daemon_seed = {}
+        if os.path.exists(daemon_settings_file):
+            try:
+                with open(daemon_settings_file, "r", encoding="utf-8") as f:
+                    daemon_seed = json.load(f)
+            except Exception:
+                pass
+
+        _cached_motion_settings = normalize_motion_settings(daemon_seed)
+        return dict(_cached_motion_settings)
+
+
+def forward_settings_to_daemon(motion_settings: Dict[str, Any]):
+    """Forward compatible settings subset to aurastaged using its snake_case schema."""
+    try:
+        ipc = AuraStageIpcClient()
+        if not ipc.is_daemon_running():
+            return
+        daemon_settings = ipc.get_settings() or {}
+        daemon_settings.update({
+            "island_shape": motion_settings["islandShape"],
+            "island_look": motion_settings["islandLook"],
+            "lyrics_style": motion_settings["style"],
+            "beat_glow_enabled": motion_settings["beatGlowEnabled"],
+            "desktop_mode": motion_settings["turntableMode"],
+            "weather_enabled": motion_settings["weatherEnabled"],
+        })
+        ipc.save_settings(daemon_settings)
+    except Exception:
+        pass
+
+
+def save_motion_settings(raw_settings: Dict[str, Any]) -> Dict[str, Any]:
+    """Persist settings to disk atomically, update cache, and notify daemon."""
+    global _cached_motion_settings
+    with _settings_lock:
+        current = _cached_motion_settings or load_motion_settings()
+        merged = dict(current)
+        merged.update(raw_settings)
+        normalized = normalize_motion_settings(merged)
+        _cached_motion_settings = normalized
+
+        tmp_file = MOTION_SETTINGS_FILE + ".tmp"
+        try:
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(normalized, f, indent=2)
+            os.replace(tmp_file, MOTION_SETTINGS_FILE)
+        except Exception:
+            if os.path.exists(tmp_file):
+                try:
+                    os.remove(tmp_file)
+                except Exception:
+                    pass
+
+    forward_settings_to_daemon(normalized)
+    return normalized
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. PERSISTENT X11 DISPLAY MANAGER & COMMAND BATCHING ENGINE
+# ─────────────────────────────────────────────────────────────────────────────
+
+class _U(ctypes.Union):
+    _fields_ = [
+        ("b", ctypes.c_char * 20),
+        ("s", ctypes.c_short * 10),
+        ("l", ctypes.c_long * 5),
+    ]
+
+
+class XClientMessageEvent(ctypes.Structure):
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("serial", ctypes.c_ulong),
+        ("send_event", ctypes.c_int),
+        ("display", ctypes.c_void_p),
+        ("window", ctypes.c_ulong),
+        ("message_type", ctypes.c_ulong),
+        ("format", ctypes.c_int),
+        ("data", _U),
+    ]
+
+
+class XEvent(ctypes.Union):
+    _fields_ = [
+        ("type", ctypes.c_int),
+        ("xclient", XClientMessageEvent),
+        ("pad", ctypes.c_long * 24),
+    ]
+
+
+class X11DisplayManager:
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._disp = None
+        self._x11 = None
+        self.screen_width = 3840
+        self.screen_height = 1080
+        self._init_xlib()
+
+    def _init_xlib(self):
+        try:
+            self._x11 = ctypes.CDLL("libX11.so.6")
+            self._x11.XInitThreads()
+            self._x11.XOpenDisplay.restype = ctypes.c_void_p
+            self._x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            self._x11.XCloseDisplay.restype = ctypes.c_int
+            self._x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+            self._x11.XFlush.restype = ctypes.c_int
+            self._x11.XFlush.argtypes = [ctypes.c_void_p]
+            self._x11.XMoveWindow.restype = ctypes.c_int
+            self._x11.XMoveWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int]
+            self._x11.XResizeWindow.restype = ctypes.c_int
+            self._x11.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
+            self._x11.XDefaultScreen.restype = ctypes.c_int
+            self._x11.XDefaultScreen.argtypes = [ctypes.c_void_p]
+            self._x11.XDisplayWidth.restype = ctypes.c_int
+            self._x11.XDisplayWidth.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            self._x11.XDisplayHeight.restype = ctypes.c_int
+            self._x11.XDisplayHeight.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            self._x11.XDefaultRootWindow.restype = ctypes.c_ulong
+            self._x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+            self._x11.XInternAtom.restype = ctypes.c_ulong
+            self._x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+            self._x11.XSendEvent.restype = ctypes.c_int
+            self._x11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long, ctypes.c_void_p]
+            self._x11.XTranslateCoordinates.restype = ctypes.c_int
+            self._x11.XTranslateCoordinates.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_ulong,
+                ctypes.c_ulong,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+            ]
+
+            self._x11.XQueryPointer.restype = ctypes.c_int
+            self._x11.XQueryPointer.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_ulong,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+            ]
+
+            self._disp = self._x11.XOpenDisplay(None)
+            if self._disp:
+                screen = self._x11.XDefaultScreen(self._disp)
+                dw = self._x11.XDisplayWidth(self._disp, screen)
+                dh = self._x11.XDisplayHeight(self._disp, screen)
+                if dw > 0 and dh > 0:
+                    self.screen_width = dw
+                    self.screen_height = dh
+        except Exception:
+            self._disp = None
+            self._x11 = None
+
+    def move_window(self, xid: int, x: int, y: int):
+        with self._lock:
+            if not self._disp or not self._x11 or not xid:
+                return
+            try:
+                target_x = int(x)
+                target_y = int(y)
+                # 1. Direct XMoveWindow (fallback for non-reparenting / override_redirect)
+                self._x11.XMoveWindow(self._disp, ctypes.c_ulong(xid), ctypes.c_int(target_x), ctypes.c_int(target_y))
+
+                # 2. EWMH _NET_MOVERESIZE_WINDOW (authoritative for Mutter / GNOME, KWin, XFWM)
+                root = self._x11.XDefaultRootWindow(self._disp)
+                net_move_resize = self._x11.XInternAtom(self._disp, b"_NET_MOVERESIZE_WINDOW", False)
+                ev = XEvent()
+                ev.type = 33
+                ev.xclient.type = 33
+                ev.xclient.serial = 0
+                ev.xclient.send_event = 1
+                ev.xclient.display = self._disp
+                ev.xclient.window = ctypes.c_ulong(xid)
+                ev.xclient.message_type = net_move_resize
+                ev.xclient.format = 32
+                # (1 << 8) | (1 << 9) | 1 = 0x0301 (x, y present, NorthWest gravity)
+                ev.xclient.data.l[0] = (1 << 8) | (1 << 9) | 1
+                ev.xclient.data.l[1] = target_x
+                ev.xclient.data.l[2] = target_y
+                ev.xclient.data.l[3] = 0
+                ev.xclient.data.l[4] = 0
+                self._x11.XSendEvent(self._disp, root, False, (1 << 19) | (1 << 20), ctypes.byref(ev))
+                self._x11.XFlush(self._disp)
+            except Exception:
+                pass
+
+    def resize_window(self, xid: int, w: int, h: int):
+        with self._lock:
+            if not self._disp or not self._x11 or not xid:
+                return
+            try:
+                self._x11.XResizeWindow(self._disp, ctypes.c_ulong(xid), ctypes.c_uint(int(w)), ctypes.c_uint(int(h)))
+                self._x11.XFlush(self._disp)
+            except Exception:
+                pass
+
+    def start_server_drag_loop(self, xid: int, click_x: Optional[int] = None, click_y: Optional[int] = None):
+        """
+        High-precision hardware pointer drag tracking engine running on a dedicated X11 display.
+        Uses pure root window pointer coordinates from XQueryPointer to eliminate all WebKitGTK
+        screenX/window.screenX limitations and asynchronous ConfigureNotify rubber-banding.
+        """
+        if getattr(self, "_is_dragging", False):
+            return
+        self._is_dragging = True
+
+        def _drag_worker():
+            drag_disp = None
+            try:
+                if not self._x11 or not xid:
+                    return
+                # Dedicated X11 connection exclusively for this drag session (zero lock contention)
+                drag_disp = self._x11.XOpenDisplay(None)
+                if not drag_disp:
+                    return
+
+                root = self._x11.XDefaultRootWindow(drag_disp)
+                net_move_resize = self._x11.XInternAtom(drag_disp, b"_NET_MOVERESIZE_WINDOW", False)
+
+                root_ret = ctypes.c_ulong()
+                child_ret = ctypes.c_ulong()
+                rx, ry = ctypes.c_int(), ctypes.c_int()
+                wx, wy = ctypes.c_int(), ctypes.c_int()
+                mask = ctypes.c_uint()
+
+                # Initial query to obtain current hardware pointer position
+                self._x11.XQueryPointer(
+                    drag_disp,
+                    root,
+                    ctypes.byref(root_ret),
+                    ctypes.byref(child_ret),
+                    ctypes.byref(rx),
+                    ctypes.byref(ry),
+                    ctypes.byref(wx),
+                    ctypes.byref(wy),
+                    ctypes.byref(mask),
+                )
+
+                # Clamp click grab offsets
+                off_x = int(click_x) if click_x is not None else 50
+                off_y = int(click_y) if click_y is not None else 20
+                if off_x < 0 or off_x > 600:
+                    off_x = 50
+                if off_y < 0 or off_y > 400:
+                    off_y = 20
+
+                last_x = -9999
+                last_y = -9999
+
+                ev = XEvent()
+                ev.type = 33
+                ev.xclient.type = 33
+                ev.xclient.serial = 0
+                ev.xclient.send_event = 1
+                ev.xclient.display = drag_disp
+                ev.xclient.window = ctypes.c_ulong(xid)
+                ev.xclient.message_type = net_move_resize
+                ev.xclient.format = 32
+                # (1 << 12) | (1 << 8) | (1 << 9) | 1 = (source app, x, y, NorthWest gravity)
+                ev.xclient.data.l[0] = (1 << 12) | (1 << 8) | (1 << 9) | 1
+                ev.xclient.data.l[3] = 0
+                ev.xclient.data.l[4] = 0
+
+                # Drag loop: tracks hardware pointer while mouse button 1 is pressed (mask & 0x100)
+                start_time = time.time()
+                while getattr(self, "_is_dragging", False) and (time.time() - start_time < 45.0):
+                    time.sleep(0.008)  # ~125Hz smooth refresh
+                    self._x11.XQueryPointer(
+                        drag_disp,
+                        root,
+                        ctypes.byref(root_ret),
+                        ctypes.byref(child_ret),
+                        ctypes.byref(rx),
+                        ctypes.byref(ry),
+                        ctypes.byref(wx),
+                        ctypes.byref(wy),
+                        ctypes.byref(mask),
+                    )
+
+                    # Button 1 released! (0x100 is Button1Mask)
+                    if not (mask.value & (1 << 8)):
+                        break
+
+                    target_x = rx.value - off_x
+                    target_y = ry.value - off_y
+
+                    # Clamp to virtual desktop boundaries
+                    target_x = max(0, min(self.screen_width - 100, target_x))
+                    target_y = max(0, min(self.screen_height - 40, target_y))
+
+                    if target_x != last_x or target_y != last_y:
+                        ev.xclient.data.l[1] = target_x
+                        ev.xclient.data.l[2] = target_y
+                        self._x11.XSendEvent(drag_disp, root, False, (1 << 19) | (1 << 20), ctypes.byref(ev))
+                        self._x11.XFlush(drag_disp)
+                        last_x, last_y = target_x, target_y
+                        with _pos_lock:
+                            _island_pos["x"] = target_x
+                            _island_pos["y"] = target_y
+
+                # Final flush and persistence
+                if last_x != -9999 and last_y != -9999:
+                    save_island_pos({"x": last_x, "y": last_y})
+            except Exception:
+                pass
+            finally:
+                self._is_dragging = False
+                if drag_disp and self._x11:
+                    try:
+                        self._x11.XCloseDisplay(drag_disp)
+                    except Exception:
+                        pass
+
+        threading.Thread(target=_drag_worker, daemon=True, name="AuraStageDragWorker").start()
+
+    def stop_server_drag(self):
+        self._is_dragging = False
+
+    def start_window_drag(self, xid: int, root_x: int, root_y: int):
+        self.start_server_drag_loop(xid, root_x, root_y)
+
+    def get_window_root_pos(self, xid: int) -> Optional[Tuple[int, int]]:
+        with self._lock:
+            if not self._disp or not self._x11 or not xid:
+                return None
+            try:
+                root = self._x11.XDefaultRootWindow(self._disp)
+                dest_x = ctypes.c_int()
+                dest_y = ctypes.c_int()
+                child = ctypes.c_ulong()
+                res = self._x11.XTranslateCoordinates(
+                    self._disp,
+                    ctypes.c_ulong(xid),
+                    root,
+                    0,
+                    0,
+                    ctypes.byref(dest_x),
+                    ctypes.byref(dest_y),
+                    ctypes.byref(child),
+                )
+                if res != 0:
+                    return dest_x.value, dest_y.value
+            except Exception:
+                pass
+            return None
+
+    def set_desktop_geometry(self, width: int, height: int):
+        """Update total bounding virtual desktop dimensions across all monitors."""
+        with self._lock:
+            if width > 0 and height > 0:
+                self.screen_width = int(width)
+                self.screen_height = int(height)
+
+    def close(self):
+        with self._lock:
+            if self._disp and self._x11:
+                try:
+                    self._x11.XCloseDisplay(self._disp)
+                except Exception:
+                    pass
+                self._disp = None
+
+
+_x11_mgr = X11DisplayManager()
+atexit.register(_x11_mgr.close)
+
+
+class ThreadSafeX11Worker(threading.Thread):
+    """Worker thread using deque with head-coalescing to guarantee FIFO command ordering."""
+    def __init__(self, mgr: X11DisplayManager):
+        super().__init__(daemon=True, name="AuraStageX11Worker")
+        self.mgr = mgr
+        self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
+        self._queue = collections.deque()
+        self.running = True
+
+    def post(self, cmd: tuple):
+        with self._lock:
+            self._queue.append(cmd)
+            self._cond.notify()
+
+    def run(self):
+        while self.running:
+            with self._lock:
+                while self.running and not self._queue:
+                    self._cond.wait(timeout=0.5)
+                if not self.running:
+                    break
+
+                cmd = self._queue.popleft()
+                # Coalesce consecutive move commands for the same xid from the front of the queue
+                if cmd[0] == "move":
+                    _, xid, x, y = cmd
+                    while self._queue and self._queue[0][0] == "move" and self._queue[0][1] == xid:
+                        next_cmd = self._queue.popleft()
+                        x, y = next_cmd[2], next_cmd[3]
+                    cmd = ("move", xid, x, y)
+
+            action = cmd[0]
+            if action == "move":
+                self.mgr.move_window(cmd[1], cmd[2], cmd[3])
+            elif action == "resize":
+                self.mgr.resize_window(cmd[1], cmd[2], cmd[3])
+
+
+_x11_worker = ThreadSafeX11Worker(_x11_mgr)
+_x11_worker.start()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. ISLAND POSITION & RESIZE COORDINATION
+# ─────────────────────────────────────────────────────────────────────────────
+
+_primary_monitor_geo: Dict[str, int] = {"x": 1920, "y": 0, "w": 1920, "h": 1080}
+
+
+def set_primary_display_geometry(x: int, y: int, w: int, h: int):
+    """Register primary display bounds so reset and centering stay anchored correctly."""
+    global _primary_monitor_geo
+    _primary_monitor_geo = {"x": int(x), "y": int(y), "w": int(w), "h": int(h)}
+
+
+def load_island_pos():
+    try:
+        if os.path.exists(ISLAND_CONFIG):
+            with open(ISLAND_CONFIG, "r") as f:
+                d = json.load(f)
+                if "x" in d and "y" in d and int(d["x"]) >= 0 and int(d["y"]) >= 0:
+                    return {"x": int(d["x"]), "y": int(d["y"])}
+    except Exception:
+        pass
+    px = _primary_monitor_geo.get("x", 1920)
+    pw = _primary_monitor_geo.get("w", 1920)
+    return {"x": px + max(0, (pw - 320) // 2), "y": 14}
+
+
+_pos_lock = threading.RLock()
+_island_xid: Optional[int] = None
+_island_pos = load_island_pos()
+_callbacks_lock = threading.RLock()
+_resize_callbacks: List[Callable[[int, int], None]] = []
+_eval_callbacks: List[Callable[[str], None]] = []
+
+
+def register_resize_callback(cb: Callable[[int, int], None]):
+    global _resize_callbacks
+    with _callbacks_lock:
+        if cb not in _resize_callbacks:
+            _resize_callbacks.append(cb)
+
+
+def register_eval_callback(cb: Callable[[str], None]):
+    global _eval_callbacks
+    with _callbacks_lock:
+        if cb not in _eval_callbacks:
+            _eval_callbacks.append(cb)
+
+
+def eval_island_js(script: str):
+    with _callbacks_lock:
+        cbs = list(_eval_callbacks)
+    for cb in cbs:
+        try:
+            cb(script)
+        except Exception:
+            pass
+
+
+_last_persisted_pos: Dict[str, int] = {"x": -1, "y": -1}
+
+
+def save_island_pos(pos=None):
+    global _island_pos, _pos_lock, _island_xid, _x11_mgr, _last_persisted_pos
+    if _x11_mgr:
+        _x11_mgr._is_dragging = False
+    with _pos_lock:
+        if pos is not None:
+            target = dict(pos)
+            _island_pos["x"] = int(pos.get("x", _island_pos.get("x", 2720)))
+            _island_pos["y"] = int(pos.get("y", _island_pos.get("y", 14)))
+        else:
+            if _island_xid and _x11_mgr:
+                live = _x11_mgr.get_window_root_pos(_island_xid)
+                if live and (live[0] >= 0 and live[1] >= 0):
+                    _island_pos["x"], _island_pos["y"] = live
+            target = dict(_island_pos)
+
+        if target.get("x") == _last_persisted_pos.get("x") and target.get("y") == _last_persisted_pos.get("y"):
+            return
+        _last_persisted_pos = dict(target)
+
+    tmp_file = ISLAND_CONFIG + ".tmp"
+    try:
+        with open(tmp_file, "w") as f:
+            json.dump(target, f)
+        os.replace(tmp_file, ISLAND_CONFIG)
+    except Exception:
+        if os.path.exists(tmp_file):
+            try:
+                os.remove(tmp_file)
+            except Exception:
+                pass
+
+
+def set_island_xid(xid: int):
+    global _island_xid, _island_pos, _pos_lock, _x11_mgr
+    with _pos_lock:
+        _island_xid = int(xid) if xid else None
+        if _island_xid and _x11_mgr:
+            live = _x11_mgr.get_window_root_pos(_island_xid)
+            if live and (live[0] >= 0 and live[1] >= 0):
+                _island_pos["x"], _island_pos["y"] = live
+
+
+def get_island_xid():
+    with _pos_lock:
+        return _island_xid
+
+
+def get_island_pos():
+    global _island_xid, _island_pos, _pos_lock, _x11_mgr
+    with _pos_lock:
+        if _island_xid and _x11_mgr:
+            live = _x11_mgr.get_window_root_pos(_island_xid)
+            if live:
+                _island_pos["x"], _island_pos["y"] = live
+        return dict(_island_pos)
+
+
+def start_island_window_drag(screen_x: int, screen_y: int):
+    global _island_xid, _x11_mgr, _pos_lock
+    with _pos_lock:
+        xid = _island_xid
+    if xid and _x11_mgr:
+        _x11_mgr.start_window_drag(xid, int(screen_x), int(screen_y))
+
+
+def set_island_pos(x: int, y: int):
+    global _island_xid, _island_pos, _pos_lock, _x11_mgr, _x11_worker
+    with _pos_lock:
+        if not _island_xid:
+            return
+        xid = _island_xid
+        max_x = max(1920, _x11_mgr.screen_width) - 100
+        max_y = max(1080, _x11_mgr.screen_height) - 40
+        _island_pos["x"] = max(0, min(max_x, int(x)))
+        _island_pos["y"] = max(0, min(max_y, int(y)))
+        target_x, target_y = _island_pos["x"], _island_pos["y"]
+
+    _x11_worker.post(("move", xid, target_x, target_y))
+
+
+def move_island_window_delta(dx: int, dy: int):
+    global _island_xid, _island_pos, _pos_lock, _x11_mgr, _x11_worker
+    with _pos_lock:
+        if not _island_xid:
+            return
+        xid = _island_xid
+        max_x = max(1920, _x11_mgr.screen_width) - 100
+        max_y = max(1080, _x11_mgr.screen_height) - 40
+        _island_pos["x"] = max(0, min(max_x, _island_pos["x"] + int(dx)))
+        _island_pos["y"] = max(0, min(max_y, _island_pos["y"] + int(dy)))
+        target_x, target_y = _island_pos["x"], _island_pos["y"]
+
+    _x11_worker.post(("move", xid, target_x, target_y))
+
+
+def resize_island_window(w: int, h: int):
+    global _island_xid, _x11_worker, _resize_callbacks
+    with _pos_lock:
+        if not _island_xid:
+            return
+        xid = _island_xid
+
+    target_w = max(120, int(w))
+    target_h = max(32, int(h))
+    _x11_worker.post(("resize", xid, target_w, target_h))
+
+    with _callbacks_lock:
+        callbacks = list(_resize_callbacks)
+
+    for cb in callbacks:
+        try:
+            cb(target_w, target_h)
+        except Exception:
+            pass
+
+
+def reset_island_window():
+    px = _primary_monitor_geo.get("x", 1920)
+    pw = _primary_monitor_geo.get("w", 1920)
+    default_x = px + max(0, (pw - 320) // 2)
+    default_y = _primary_monitor_geo.get("y", 0) + 14
+    set_island_pos(default_x, default_y)
+    save_island_pos({"x": default_x, "y": default_y})
+
+
+def get_x11_manager() -> X11DisplayManager:
+    return _x11_mgr
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. HTTP REQUEST HANDLER & REST BRIDGE
+# ─────────────────────────────────────────────────────────────────────────────
+
+class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIST_DIR, **kwargs)
 
+    def log_message(self, format, *args):
+        pass
+
     def end_headers(self):
-        # Enable CORS and caching headers for 60fps web stage
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Connection", "keep-alive")
         super().end_headers()
 
     def do_OPTIONS(self):
         self.send_response(200)
+        self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def _send_json(self, status_code: int, data: Any):
+        payload = json.dumps(data).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
 
         if parsed.path == "/api/state":
-            ipc = NeedleIpcClient()
+            ipc = AuraStageIpcClient()
             state = ipc.get_state()
             lyrics_data = ipc.get_lyrics()
             raw_lrc = lyrics_data.get("raw_lrc", "")
@@ -48,7 +795,6 @@ class NeedleBridgeHandler(http.server.SimpleHTTPRequestHandler):
             if lyricsfile:
                 try:
                     import yaml
-
                     parsed_yaml = yaml.safe_load(lyricsfile)
                     if isinstance(parsed_yaml, dict) and "lines" in parsed_yaml:
                         for line in parsed_yaml["lines"]:
@@ -58,10 +804,7 @@ class NeedleBridgeHandler(http.server.SimpleHTTPRequestHandler):
                             words = []
                             for idx, w in enumerate(raw_words):
                                 w_start = int(w.get("start_ms", l_start))
-                                if idx + 1 < len(raw_words):
-                                    w_end = int(raw_words[idx + 1].get("start_ms", w_start + 300))
-                                else:
-                                    w_end = l_end
+                                w_end = int(raw_words[idx + 1].get("start_ms", w_start + 300)) if idx + 1 < len(raw_words) else l_end
                                 words.append({
                                     "text": w.get("text", "").strip(),
                                     "start_ms": w_start,
@@ -76,7 +819,7 @@ class NeedleBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     pass
 
             track_dict = {
-                "title": "Needle Linux",
+                "title": "AuraStage",
                 "artist": "Ambient Record Player",
                 "album": "Ready for Spotify",
                 "duration": 240,
@@ -99,31 +842,32 @@ class NeedleBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     "source": "spotify_mpris",
                 }
 
-            payload = json.dumps({
+            # Return state WITH the full persisted motion settings
+            self._send_json(200, {
                 "status": "ok",
                 "track": track_dict,
                 "lrc": raw_lrc,
                 "wordsync_lines": wordsync_lines,
-            }).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
+                "settings": load_motion_settings(),
+            })
+            return
+
+        if parsed.path == "/api/settings":
+            self._send_json(200, {
+                "status": "ok",
+                "settings": load_motion_settings(),
+            })
             return
 
         if parsed.path == "/api/lyrics":
-            ipc = NeedleIpcClient()
-            lyrics_data = ipc.get_lyrics()
-            payload = json.dumps({"status": "ok", "data": lyrics_data}).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
+            ipc = AuraStageIpcClient()
+            self._send_json(200, {"status": "ok", "data": ipc.get_lyrics()})
             return
 
-        # Serve static assets or fallback to index.html for SPA
+        if parsed.path == "/api/island_pos":
+            self._send_json(200, {"status": "ok", "pos": get_island_pos()})
+            return
+
         filepath = os.path.join(DIST_DIR, parsed.path.lstrip("/"))
         if not os.path.exists(filepath) and not parsed.path.startswith("/api/"):
             self.path = "/index.html"
@@ -133,6 +877,18 @@ class NeedleBridgeHandler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
 
+        if parsed.path == "/api/settings":
+            content_length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(content_length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                target = data.get("settings", data)
+                updated = save_motion_settings(target)
+                self._send_json(200, {"status": "ok", "settings": updated})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
         if parsed.path == "/api/command":
             content_length = int(self.headers.get("Content-Length", 0))
             body = self.rfile.read(content_length)
@@ -140,60 +896,103 @@ class NeedleBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 data = json.loads(body.decode("utf-8"))
                 action = data.get("action")
                 payload = data.get("payload")
+                if payload is None:
+                    payload = data.get("value")
 
-                ipc = NeedleIpcClient()
-                if action in ["play_pause", "next", "previous"]:
+                if action == "debug_log":
+                    with open("/tmp/aurastage_debug.log", "a") as f:
+                        f.write(f"{json.dumps(payload)}\n")
+                    self._send_json(200, {"status": "ok"})
+                    return
+
+                if action == "start_window_drag" and payload is not None:
+                    off_x = int(payload.get("offsetX", payload.get("screenX", 50)))
+                    off_y = int(payload.get("offsetY", payload.get("screenY", 20)))
+                    start_island_window_drag(off_x, off_y)
+                elif action == "move_island" and payload is not None:
+                    move_island_window_delta(int(payload.get("deltaX", 0)), int(payload.get("deltaY", 0)))
+                elif action == "set_island_pos" and payload is not None:
+                    set_island_pos(payload.get("x", 2650), payload.get("y", 14))
+                elif action == "save_island_pos":
+                    save_island_pos()
+                elif action == "resize_island" and payload is not None:
+                    resize_island_window(int(payload.get("width", 440)), int(payload.get("height", 290)))
+                elif action == "reset_island":
+                    reset_island_window()
+                elif action == "set_island_mode" and payload is not None:
+                    mode = payload if isinstance(payload, str) else payload.get("mode", "compact")
+                    if mode == "settings":
+                        resize_island_window(540, 640)
+                    elif mode == "expanded":
+                        resize_island_window(480, 350)
+                    else:
+                        resize_island_window(320, 76)
+                    eval_island_js(f"window.setIslandMode && window.setIslandMode('{mode}');")
+                elif action == "set_island_tab" and payload is not None:
+                    tab = payload if isinstance(payload, str) else payload.get("tab", "player")
+                    eval_island_js(f"window.setIslandTab && window.setIslandTab('{tab}');")
+                elif action == "eval_js" and payload is not None:
+                    script = payload if isinstance(payload, str) else payload.get("script", "")
+                    eval_island_js(script)
+                elif action in ["play_pause", "next", "previous"]:
+                    ipc = AuraStageIpcClient()
                     ipc.player_action(action)
                 elif action == "seek" and payload is not None:
-                    # Seek offset in microseconds
+                    ipc = AuraStageIpcClient()
                     ipc.seek(int(float(payload) * 1_000_000))
                 elif action == "save_settings" and payload is not None:
-                    ipc.save_settings(payload)
+                    updated = save_motion_settings(payload)
+                    self._send_json(200, {"status": "ok", "dispatched": action, "settings": updated})
+                    return
+                elif action == "set_window_level":
+                    level = payload or "below"
+                    try:
+                        import subprocess
+                        out = subprocess.check_output(["xwininfo", "-root", "-tree"], timeout=1.0).decode()
+                        win_ids = [line.strip().split()[0] for line in out.splitlines() if "aurastage" in line or "AuraStage" in line]
+                        for wid in win_ids:
+                            if level == "below":
+                                subprocess.run(["xprop", "-id", wid, "-f", "_NET_WM_STATE", "32a", "-set", "_NET_WM_STATE", "_NET_WM_STATE_BELOW"], check=False, timeout=1.0)
+                            else:
+                                subprocess.run(["xprop", "-id", wid, "-remove", "_NET_WM_STATE"], check=False, timeout=1.0)
+                    except Exception:
+                        pass
 
-                resp = json.dumps({"status": "ok", "dispatched": action}).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(resp)))
-                self.end_headers()
-                self.wfile.write(resp)
+                self._send_json(200, {"status": "ok", "dispatched": action})
             except Exception as e:
-                resp = json.dumps({"status": "error", "message": str(e)}).encode("utf-8")
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(resp)))
-                self.end_headers()
-                self.wfile.write(resp)
+                self._send_json(500, {"status": "error", "message": str(e)})
             return
 
         self.send_response(404)
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
 
 class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
+    daemon_threads = True
 
 
+_server_lock = threading.Lock()
 _server_instance: Optional[ThreadedTCPServer] = None
 
 
 def start_bridge_server(port: int = PORT) -> ThreadedTCPServer:
     global _server_instance
-    if _server_instance is not None:
-        return _server_instance
-
-    server = ThreadedTCPServer(("127.0.0.1", port), NeedleBridgeHandler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    _server_instance = server
-    return server
+    with _server_lock:
+        if _server_instance is not None:
+            return _server_instance
+        server = ThreadedTCPServer(("127.0.0.1", port), AuraStageBridgeHandler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True, name="AuraStageBridgeServer")
+        thread.start()
+        _server_instance = server
+        return server
 
 
 if __name__ == "__main__":
-    print(f"Starting Needle Bridge Server on http://127.0.0.1:{PORT} (Serving {DIST_DIR})")
+    print(f"Starting AuraStage Bridge Server on http://127.0.0.1:{PORT} (Serving {DIST_DIR})")
     srv = start_bridge_server(PORT)
     try:
-        import time
-
         while True:
             time.sleep(1)
     except KeyboardInterrupt:

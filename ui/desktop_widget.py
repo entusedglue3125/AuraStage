@@ -1,5 +1,5 @@
 """
-Needle Linux Desktop Widget: Turntable, Sleeve, and Aura desktop companion modes.
+AuraStage Desktop Widget: Turntable, Sleeve, and Aura desktop companion modes.
 """
 
 import math
@@ -7,13 +7,13 @@ from typing import Optional
 from PyQt6.QtCore import QPoint, QRect, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QRadialGradient
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
-from ipc_client import NeedleIpcClient
+from ipc_client import AuraStageIpcClient
 
 
 class DesktopWidgetWindow(QWidget):
     """Floating transparent desktop music widget with Turntable, Sleeve, and Aura modes."""
 
-    def __init__(self, ipc: NeedleIpcClient, mode: str = "turntable"):
+    def __init__(self, ipc: AuraStageIpcClient, mode: str = "turntable"):
         super().__init__()
         self.ipc = ipc
         self.mode = mode
@@ -103,7 +103,7 @@ class DesktopWidgetWindow(QWidget):
             # Sleeve title
             painter.setPen(QPen(QColor(255, 255, 255, 200), 1))
             painter.setFont(QFont("Geist", 10, QFont.Weight.Bold))
-            painter.drawText(art_rect.adjusted(12, 12, -12, -12), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft, "Needle\nVinyl")
+            painter.drawText(art_rect.adjusted(12, 12, -12, -12), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft, "AuraStage\nVinyl")
             return
 
         # Vinyl Record Disc (180px diameter for turntable & aura)
@@ -131,7 +131,7 @@ class DesktopWidgetWindow(QWidget):
 
         painter.restore()
 
-        # Needle Arm (turntable mode)
+        # AuraStage Arm (turntable mode)
         if self.mode == "turntable":
             painter.setPen(QPen(QColor(200, 200, 200), 3))
             painter.drawLine(220, 30, 150, 100)

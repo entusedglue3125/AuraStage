@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/needle';
+import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 
 interface LensModeProps {
   lines: LyricLine[];
@@ -59,9 +59,9 @@ export const LensMode: React.FC<LensModeProps> = ({
       <div className="relative flex items-center justify-center">
         {/* Optical Glass Lens Circle */}
         <div
-          className="absolute w-[min(80vw,560px)] h-[min(80vw,560px)] rounded-full border border-white/20 backdrop-blur-md pointer-events-none transition-transform duration-100 ease-out"
+          className="absolute w-[min(80vw,560px)] h-[min(80vw,560px)] rounded-full border border-white/20 backdrop-blur-md pointer-events-none"
           style={{
-            transform: `scale(${lensScale})`,
+            transform: `scale(${lensScale}) translateZ(0)`,
             boxShadow: `
               inset 0 0 40px rgba(255,255,255,0.15),
               inset 0 0 80px ${palette.accent}33,

@@ -1,5 +1,5 @@
 """
-Needle Linux Island HUD: 1:1 floating, draggable notch companion window.
+AuraStage Island HUD: 1:1 floating, draggable notch companion window.
 Featuring live Spotify MPRIS media controls, synchronized lyrics, and weather.
 """
 
@@ -35,9 +35,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ipc_client import NeedleIpcClient
+from ipc_client import AuraStageIpcClient
 
-ART_CACHE_DIR = os.path.expanduser("~/.cache/needle-linux/artwork")
+ART_CACHE_DIR = os.path.expanduser("~/.cache/aurastage/artwork")
 os.makedirs(ART_CACHE_DIR, exist_ok=True)
 
 
@@ -54,7 +54,7 @@ def fetch_artwork_async(url: str, callback: Callable[[str], None]):
     def _worker():
         try:
             req = urllib.request.Request(
-                url, headers={"User-Agent": "NeedleLinux/1.0"}
+                url, headers={"User-Agent": "AuraStageLinux/1.0"}
             )
             with urllib.request.urlopen(req, timeout=3) as resp:
                 data = resp.read()
@@ -127,11 +127,11 @@ class MiniVinylWidget(QWidget):
         painter.drawEllipse(center, int(radius * 0.75), int(radius * 0.75))
         painter.drawEllipse(center, int(radius * 0.5), int(radius * 0.5))
 
-        # Center label with needle orange accent
+        # Center label with aura orange accent
         painter.save()
         painter.translate(center)
         painter.rotate(self.angle)
-        painter.setBrush(QColor(255, 85, 0))  # #FF5500 Needle accent
+        painter.setBrush(QColor(255, 85, 0))  # #FF5500 AuraStage accent
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawEllipse(QPoint(0, 0), 4, 4)
 
@@ -183,7 +183,7 @@ class IslandHUDWindow(QWidget):
 
     def __init__(
         self,
-        ipc: NeedleIpcClient,
+        ipc: AuraStageIpcClient,
         on_toggle_lyrics: Optional[Callable[[], None]] = None,
         on_open_settings: Optional[Callable[[], None]] = None,
     ):
@@ -377,7 +377,7 @@ class IslandHUDWindow(QWidget):
         self.mini_vinyl = MiniVinylWidget(w)
         layout.addWidget(self.mini_vinyl)
 
-        self.closed_title = QLabel("Needle", w)
+        self.closed_title = QLabel("AuraStage", w)
         self.closed_title.setStyleSheet(
             "color: #FFFFFF; font-weight: 600; font-size: 11px; background: transparent;"
         )
@@ -476,7 +476,7 @@ class IslandHUDWindow(QWidget):
 
         # Settings Button
         self.settings_btn = QPushButton("⚙")
-        self.settings_btn.setToolTip("Open Needle Settings")
+        self.settings_btn.setToolTip("Open AuraStage Settings")
         self.settings_btn.setFixedSize(28, 28)
         self.settings_btn.setStyleSheet("""
             QPushButton {
@@ -820,7 +820,7 @@ class IslandHUDWindow(QWidget):
             else:
                 self.lyric_line.setText("")
         else:
-            self.closed_title.setText("Needle")
+            self.closed_title.setText("AuraStage")
             self.open_title.setText("Not Playing")
             self.open_artist.setText("—")
             self.play_btn.setText("▶")
