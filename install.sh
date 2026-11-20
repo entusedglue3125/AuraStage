@@ -49,9 +49,12 @@ cp -r "${SCRIPT_DIR}/web/dist" "${DATA_DIR}/web/"
 # 6. Install desktop entry and icon
 echo "-> Installing desktop entry and icon..."
 cp -f "${SCRIPT_DIR}/aurastage.desktop" "${APPS_DIR}/aurastage.desktop"
+sed -i "s|^Exec=.*|Exec=${BIN_DIR}/aurastage|" "${APPS_DIR}/aurastage.desktop"
 if [ -f "${SCRIPT_DIR}/assets/icons/256.png" ]; then
     cp -f "${SCRIPT_DIR}/assets/icons/256.png" "${ICONS_DIR}/aurastage.png"
 fi
+update-desktop-database "${APPS_DIR}" 2>/dev/null || true
+gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" 2>/dev/null || true
 
 # 7. Install and enable systemd user service
 echo "-> Installing systemd user service..."
