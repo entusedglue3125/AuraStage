@@ -53,11 +53,37 @@
 
 ## Gallery
 
+### Dynamic Island HUD
+
 <div align="center">
 
-| Compact Island | Expanded Card | Settings Control |
+| Compact Pill | Expanded Player | Settings & Styles |
 |:---:|:---:|:---:|
-| ![Compact](assets/screenshots/island_compact.png) | ![Expanded](assets/screenshots/island_expanded.png) | ![Settings](assets/screenshots/island_settings.png) |
+| <img src="assets/screenshots/island_compact.png" width="300" /> | <img src="assets/screenshots/island_expanded.png" width="300" /> | <img src="assets/screenshots/island_settings.png" width="300" /> |
+
+</div>
+
+### Synchronized Kinetic Lyrics
+
+<div align="center">
+
+| Big Words Mode | Terminal Mode |
+|:---:|:---:|
+| <img src="assets/screenshots/lyrics_big_words.jpg" width="450" /> | <img src="assets/screenshots/lyrics_terminal.jpg" width="450" /> |
+
+| Lens Focus Mode | Stars Space Mode | Lines Stage Mode |
+|:---:|:---:|:---:|
+| <img src="assets/screenshots/lyrics_lens.jpg" width="300" /> | <img src="assets/screenshots/lyrics_stars.jpg" width="300" /> | <img src="assets/screenshots/lyrics_lines.jpg" width="300" /> |
+
+</div>
+
+### Ambient Desktop Widgets
+
+<div align="center">
+
+| Turntable Deck | Album Sleeve | Vinyl Glow |
+|:---:|:---:|:---:|
+| <img src="assets/screenshots/widget_turntable.png" width="220" /> | <img src="assets/screenshots/widget_sleeve.png" width="220" /> | <img src="assets/screenshots/widget_vinyl.png" width="220" /> |
 
 </div>
 
