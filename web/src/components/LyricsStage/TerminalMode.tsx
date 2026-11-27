@@ -71,8 +71,8 @@ export const TerminalMode: React.FC<TerminalModeProps> = ({
         <div className="text-emerald-400 font-bold">SPECTRUM: [{spectrumGraph}]</div>
       </div>
 
-      {/* Main Terminal Output (Center Screen) */}
-      <div className="flex flex-col justify-center my-auto space-y-6 max-w-5xl">
+      {/* Main Terminal Output (Center Screen, cleared away from left Turntable widget) */}
+      <div className="flex flex-col justify-center my-auto space-y-6 max-w-4xl lg:pl-56">
         <div className="text-sm tracking-widest uppercase opacity-40">
           &gt; EXECUTING STREAM: {track.artist} - {track.title}
         </div>
@@ -84,24 +84,28 @@ export const TerminalMode: React.FC<TerminalModeProps> = ({
               const isCurrent = idx === activeWordIdx;
               const isPast = idx < activeWordIdx;
               return (
-                <span
-                  key={idx}
-                  className={`inline-block mr-3 transition-colors duration-75 ${
-                    isCurrent
-                      ? 'text-white'
-                      : isPast
-                      ? 'text-white/80'
-                      : 'text-white/20'
-                  }`}
-                  style={isCurrent ? { color: palette.accent } : undefined}
-                >
-                  {w.text}
-                </span>
+                <React.Fragment key={idx}>
+                  <span
+                    className={`inline-block mr-3 transition-colors duration-75 ${
+                      isCurrent
+                        ? 'text-white'
+                        : isPast
+                        ? 'text-white/80'
+                        : 'text-white/20'
+                    }`}
+                    style={isCurrent ? { color: palette.accent } : undefined}
+                  >
+                    {w.text}
+                  </span>
+                  {isCurrent && (
+                    <span
+                      className="inline-block w-[0.42em] h-[0.9em] align-middle mr-3 -ml-1.5 rounded-[2px]"
+                      style={{ backgroundColor: '#FF3B30' }}
+                    />
+                  )}
+                </React.Fragment>
               );
             })}
-            <span className="inline-block opacity-85 ml-2" style={{ color: palette.accent }}>
-              █
-            </span>
           </div>
         ) : (
           <div className="text-3xl text-white/30">

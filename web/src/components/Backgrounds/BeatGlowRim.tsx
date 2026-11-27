@@ -28,15 +28,16 @@ function getVibrantHex(hex: string, fallback: string = '#FF5500', minLuma = 0.28
 }
 
 /**
- * Lumn-inspired Ambient Screen-Edge Lighting.
- * Wraps all four monitor edges in a soft, continuous two-color album-art gradient
- * that breathes slowly with music energy — zero strobing, zero rAF loops.
+ * Lumn-inspired Ambient Screen-Edge Lighting (in-stage layer).
+ * Four soft feathered linear edge gradients + radial corner blooms — zero hard frame border.
  */
 export const BeatGlowRim: React.FC<BeatGlowRimProps> = ({ palette, spectrum, enabled }) => {
-  const ringRef = useRef<HTMLDivElement | null>(null);
-  const edgeWashRef = useRef<HTMLDivElement | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const leftRef = useRef<HTMLDivElement | null>(null);
+  const rightRef = useRef<HTMLDivElement | null>(null);
   const smoothBassRef = useRef(0.2);
-  const angleRef = useRef(135);
+  const phaseRef = useRef(0);
 
   const paletteRef = useRef<ColorPalette>(palette);
   const spectrumRef = useRef<AudioSpectrum>(spectrum);
@@ -50,75 +51,92 @@ export const BeatGlowRim: React.FC<BeatGlowRimProps> = ({ palette, spectrum, ena
       if (typeof document !== 'undefined' && document.hidden) return;
 
       const targetBass = spectrumRef.current.bass || 0;
-      // Very slow EMA so edge light breathes organically without any flash
       smoothBassRef.current += (targetBass - smoothBassRef.current) * 0.05;
       const sBass = smoothBassRef.current;
 
-      // Slowly drift gradient angle around the screen perimeter (~14 deg/s)
-      angleRef.current = (angleRef.current + 1.1) % 360;
+      phaseRef.current = (phaseRef.current + 0.015) % (Math.PI * 2);
+      const opacity = Math.min(0.85, Math.max(0.55, 0.62 + sBass * 0.16));
 
-      const vibrantAccent = getVibrantHex(paletteRef.current.accent, '#FF5500', 0.28);
-      const vibrantSecondary = getVibrantHex(paletteRef.current.secondary, '#00F0FF', 0.28);
-      const vibrantDominant = getVibrantHex(paletteRef.current.dominant, '#6C2BD9', 0.24);
+      const c1 = getVibrantHex(paletteRef.current.accent, '#FF5500', 0.28);
+      const c2 = getVibrantHex(paletteRef.current.secondary, '#00F0FF', 0.28);
+      const c3 = getVibrantHex(paletteRef.current.dominant, '#6C2BD9', 0.24);
 
-      const spreadPx = Math.round(28 + sBass * 16);
-      const opacity = Math.min(0.72, Math.max(0.45, 0.5 + sBass * 0.18));
+      const mixTop = Math.sin(phaseRef.current) > 0 ? `${c1}, ${c3}, ${c2}` : `${c2}, ${c1}, ${c3}`;
+      const mixBot = Math.sin(phaseRef.current) > 0 ? `${c2}, ${c3}, ${c1}` : `${c3}, ${c2}, ${c1}`;
 
-      if (ringRef.current) {
-        ringRef.current.style.opacity = `${opacity}`;
-        ringRef.current.style.background = `linear-gradient(${angleRef.current.toFixed(1)}deg, ${vibrantAccent}, ${vibrantDominant}, ${vibrantSecondary}, ${vibrantAccent})`;
+      if (topRef.current) {
+        topRef.current.style.opacity = `${opacity}`;
+        topRef.current.style.background = `linear-gradient(90deg, ${mixTop})`;
       }
-
-      if (edgeWashRef.current) {
-        edgeWashRef.current.style.boxShadow = `
-          inset 0 0 ${spreadPx}px 6px ${vibrantAccent}48,
-          inset 0 0 ${Math.round(spreadPx * 2.2)}px 10px ${vibrantSecondary}2c
-        `;
+      if (bottomRef.current) {
+        bottomRef.current.style.opacity = `${opacity}`;
+        bottomRef.current.style.background = `linear-gradient(90deg, ${mixBot})`;
+      }
+      if (leftRef.current) {
+        leftRef.current.style.opacity = `${opacity}`;
+        leftRef.current.style.background = `linear-gradient(180deg, ${c1}, ${c3}, ${c2})`;
+      }
+      if (rightRef.current) {
+        rightRef.current.style.opacity = `${opacity}`;
+        rightRef.current.style.background = `linear-gradient(180deg, ${c2}, ${c1}, ${c3})`;
       }
     };
 
     tick();
-    const id = window.setInterval(tick, 80);
+    const id = window.setInterval(tick, 90);
     return () => window.clearInterval(id);
   }, [enabled]);
 
   if (!enabled) return null;
 
-  const vibrantAccent = getVibrantHex(palette.accent, '#FF5500', 0.28);
-  const vibrantSecondary = getVibrantHex(palette.secondary, '#00F0FF', 0.28);
-  const vibrantDominant = getVibrantHex(palette.dominant, '#6C2BD9', 0.24);
+  const c1 = getVibrantHex(palette.accent, '#FF5500', 0.28);
+  const c2 = getVibrantHex(palette.secondary, '#00F0FF', 0.28);
+  const c3 = getVibrantHex(palette.dominant, '#6C2BD9', 0.24);
 
   return (
-    <div
-      className="pointer-events-none fixed inset-0 z-40 select-none overflow-hidden"
-      style={{ transform: 'translateZ(0)' }}
-    >
-      {/* Lumn-style soft feathered gradient perimeter ring */}
+    <div className="pointer-events-none fixed inset-0 z-40 select-none overflow-hidden" style={{ transform: 'translateZ(0)' }}>
+      {/* Soft top edge glow fading downward */}
       <div
-        ref={ringRef}
-        className="absolute inset-0"
+        ref={topRef}
+        className="absolute inset-x-0 top-0 h-14"
         style={{
-          padding: '6px',
-          background: `linear-gradient(135deg, ${vibrantAccent}, ${vibrantDominant}, ${vibrantSecondary}, ${vibrantAccent})`,
-          WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-          WebkitMaskComposite: 'xor',
-          maskComposite: 'exclude',
-          filter: 'blur(8px)',
-          opacity: 0.58,
-          transition: 'opacity 300ms ease-out',
+          background: `linear-gradient(90deg, ${c1}, ${c3}, ${c2})`,
+          maskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 38%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 38%, transparent 100%)',
+          transition: 'opacity 400ms ease-out',
         }}
       />
-
-      {/* Inward ambient edge diffusion */}
+      {/* Soft bottom edge glow fading upward */}
       <div
-        ref={edgeWashRef}
-        className="absolute inset-0"
+        ref={bottomRef}
+        className="absolute inset-x-0 bottom-0 h-14"
         style={{
-          boxShadow: `
-            inset 0 0 32px 6px ${vibrantAccent}48,
-            inset 0 0 70px 10px ${vibrantSecondary}2c
-          `,
-          transition: 'box-shadow 400ms ease-out',
+          background: `linear-gradient(90deg, ${c2}, ${c3}, ${c1})`,
+          maskImage: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 38%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 38%, transparent 100%)',
+          transition: 'opacity 400ms ease-out',
+        }}
+      />
+      {/* Soft left edge glow fading right */}
+      <div
+        ref={leftRef}
+        className="absolute inset-y-0 left-0 w-14"
+        style={{
+          background: `linear-gradient(180deg, ${c1}, ${c3}, ${c2})`,
+          maskImage: 'linear-gradient(to right, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 38%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to right, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 38%, transparent 100%)',
+          transition: 'opacity 400ms ease-out',
+        }}
+      />
+      {/* Soft right edge glow fading left */}
+      <div
+        ref={rightRef}
+        className="absolute inset-y-0 right-0 w-14"
+        style={{
+          background: `linear-gradient(180deg, ${c2}, ${c1}, ${c3})`,
+          maskImage: 'linear-gradient(to left, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 38%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to left, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 38%, transparent 100%)',
+          transition: 'opacity 400ms ease-out',
         }}
       />
     </div>

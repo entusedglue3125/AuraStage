@@ -5,9 +5,11 @@ import { LensMode } from './LensMode';
 import { LinesMode } from './LinesMode';
 import { StarsMode } from './StarsMode';
 import { TerminalMode } from './TerminalMode';
-import { ConstellationMode } from './ConstellationMode';
-import { FlowMode } from './FlowMode';
+import { ShipMode } from './ShipMode';
+import { VisualMode } from './VisualMode';
 import { BranchesMode } from './BranchesMode';
+import { WebMode } from './WebMode';
+import { ConstellationMode } from './ConstellationMode';
 import { BubbleMode } from './BubbleMode';
 
 interface LyricsStageProps {
@@ -79,8 +81,8 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         />
       )}
 
-      {settings.style === 'constellation' && (
-        <ConstellationMode
+      {(settings.style === 'ship' || settings.style === 'flow') && (
+        <ShipMode
           lines={lines}
           currentTimeMs={currentTimeMs}
           palette={palette}
@@ -88,8 +90,8 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         />
       )}
 
-      {settings.style === 'flow' && (
-        <FlowMode
+      {settings.style === 'visual' && (
+        <VisualMode
           lines={lines}
           currentTimeMs={currentTimeMs}
           palette={palette}
@@ -99,6 +101,24 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
 
       {settings.style === 'branches' && (
         <BranchesMode
+          lines={lines}
+          currentTimeMs={currentTimeMs}
+          palette={palette}
+          spectrum={spectrum}
+        />
+      )}
+
+      {settings.style === 'web' && (
+        <WebMode
+          lines={lines}
+          currentTimeMs={currentTimeMs}
+          palette={palette}
+          spectrum={spectrum}
+        />
+      )}
+
+      {settings.style === 'constellation' && (
+        <ConstellationMode
           lines={lines}
           currentTimeMs={currentTimeMs}
           palette={palette}

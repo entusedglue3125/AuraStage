@@ -369,6 +369,7 @@ class AuraStageIPCService {
 
   public setPalette(palette: ColorPalette): void {
     this.currentPalette = palette;
+    this.sendHttpCommand('set_palette', palette);
   }
 
   public isSimulating(): boolean {

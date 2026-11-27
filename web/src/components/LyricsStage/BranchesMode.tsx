@@ -1,12 +1,14 @@
 /**
- * BranchesMode — Verci-inspired "Branches" lyric display.
+ * BranchesMode — Verci-inspired "Branches" motion scene.
  *
- * A smooth SVG botanical/circuit branch draws across the center of the screen,
- * lighting up each word node along the path as it is sung.
- * No requestAnimationFrame — CSS transitions + bounded props.
+ * "A line draws itself, and each word lights a node on it."
+ * Generates a unique organic cubic-Bezier vine path per lyric line that
+ * smoothly draws itself left-to-right via SVG strokeDashoffset, branching out
+ * to illuminate each word node as it is sung.
  */
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
+import { resolveActiveLine } from '../../services/lyricMatch';
 
 interface BranchesModeProps {
   lines: LyricLine[];
@@ -15,31 +17,84 @@ interface BranchesModeProps {
   spectrum: AudioSpectrum;
 }
 
+interface BranchPoint {
+  x: number;
+  y: number;
+  tipX: number;
+  tipY: number;
+  above: boolean;
+}
+
+function hashSeed(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function nextRand(seedRef: { v: number }): number {
+  seedRef.v = (Math.imul(1664525, seedRef.v) + 1013904223) >>> 0;
+  return seedRef.v / 0xffffffff;
+}
+
+function buildSplinePath(pts: { x: number; y: number }[]): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    const cx = (p0.x + p1.x) / 2;
+    d += ` C ${cx.toFixed(1)} ${p0.y.toFixed(1)}, ${cx.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+  }
+  return d;
+}
+
 export const BranchesMode: React.FC<BranchesModeProps> = ({
   lines,
   currentTimeMs,
   palette,
   spectrum,
 }) => {
-  const activeInfo = useMemo(() => {
-    if (!lines || lines.length === 0) return null;
-    for (let lIdx = 0; lIdx < lines.length; lIdx++) {
-      const line = lines[lIdx];
-      const nextTs = lines[lIdx + 1]?.timestamp_ms ?? line.timestamp_ms + 8000;
-      if (currentTimeMs >= line.timestamp_ms && currentTimeMs < nextTs) {
-        let activeWordIdx = 0;
-        for (let wIdx = 0; wIdx < line.words.length; wIdx++) {
-          if (currentTimeMs >= line.words[wIdx].start_ms) {
-            activeWordIdx = wIdx;
-          }
-        }
-        return { line, activeWordIdx };
-      }
-    }
-    return null;
-  }, [lines, currentTimeMs]);
+  const activeInfo = useMemo(
+    () => resolveActiveLine(lines, currentTimeMs),
+    [lines, currentTimeMs]
+  );
 
-  if (!activeInfo) {
+  const branchGeom = useMemo(() => {
+    if (!activeInfo) return null;
+    const words = activeInfo.line.words;
+    const n = words.length;
+    const seed = { v: hashSeed(activeInfo.line.text || `line-${activeInfo.lineIdx}`) };
+    const startX = 210;
+    const endX = 930;
+    const cy = 260;
+
+    const spinePoints: BranchPoint[] = [];
+    for (let i = 0; i < n; i++) {
+      const t = n <= 1 ? 0.5 : i / (n - 1);
+      const x = startX + t * (endX - startX);
+      const wave = (nextRand(seed) - 0.5) * 86 + Math.sin(t * Math.PI * 1.6) * 42;
+      const y = cy + wave;
+      const above = i % 2 === 0;
+      const twigLen = 46 + nextRand(seed) * 38;
+      const tipX = x + (nextRand(seed) - 0.35) * 26;
+      const tipY = y + (above ? -twigLen : twigLen);
+      spinePoints.push({ x, y, tipX, tipY, above });
+    }
+
+    const fullPath = buildSplinePath([
+      { x: 165, y: cy },
+      ...spinePoints.map(p => ({ x: p.x, y: p.y })),
+      { x: 976, y: cy + (spinePoints[n - 1]?.y ? (spinePoints[n - 1].y - cy) * 0.4 : 0) },
+    ]);
+
+    return { spinePoints, fullPath };
+  }, [activeInfo?.line.text, activeInfo?.lineIdx]);
+
+  if (!activeInfo || !branchGeom) {
     return (
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
         <span className="text-white/20 text-sm tracking-[0.3em] uppercase font-mono">♪ — ♪</span>
@@ -49,90 +104,123 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
 
   const { line, activeWordIdx } = activeInfo;
   const words = line.words;
-  const accent = palette.accent || '#FF5500';
-  const count = Math.max(1, words.length);
-  const progressRatio = count <= 1 ? 1 : activeWordIdx / (count - 1);
+  const n = Math.max(1, words.length);
+  const branchAccent = palette.accent || '#74C883';
+  const branchSub = palette.secondary || '#126646';
+  const drawProgress = n <= 1 ? 0.85 : 0.1 + (activeWordIdx / (n - 1)) * 0.82;
+  const bassGlow = 1 + (spectrum.bass || 0) * 0.03;
 
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center px-12 select-none pointer-events-none" style={{ zIndex: 10 }}>
-      <div className="relative w-full max-w-5xl flex flex-col items-center">
-        {/* Main horizontal branch spine + growing progress fill */}
-        <div className="relative w-full h-32 flex items-center justify-between px-4">
-          {/* Base dim spine */}
-          <div className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-[2px] bg-white/15 rounded-full" />
+    <div
+      className="absolute inset-0 flex items-center justify-center px-8 select-none pointer-events-none"
+      style={{ zIndex: 10 }}
+    >
+      <div className="relative w-full max-w-[1060px] h-[520px]">
+        <svg
+          viewBox="0 0 1000 520"
+          className="w-full h-full"
+          style={{ overflow: 'visible' }}
+          aria-hidden="true"
+        >
+          {/* Dim guide trunk */}
+          <path
+            d={branchGeom.fullPath}
+            fill="none"
+            stroke="rgba(255,255,255,0.12)"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
 
-          {/* Lit progress spine */}
-          <div
-            className="absolute left-6 top-1/2 -translate-y-1/2 h-[2.5px] rounded-full origin-left"
+          {/* Self-drawing luminous trunk */}
+          <path
+            d={branchGeom.fullPath}
+            fill="none"
+            stroke={branchAccent}
+            strokeWidth="3"
+            strokeLinecap="round"
+            pathLength={1}
+            strokeDasharray="1"
+            strokeDashoffset={Math.max(0, 1 - drawProgress)}
             style={{
-              width: 'calc(100% - 3rem)',
-              background: `linear-gradient(90deg, ${palette.secondary || accent}, ${accent})`,
-              boxShadow: `0 0 14px ${accent}99`,
-              transform: `translateY(-50%) scaleX(${Math.max(0.03, progressRatio)})`,
-              transition: 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)',
+              filter: `drop-shadow(0 0 8px ${branchAccent}88)`,
+              transition: 'stroke-dashoffset 280ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
           />
 
-          {/* Word nodes alternating above & below the branch */}
-          {words.map((w, idx) => {
-            const isActive = idx === activeWordIdx;
-            const isPast = idx < activeWordIdx;
-            const above = idx % 2 === 0;
-            const stemHeight = above ? 28 : 28;
-            const wordScale = isActive ? 1.12 + (spectrum.bass || 0) * 0.03 : 1;
-
+          {/* Organic curved twigs branching to each word node */}
+          {branchGeom.spinePoints.map((pt, i) => {
+            const reached = i <= activeWordIdx;
+            const isActive = i === activeWordIdx;
+            const ctrlY = (pt.y + pt.tipY) / 2;
+            const twigPath = `M ${pt.x.toFixed(1)} ${pt.y.toFixed(1)} Q ${pt.x.toFixed(1)} ${ctrlY.toFixed(1)}, ${pt.tipX.toFixed(1)} ${pt.tipY.toFixed(1)}`;
             return (
-              <div
-                key={idx}
-                className="relative flex flex-col items-center justify-center z-10"
-                style={{ minWidth: '2.5rem' }}
-              >
-                {/* Branch stem */}
-                <div
-                  className="absolute w-[1.5px]"
+              <g key={i}>
+                <path
+                  d={twigPath}
+                  fill="none"
+                  stroke={isActive ? branchAccent : reached ? branchSub : 'rgba(255,255,255,0.12)'}
+                  strokeWidth={isActive ? 2.4 : 1.5}
+                  strokeLinecap="round"
+                  pathLength={1}
+                  strokeDasharray="1"
+                  strokeDashoffset={reached ? 0 : 1}
                   style={{
-                    height: `${stemHeight}px`,
-                    bottom: above ? '50%' : undefined,
-                    top: above ? undefined : '50%',
-                    backgroundColor: isActive || isPast ? accent : 'rgba(255,255,255,0.18)',
-                    opacity: isActive ? 1 : isPast ? 0.65 : 0.35,
-                    transition: 'background-color 220ms ease, opacity 220ms ease',
+                    transition: 'stroke-dashoffset 240ms cubic-bezier(0.16, 1, 0.3, 1), stroke 220ms ease',
                   }}
                 />
-
-                {/* Node dot */}
-                <div
-                  className="rounded-full"
+                {/* Junction dot on main stem */}
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isActive ? 4.5 : 3}
+                  fill={reached ? branchAccent : 'rgba(255,255,255,0.2)'}
+                />
+                {/* Blooming node at twig tip */}
+                <circle
+                  cx={pt.tipX}
+                  cy={pt.tipY}
+                  r={isActive ? 7 : reached ? 4.5 : 3}
+                  fill={isActive ? '#FFFFFF' : reached ? branchAccent : 'rgba(255,255,255,0.18)'}
+                  stroke={isActive ? branchAccent : 'none'}
+                  strokeWidth={isActive ? 3 : 0}
                   style={{
-                    width: isActive ? '12px' : '8px',
-                    height: isActive ? '12px' : '8px',
-                    backgroundColor: isActive ? '#ffffff' : isPast ? accent : 'rgba(255,255,255,0.28)',
-                    border: isActive ? `2px solid ${accent}` : 'none',
-                    boxShadow: isActive ? `0 0 16px ${accent}` : 'none',
-                    transition: 'transform 220ms ease-out, background-color 220ms ease',
-                    transform: isActive ? 'scale(1.2)' : 'scale(1)',
+                    filter: isActive ? `drop-shadow(0 0 10px ${branchAccent})` : undefined,
+                    transition: 'r 220ms ease-out, fill 220ms ease',
                   }}
                 />
-
-                {/* Word label */}
-                <span
-                  className="absolute whitespace-nowrap font-semibold tracking-tight"
-                  style={{
-                    bottom: above ? `calc(50% + ${stemHeight + 10}px)` : undefined,
-                    top: above ? undefined : `calc(50% + ${stemHeight + 10}px)`,
-                    fontSize: isActive ? 'clamp(1.35rem, 2.6vw, 2.2rem)' : 'clamp(0.95rem, 1.6vw, 1.25rem)',
-                    color: isActive ? '#ffffff' : isPast ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.32)',
-                    textShadow: isActive ? `0 0 24px ${accent}aa` : 'none',
-                    transform: `scale(${wordScale})`,
-                    transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), color 200ms ease, opacity 200ms ease',
-                  }}
-                >
-                  {w.text}
-                </span>
-              </div>
+              </g>
             );
           })}
-        </div>
+        </svg>
+
+        {/* Word labels positioned cleanly outside each blooming twig tip */}
+        {words.map((w, i) => {
+          const pt = branchGeom.spinePoints[i];
+          if (!pt) return null;
+          const isActive = i === activeWordIdx;
+          const isPast = i < activeWordIdx;
+          const labelYOffset = pt.above ? '-135%' : '35%';
+
+          return (
+            <div
+              key={i}
+              style={{
+                position: 'absolute',
+                left: `${(pt.tipX / 1000) * 100}%`,
+                top: `${(pt.tipY / 520) * 100}%`,
+                transform: `translate(-50%, ${labelYOffset}) scale(${isActive ? bassGlow * 1.12 : 1})`,
+                fontSize: isActive ? 'clamp(1.5rem, 2.8vw, 2.35rem)' : 'clamp(0.95rem, 1.5vw, 1.25rem)',
+                fontWeight: isActive ? 800 : 500,
+                color: isActive ? '#FFFFFF' : isPast ? 'rgba(255,255,255,0.78)' : 'rgba(255,255,255,0.28)',
+                textShadow: isActive ? `0 0 22px ${branchAccent}aa, 0 2px 12px rgba(0,0,0,0.8)` : '0 2px 10px rgba(0,0,0,0.5)',
+                whiteSpace: 'nowrap',
+                transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), color 220ms ease, font-size 220ms ease',
+              }}
+            >
+              {w.text}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

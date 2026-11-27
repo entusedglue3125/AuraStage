@@ -25,7 +25,19 @@ export interface LyricLine {
   words: LyricWord[];
 }
 
-export type LyricStyle = 'big_words' | 'lines' | 'lens' | 'stars' | 'terminal' | 'constellation' | 'flow' | 'branches' | 'bubble';
+export type LyricStyle =
+  | 'big_words'
+  | 'lines'
+  | 'lens'
+  | 'stars'
+  | 'terminal'
+  | 'ship'
+  | 'flow'
+  | 'visual'
+  | 'branches'
+  | 'web'
+  | 'constellation'
+  | 'bubble';
 export type BackgroundMode = 'black' | 'white' | 'album' | 'aura';
 export type ColorPreset = 'album' | 'monochrome' | 'orange' | 'neon' | 'sunset';
 export type TurntableMode = 'turntable' | 'sleeve' | 'aura';

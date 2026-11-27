@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Box,
   Check,
   Eye,
   GitBranch,
   Layers,
   MessageCircle,
+  Radar,
   Sliders,
   Sparkles,
+  Sticker,
   Terminal as TermIcon,
   Type,
-  Wind,
 } from 'lucide-react';
 import { motionSync } from '../../services/motionSync';
 import {
@@ -118,13 +120,15 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   const styles: { id: LyricStyle; label: string; icon: React.ReactNode }[] = [
     { id: 'big_words', label: 'Big Words', icon: <Type className="w-3.5 h-3.5" /> },
     { id: 'lines', label: 'Lines', icon: <Layers className="w-3.5 h-3.5" /> },
-    { id: 'lens', label: 'Lens', icon: <Eye className="w-3.5 h-3.5" /> },
+    { id: 'lens', label: 'Fisheye', icon: <Eye className="w-3.5 h-3.5" /> },
     { id: 'stars', label: 'Stars', icon: <Sparkles className="w-3.5 h-3.5" /> },
-    { id: 'terminal', label: 'Terminal', icon: <TermIcon className="w-3.5 h-3.5" /> },
-    { id: 'constellation', label: 'Cosmos', icon: <Sparkles className="w-3.5 h-3.5" /> },
-    { id: 'flow', label: 'Flow', icon: <Wind className="w-3.5 h-3.5" /> },
+    { id: 'terminal', label: 'Codestyle', icon: <TermIcon className="w-3.5 h-3.5" /> },
+    { id: 'ship', label: 'Ship', icon: <Box className="w-3.5 h-3.5" /> },
+    { id: 'visual', label: 'Visual', icon: <Sticker className="w-3.5 h-3.5" /> },
     { id: 'branches', label: 'Branches', icon: <GitBranch className="w-3.5 h-3.5" /> },
-    { id: 'bubble', label: 'Bubbles', icon: <MessageCircle className="w-3.5 h-3.5" /> },
+    { id: 'web', label: 'Web', icon: <Radar className="w-3.5 h-3.5" /> },
+    { id: 'constellation', label: 'Cosmos', icon: <Sparkles className="w-3.5 h-3.5" /> },
+    { id: 'bubble', label: 'Messages', icon: <MessageCircle className="w-3.5 h-3.5" /> },
   ];
 
   const backgrounds: { id: BackgroundMode; label: string }[] = [
@@ -185,12 +189,12 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
         {/* Scrollable Body - Optimized padding and spacing */}
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3.5 space-y-3.5 modal-scrollbar">
-          {/* Section 1: Lyric Style (9 Signature Styles) */}
+          {/* Section 1: Lyric Style (11 Signature Styles) */}
           <div className="flex flex-col space-y-1.5">
             <label className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">
               Kinetic Lyrics Style
             </label>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-4 gap-1.5">
               {styles.map(s => {
                 const active = localSettings.style === s.id;
                 return (

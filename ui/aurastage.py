@@ -23,8 +23,10 @@ if PROJECT_ROOT not in sys.path:
 
 from ui.bridge_server import (
     PORT,
+    get_current_palette,
     get_x11_manager,
     load_island_pos,
+    load_motion_settings,
     register_eval_callback,
     register_resize_callback,
     save_island_pos,
@@ -33,6 +35,7 @@ from ui.bridge_server import (
     set_primary_display_geometry,
     start_bridge_server,
 )
+from ui.lumn_edge import create_lumn_edge_overlay
 
 
 def _ensure_single_instance(port: int) -> None:
@@ -451,6 +454,28 @@ def run_webkit_gtk_stage():
                 bg_xids.append(cur_xid)
                 bg_windows.append(bg_win)
                 print(f"[AuraStage] Spawned background wallpaper window {hex(cur_xid)} on {mon_name} ({mw}x{mh}+{mx}+{my})")
+
+        # ── 1b. NATIVE LUMN AMBIENT PERIMETER EDGE GLOW (Click-through, Above) ─
+        try:
+            import cairo
+            create_lumn_edge_overlay(
+                application=application,
+                Gtk=Gtk,
+                GLib=GLib,
+                cairo=cairo,
+                disp=disp,
+                root=root,
+                x11=x11,
+                XEvent=XEvent,
+                _ctypes_mod=ctypes,
+                apply_click_through=apply_click_through,
+                monitors=monitors,
+                get_palette_fn=get_current_palette,
+                get_settings_fn=load_motion_settings,
+            )
+            print(f"[AuraStage] Spawned Lumn perimeter ambient edge glow across {len(monitors)} monitor(s)")
+        except Exception as edge_err:
+            print(f"[AuraStage] Lumn edge glow skipped: {edge_err}")
 
         # ── 2. FLOATING DYNAMIC ISLAND WINDOW (Always On Top, Movable, Resizable)
         island_window = Gtk.Window(application=application)

@@ -55,12 +55,39 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
 
 _settings_lock = threading.Lock()
 _cached_motion_settings: Optional[Dict[str, Any]] = None
+_palette_lock = threading.Lock()
+_current_palette: Dict[str, str] = {
+    "dominant": "#7B2CBF",
+    "accent": "#FF5500",
+    "secondary": "#00F0FF",
+    "background": "#07060A",
+    "text": "#FFFFFF",
+}
+
+
+def set_current_palette(palette: Dict[str, Any]) -> None:
+    if not isinstance(palette, dict):
+        return
+    with _palette_lock:
+        for k in ("dominant", "accent", "secondary", "background", "text"):
+            v = palette.get(k)
+            if isinstance(v, str) and v.startswith("#"):
+                _current_palette[k] = v
+
+
+def get_current_palette() -> Dict[str, str]:
+    with _palette_lock:
+        return dict(_current_palette)
 
 
 def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
     """Strictly normalize and validate all 10 motion settings."""
     style = data.get("style") or data.get("lyrics_style") or DEFAULT_MOTION_SETTINGS["style"]
-    if style not in ("big_words", "lines", "lens", "stars", "terminal", "constellation", "flow", "branches", "bubble"):
+    valid_styles = (
+        "big_words", "lines", "lens", "stars", "terminal",
+        "constellation", "flow", "ship", "visual", "branches", "web", "bubble",
+    )
+    if style not in valid_styles:
         style = DEFAULT_MOTION_SETTINGS["style"]
 
     background = data.get("background") or DEFAULT_MOTION_SETTINGS["background"]
@@ -977,6 +1004,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 elif action == "save_settings" and payload is not None:
                     updated = save_motion_settings(payload)
                     self._send_json(200, {"status": "ok", "dispatched": action, "settings": updated})
+                    return
+                elif action == "set_palette" and payload is not None:
+                    set_current_palette(payload)
+                    self._send_json(200, {"status": "ok", "dispatched": action})
                     return
                 elif action == "set_window_level":
                     level = payload or "below"
