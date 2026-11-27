@@ -103,7 +103,6 @@ export const ShipMode: React.FC<ShipModeProps> = ({
                     fontSize: 'clamp(2.3rem, 5.0vw, 4.3rem)',
                     color: offset === 0 ? '#DCE8F6' : '#F1F6FC',
                     textShadow: '0 4px 22px rgba(0,0,0,0.75)',
-                    transition: 'color 260ms ease',
                   }}
                 >
                   {word.text}
