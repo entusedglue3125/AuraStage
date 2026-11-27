@@ -227,7 +227,7 @@ def create_lumn_edge_overlay(
 
             area.set_draw_func(make_draw(side))
             win.set_child(area)
-            win.present()
+            win.realize()
 
             surf = win.get_surface()
             xid = surf.get_xid() if surf else 0
@@ -236,6 +236,12 @@ def create_lumn_edge_overlay(
                 attrs.override_redirect = 1
                 x11.XChangeWindowAttributes(disp, xid, CWOverrideRedirect, ctypes.byref(attrs))
                 apply_click_through(xid)
+                x11.XMoveResizeWindow(disp, xid, sx, sy, sw, sh)
+                x11.XFlush(disp)
+
+            win.present()
+
+            if xid:
                 x11.XMoveResizeWindow(disp, xid, sx, sy, sw, sh)
                 x11.XRaiseWindow(disp, xid)
                 x11.XFlush(disp)
