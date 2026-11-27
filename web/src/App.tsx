@@ -178,13 +178,17 @@ export const App: React.FC = () => {
         } else {
           document.exitFullscreen().catch(() => {});
         }
-      } else if (['1', '2', '3', '4', '5'].includes(e.key)) {
+      } else if (['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(e.key)) {
         const styleMap: Record<string, LyricStyle> = {
           '1': 'big_words',
           '2': 'lines',
           '3': 'lens',
           '4': 'stars',
           '5': 'terminal',
+          '6': 'constellation',
+          '7': 'flow',
+          '8': 'branches',
+          '9': 'bubble',
         };
         const nextStyle = styleMap[e.key];
         if (nextStyle) {

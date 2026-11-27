@@ -5,6 +5,10 @@ import { LensMode } from './LensMode';
 import { LinesMode } from './LinesMode';
 import { StarsMode } from './StarsMode';
 import { TerminalMode } from './TerminalMode';
+import { ConstellationMode } from './ConstellationMode';
+import { FlowMode } from './FlowMode';
+import { BranchesMode } from './BranchesMode';
+import { BubbleMode } from './BubbleMode';
 
 interface LyricsStageProps {
   lines: LyricLine[];
@@ -67,6 +71,43 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
 
       {settings.style === 'terminal' && (
         <TerminalMode
+          lines={lines}
+          currentTimeMs={currentTimeMs}
+          track={track}
+          palette={palette}
+          spectrum={spectrum}
+        />
+      )}
+
+      {settings.style === 'constellation' && (
+        <ConstellationMode
+          lines={lines}
+          currentTimeMs={currentTimeMs}
+          palette={palette}
+          spectrum={spectrum}
+        />
+      )}
+
+      {settings.style === 'flow' && (
+        <FlowMode
+          lines={lines}
+          currentTimeMs={currentTimeMs}
+          palette={palette}
+          spectrum={spectrum}
+        />
+      )}
+
+      {settings.style === 'branches' && (
+        <BranchesMode
+          lines={lines}
+          currentTimeMs={currentTimeMs}
+          palette={palette}
+          spectrum={spectrum}
+        />
+      )}
+
+      {settings.style === 'bubble' && (
+        <BubbleMode
           lines={lines}
           currentTimeMs={currentTimeMs}
           track={track}

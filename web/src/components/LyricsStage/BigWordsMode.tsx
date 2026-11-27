@@ -161,7 +161,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
       ? 1.0 + (progressInWord / 0.3) * 0.05
       : 1.05 - ((progressInWord - 0.3) / 0.7) * 0.05;
 
-  const beatScale = springPop + (spectrum.bass || 0) * 0.045;
+  const beatScale = springPop + (spectrum.bass || 0) * 0.018;
 
   return (
     <div className="relative flex flex-col items-center justify-center w-full h-full px-8 select-none pointer-events-none">

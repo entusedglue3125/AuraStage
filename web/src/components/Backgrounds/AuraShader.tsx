@@ -234,9 +234,9 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
         curCol3[1] += (targetCol3[1] - curCol3[1]) * 0.08;
         curCol3[2] += (targetCol3[2] - curCol3[2]) * 0.08;
 
-        // Smooth bass reactivity with gentle low-pass filter
+        // Smooth bass reactivity with slow low-pass filter (no strobe)
         const targetBass = spectrumRef.current.bass || 0;
-        smoothBass += (targetBass - smoothBass) * 0.2;
+        smoothBass += (targetBass - smoothBass) * 0.04;
 
         gl.uniform3f(uCol1Loc, curCol1[0], curCol1[1], curCol1[2]);
         gl.uniform3f(uCol2Loc, curCol2[0], curCol2[1], curCol2[2]);

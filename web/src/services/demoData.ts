@@ -65,15 +65,29 @@ export const DEMO_LYRICS: LyricLine[] = [
   },
 ];
 
+// EMA smoothing state — avoids per-call allocations
+let _smoothBass = 0.2;
+let _lastCallTime = -1;
+
 /**
- * Generate real-time synthetic 60fps audio FFT spectrum for simulation mode.
+ * Generate real-time synthetic audio FFT spectrum for simulation mode.
+ * Bass is EMA-smoothed to prevent strobe flashing in background overlays.
  */
 export function generateSyntheticSpectrum(timeSeconds: number): AudioSpectrum {
   const bpm = 128;
   const beatPeriod = 60 / bpm;
   const beatPhase = (timeSeconds % beatPeriod) / beatPeriod;
 
-  const bass = Math.pow(Math.max(0, 1 - beatPhase * 1.8), 2.2);
+  // Instantaneous bass: sawtooth decay that snaps 1→0 each beat
+  const rawBass = Math.pow(Math.max(0, 1 - beatPhase * 1.8), 2.2);
+
+  // Exponential moving average with time-normalised alpha (~180ms rise time)
+  const dt = _lastCallTime < 0 ? 0.05 : Math.max(0, Math.min(0.5, timeSeconds - _lastCallTime));
+  _lastCallTime = timeSeconds;
+  const alpha = Math.min(1, dt / 0.18);
+  _smoothBass += (rawBass - _smoothBass) * alpha;
+  const bass = _smoothBass;
+
   const mid = 0.35 + 0.25 * Math.sin(timeSeconds * 4.5);
   const treble = 0.25 + 0.2 * Math.cos(timeSeconds * 8.0);
   const beat = beatPhase < 0.12;

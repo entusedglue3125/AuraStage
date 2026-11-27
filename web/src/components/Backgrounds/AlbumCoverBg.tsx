@@ -7,11 +7,8 @@ interface AlbumCoverBgProps {
   spectrum: AudioSpectrum;
 }
 
-export const AlbumCoverBg: React.FC<AlbumCoverBgProps> = ({ artworkUrl, palette, spectrum }) => {
-  // Keep blurred album artwork completely static so WebKit caches the 36px blur once per track.
-  // Drive beat reactivity strictly via lightweight opacity on the overlay wash.
-  const pulseOpacity = Math.min(0.38, 0.16 + spectrum.bass * 0.22);
-
+export const AlbumCoverBg: React.FC<AlbumCoverBgProps> = ({ artworkUrl, palette }) => {
+  // Keep blurred album artwork and accent wash completely calm so there is zero beat strobing.
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none" style={{ zIndex: 0, contain: 'strict' }}>
       {/* Static blurred cover art — zero per-frame transform invalidation */}
@@ -22,6 +19,7 @@ export const AlbumCoverBg: React.FC<AlbumCoverBgProps> = ({ artworkUrl, palette,
           backgroundColor: palette.background,
           filter: 'blur(36px) brightness(0.4) saturate(1.4)',
           transform: 'scale(1.08) translateZ(0)',
+          transition: 'background-color 900ms ease-out',
         }}
       />
 
@@ -33,12 +31,13 @@ export const AlbumCoverBg: React.FC<AlbumCoverBgProps> = ({ artworkUrl, palette,
         }}
       />
 
-      {/* Lightweight beat-reactive accent wash (opacity-only, zero blur recomputation) */}
+      {/* Calm, non-strobing album color atmosphere */}
       <div
         className="absolute inset-0 mix-blend-color"
         style={{
-          opacity: pulseOpacity,
+          opacity: 0.22,
           background: `linear-gradient(135deg, ${palette.dominant}, ${palette.accent})`,
+          transition: 'opacity 600ms ease-out',
         }}
       />
     </div>

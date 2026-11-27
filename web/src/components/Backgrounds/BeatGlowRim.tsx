@@ -27,103 +27,100 @@ function getVibrantHex(hex: string, fallback: string = '#FF5500', minLuma = 0.28
   return hex;
 }
 
+/**
+ * Lumn-inspired Ambient Screen-Edge Lighting.
+ * Wraps all four monitor edges in a soft, continuous two-color album-art gradient
+ * that breathes slowly with music energy — zero strobing, zero rAF loops.
+ */
 export const BeatGlowRim: React.FC<BeatGlowRimProps> = ({ palette, spectrum, enabled }) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const cornerTopRef = useRef<HTMLDivElement | null>(null);
-  const cornerBottomRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const edgeWashRef = useRef<HTMLDivElement | null>(null);
   const smoothBassRef = useRef(0.2);
-  const animRef = useRef<number | null>(null);
+  const angleRef = useRef(135);
 
   const paletteRef = useRef<ColorPalette>(palette);
   const spectrumRef = useRef<AudioSpectrum>(spectrum);
   paletteRef.current = palette;
   spectrumRef.current = spectrum;
 
-  // Zero React re-renders: continuous 60fps RAF loop with direct hardware-promoted DOM styling
   useEffect(() => {
     if (!enabled) return;
 
-    let running = true;
-    let lastDraw = 0;
-
-    const render = (now: number) => {
-      if (!running) return;
-      animRef.current = requestAnimationFrame(render);
-      if (now - lastDraw < 33) return;
-      lastDraw = now;
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
 
       const targetBass = spectrumRef.current.bass || 0;
-      smoothBassRef.current += (targetBass - smoothBassRef.current) * 0.22;
+      // Very slow EMA so edge light breathes organically without any flash
+      smoothBassRef.current += (targetBass - smoothBassRef.current) * 0.05;
       const sBass = smoothBassRef.current;
 
-      const blur = Math.round(16 + sBass * 20);
-      const opacity = Math.min(0.55, Math.max(0.18, 0.20 + sBass * 0.35));
+      // Slowly drift gradient angle around the screen perimeter (~14 deg/s)
+      angleRef.current = (angleRef.current + 1.1) % 360;
 
-      // Guard against dark album covers by lifting to vibrant neon accents
       const vibrantAccent = getVibrantHex(paletteRef.current.accent, '#FF5500', 0.28);
-      const vibrantDominant = getVibrantHex(paletteRef.current.dominant, '#3D1B5B', 0.20);
       const vibrantSecondary = getVibrantHex(paletteRef.current.secondary, '#00F0FF', 0.28);
+      const vibrantDominant = getVibrantHex(paletteRef.current.dominant, '#6C2BD9', 0.24);
 
-      if (containerRef.current) {
-        containerRef.current.style.boxShadow = `
-          inset 0 0 ${blur}px 2px ${vibrantAccent}55,
-          inset 0 0 ${Math.round(blur * 1.8)}px 4px ${vibrantDominant}38
+      const spreadPx = Math.round(28 + sBass * 16);
+      const opacity = Math.min(0.72, Math.max(0.45, 0.5 + sBass * 0.18));
+
+      if (ringRef.current) {
+        ringRef.current.style.opacity = `${opacity}`;
+        ringRef.current.style.background = `linear-gradient(${angleRef.current.toFixed(1)}deg, ${vibrantAccent}, ${vibrantDominant}, ${vibrantSecondary}, ${vibrantAccent})`;
+      }
+
+      if (edgeWashRef.current) {
+        edgeWashRef.current.style.boxShadow = `
+          inset 0 0 ${spreadPx}px 6px ${vibrantAccent}48,
+          inset 0 0 ${Math.round(spreadPx * 2.2)}px 10px ${vibrantSecondary}2c
         `;
-        containerRef.current.style.border = `1px solid ${vibrantAccent}44`;
-        containerRef.current.style.opacity = `${opacity}`;
-      }
-
-      if (cornerTopRef.current) {
-        cornerTopRef.current.style.opacity = `${0.20 + sBass * 0.28}`;
-        cornerTopRef.current.style.background = `radial-gradient(circle at top left, ${vibrantAccent}, transparent 70%)`;
-      }
-      if (cornerBottomRef.current) {
-        cornerBottomRef.current.style.opacity = `${0.20 + sBass * 0.28}`;
-        cornerBottomRef.current.style.background = `radial-gradient(circle at bottom right, ${vibrantSecondary}, transparent 70%)`;
       }
     };
 
-    animRef.current = requestAnimationFrame(render);
-
-    return () => {
-      running = false;
-      if (animRef.current) cancelAnimationFrame(animRef.current);
-    };
+    tick();
+    const id = window.setInterval(tick, 80);
+    return () => window.clearInterval(id);
   }, [enabled]);
 
   if (!enabled) return null;
 
   const vibrantAccent = getVibrantHex(palette.accent, '#FF5500', 0.28);
   const vibrantSecondary = getVibrantHex(palette.secondary, '#00F0FF', 0.28);
+  const vibrantDominant = getVibrantHex(palette.dominant, '#6C2BD9', 0.24);
 
   return (
     <div
-      ref={containerRef}
-      className="pointer-events-none fixed inset-0 z-40 select-none will-change-[opacity,box-shadow]"
-      style={{
-        transform: 'translateZ(0)',
-        border: `1px solid ${vibrantAccent}44`,
-        opacity: 0.25,
-      }}
+      className="pointer-events-none fixed inset-0 z-40 select-none overflow-hidden"
+      style={{ transform: 'translateZ(0)' }}
     >
-      {/* Corner ambient glows (softly breathing, guaranteed vibrancy) */}
+      {/* Lumn-style soft feathered gradient perimeter ring */}
       <div
-        ref={cornerTopRef}
-        className="absolute top-0 left-0 w-64 h-64 rounded-br-full blur-3xl pointer-events-none will-change-opacity"
+        ref={ringRef}
+        className="absolute inset-0"
         style={{
-          background: `radial-gradient(circle at top left, ${vibrantAccent}, transparent 70%)`,
-          opacity: 0.25,
+          padding: '6px',
+          background: `linear-gradient(135deg, ${vibrantAccent}, ${vibrantDominant}, ${vibrantSecondary}, ${vibrantAccent})`,
+          WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+          WebkitMaskComposite: 'xor',
+          maskComposite: 'exclude',
+          filter: 'blur(8px)',
+          opacity: 0.58,
+          transition: 'opacity 300ms ease-out',
         }}
       />
+
+      {/* Inward ambient edge diffusion */}
       <div
-        ref={cornerBottomRef}
-        className="absolute bottom-0 right-0 w-64 h-64 rounded-tl-full blur-3xl pointer-events-none will-change-opacity"
+        ref={edgeWashRef}
+        className="absolute inset-0"
         style={{
-          background: `radial-gradient(circle at bottom right, ${vibrantSecondary}, transparent 70%)`,
-          opacity: 0.25,
+          boxShadow: `
+            inset 0 0 32px 6px ${vibrantAccent}48,
+            inset 0 0 70px 10px ${vibrantSecondary}2c
+          `,
+          transition: 'box-shadow 400ms ease-out',
         }}
       />
     </div>
   );
 };
-

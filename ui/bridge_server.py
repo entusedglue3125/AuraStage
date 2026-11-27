@@ -60,7 +60,7 @@ _cached_motion_settings: Optional[Dict[str, Any]] = None
 def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
     """Strictly normalize and validate all 10 motion settings."""
     style = data.get("style") or data.get("lyrics_style") or DEFAULT_MOTION_SETTINGS["style"]
-    if style not in ("big_words", "lines", "lens", "stars", "terminal"):
+    if style not in ("big_words", "lines", "lens", "stars", "terminal", "constellation", "flow", "branches", "bubble"):
         style = DEFAULT_MOTION_SETTINGS["style"]
 
     background = data.get("background") or DEFAULT_MOTION_SETTINGS["background"]
@@ -155,10 +155,13 @@ def forward_settings_to_daemon(motion_settings: Dict[str, Any]):
         if not ipc.is_daemon_running():
             return
         daemon_settings = ipc.get_settings() or {}
+        daemon_style = motion_settings["style"]
+        if daemon_style not in ("big_words", "lines", "lens", "stars", "terminal"):
+            daemon_style = "big_words"
         daemon_settings.update({
             "island_shape": motion_settings["islandShape"],
             "island_look": motion_settings["islandLook"],
-            "lyrics_style": motion_settings["style"],
+            "lyrics_style": daemon_style,
             "beat_glow_enabled": motion_settings["beatGlowEnabled"],
             "desktop_mode": motion_settings["turntableMode"],
             "weather_enabled": motion_settings["weatherEnabled"],
