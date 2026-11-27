@@ -50,7 +50,6 @@ export const ShipMode: React.FC<ShipModeProps> = ({
   // Ease-out entrance scale on newly landed active word
   const popEase = 1 + Math.sin(Math.min(1, wordProgress * 1.4) * Math.PI) * 0.035;
   const accent = palette.accent || '#FF6B2B';
-  const secondary = palette.secondary || '#9EC5E8';
 
   return (
     <div
@@ -102,8 +101,8 @@ export const ShipMode: React.FC<ShipModeProps> = ({
                   className="inline-block font-bold tracking-[-0.022em] leading-[1.05] px-2"
                   style={{
                     fontSize: 'clamp(2.3rem, 5.0vw, 4.3rem)',
-                    color: offset === 0 ? secondary : '#E8F0FA',
-                    textShadow: '0 4px 22px rgba(0,0,0,0.65)',
+                    color: offset === 0 ? '#DCE8F6' : '#F1F6FC',
+                    textShadow: '0 4px 22px rgba(0,0,0,0.75)',
                     transition: 'color 260ms ease',
                   }}
                 >
