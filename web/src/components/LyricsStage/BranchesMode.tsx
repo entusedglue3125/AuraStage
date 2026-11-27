@@ -1,14 +1,14 @@
 /**
- * BranchesMode — Verci-inspired "Branches" motion scene.
+ * BranchesMode — Verci-inspired "Branches" organic self-drawing motion scene.
  *
  * "A line draws itself, and each word lights a node on it."
- * Generates a unique organic cubic-Bezier vine path per lyric line that
- * smoothly draws itself left-to-right via SVG strokeDashoffset, branching out
- * to illuminate each word node as it is sung.
+ * Splits long lines into clean 6-word botanical phrases inside safe center bounds
+ * (avoiding turntable & right Settings clipping), grows an ascending organic vine
+ * smoothly using continuous fractional `windowProgress`, and pairs crisp white typography.
  */
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
-import { resolveActiveLine } from '../../services/lyricMatch';
+import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
 
 interface BranchesModeProps {
   lines: LyricLine[];
@@ -22,6 +22,8 @@ interface BranchPoint {
   y: number;
   tipX: number;
   tipY: number;
+  bendX: number;
+  bendY: number;
   above: boolean;
 }
 
@@ -63,129 +65,143 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
     [lines, currentTimeMs]
   );
 
-  const branchGeom = useMemo(() => {
+  const phrase = useMemo(() => {
     if (!activeInfo) return null;
-    const words = activeInfo.line.words;
+    return getPhraseWindow(activeInfo.cleanWords, activeInfo.cleanActiveIdx, 6);
+  }, [activeInfo]);
+
+  const branchGeom = useMemo(() => {
+    if (!activeInfo || !phrase) return null;
+    const words = phrase.windowWords;
     const n = words.length;
-    const seed = { v: hashSeed(activeInfo.line.text || `line-${activeInfo.lineIdx}`) };
-    const startX = 210;
-    const endX = 930;
-    const cy = 260;
+    const seedKey = `${activeInfo.lineIdx}-${phrase.windowIndex}-${words.map(w => w.text).join(' ')}`;
+    const seed = { v: hashSeed(seedKey) };
+
+    // Safe center bounds: clears turntable (left) and Settings drawer (right)
+    const startX = 225;
+    const endX = 825;
+    const startY = 345;
+    const endY = 205;
 
     const spinePoints: BranchPoint[] = [];
     for (let i = 0; i < n; i++) {
       const t = n <= 1 ? 0.5 : i / (n - 1);
       const x = startX + t * (endX - startX);
-      const wave = (nextRand(seed) - 0.5) * 86 + Math.sin(t * Math.PI * 1.6) * 42;
-      const y = cy + wave;
+      const arch = Math.sin(t * Math.PI) * -45 + (nextRand(seed) - 0.5) * 44;
+      const y = startY + t * (endY - startY) + arch;
       const above = i % 2 === 0;
-      const twigLen = 46 + nextRand(seed) * 38;
-      const tipX = x + (nextRand(seed) - 0.35) * 26;
+      const twigLen = 46 + nextRand(seed) * 32;
+      const dirX = 22 + nextRand(seed) * 28; // Branches curve gracefully forward
+      const tipX = Math.min(860, x + dirX);
       const tipY = y + (above ? -twigLen : twigLen);
-      spinePoints.push({ x, y, tipX, tipY, above });
+      const bendX = x + dirX * 0.25;
+      const bendY = (y + tipY) * 0.5;
+      spinePoints.push({ x, y, tipX, tipY, bendX, bendY, above });
     }
 
     const fullPath = buildSplinePath([
-      { x: 165, y: cy },
+      { x: 165, y: startY + 35 },
       ...spinePoints.map(p => ({ x: p.x, y: p.y })),
-      { x: 976, y: cy + (spinePoints[n - 1]?.y ? (spinePoints[n - 1].y - cy) * 0.4 : 0) },
+      { x: Math.min(890, (spinePoints[n - 1]?.x ?? 825) + 45), y: endY - 12 },
     ]);
 
     return { spinePoints, fullPath };
-  }, [activeInfo?.line.text, activeInfo?.lineIdx]);
+  }, [activeInfo?.lineIdx, phrase?.windowIndex, phrase?.windowWords.length]);
 
-  if (!activeInfo || !branchGeom) {
+  if (!activeInfo || !phrase || !branchGeom) {
     return (
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <span className="text-white/20 text-sm tracking-[0.3em] uppercase font-mono">♪ — ♪</span>
+        <span className="text-white/40 text-sm tracking-[0.3em] uppercase font-mono">♪</span>
       </div>
     );
   }
 
-  const { line, activeWordIdx } = activeInfo;
-  const words = line.words;
+  const { wordProgress } = activeInfo;
+  const { windowWords: words, localActiveIdx } = phrase;
   const n = Math.max(1, words.length);
   const branchAccent = palette.accent || '#74C883';
-  const branchSub = palette.secondary || '#126646';
-  const drawProgress = n <= 1 ? 0.85 : 0.1 + (activeWordIdx / (n - 1)) * 0.82;
-  const bassGlow = 1 + (spectrum.bass || 0) * 0.03;
+  const branchSub = palette.secondary || '#9BE5A8';
+
+  // Smooth continuous branch drawing across nodes using fractional wordProgress
+  const continuousNodePos = localActiveIdx + wordProgress * 0.85;
+  const drawProgress = n <= 1 ? 0.85 : 0.08 + (continuousNodePos / Math.max(1, n - 0.35)) * 0.84;
+  const bassGlow = 1 + (spectrum.bass || 0) * 0.02;
 
   return (
     <div
-      className="absolute inset-0 flex items-center justify-center px-8 select-none pointer-events-none"
+      className="absolute inset-0 flex items-center justify-center px-6 select-none pointer-events-none"
       style={{ zIndex: 10 }}
     >
-      <div className="relative w-full max-w-[1060px] h-[520px]">
+      <div className="relative w-full max-w-[1060px] h-[520px] animate-node-enter">
         <svg
           viewBox="0 0 1000 520"
           className="w-full h-full"
           style={{ overflow: 'visible' }}
           aria-hidden="true"
         >
-          {/* Dim guide trunk */}
+          {/* Subtle guide stem */}
           <path
             d={branchGeom.fullPath}
             fill="none"
-            stroke="rgba(255,255,255,0.12)"
-            strokeWidth="2"
+            stroke="rgba(255,255,255,0.16)"
+            strokeWidth="1.8"
             strokeLinecap="round"
           />
 
-          {/* Self-drawing luminous trunk */}
+          {/* Smooth continuously self-drawing vine trunk */}
           <path
             d={branchGeom.fullPath}
             fill="none"
             stroke={branchAccent}
-            strokeWidth="3"
+            strokeWidth="3.2"
             strokeLinecap="round"
             pathLength={1}
             strokeDasharray="1"
-            strokeDashoffset={Math.max(0, 1 - drawProgress)}
+            strokeDashoffset={Math.max(0, 1 - Math.min(1, drawProgress))}
             style={{
-              filter: `drop-shadow(0 0 8px ${branchAccent}88)`,
-              transition: 'stroke-dashoffset 280ms cubic-bezier(0.16, 1, 0.3, 1)',
+              filter: `drop-shadow(0 0 10px ${branchAccent}99)`,
+              transition: 'stroke-dashoffset 140ms linear',
             }}
           />
 
-          {/* Organic curved twigs branching to each word node */}
+          {/* Curving botanical twigs & glowing word nodes */}
           {branchGeom.spinePoints.map((pt, i) => {
-            const reached = i <= activeWordIdx;
-            const isActive = i === activeWordIdx;
-            const ctrlY = (pt.y + pt.tipY) / 2;
-            const twigPath = `M ${pt.x.toFixed(1)} ${pt.y.toFixed(1)} Q ${pt.x.toFixed(1)} ${ctrlY.toFixed(1)}, ${pt.tipX.toFixed(1)} ${pt.tipY.toFixed(1)}`;
+            const reached = i <= localActiveIdx;
+            const isActive = i === localActiveIdx;
+            const twigPath = `M ${pt.x.toFixed(1)} ${pt.y.toFixed(1)} Q ${pt.bendX.toFixed(1)} ${pt.bendY.toFixed(1)}, ${pt.tipX.toFixed(1)} ${pt.tipY.toFixed(1)}`;
+            const twigReveal = i < localActiveIdx ? 1 : isActive ? Math.min(1, 0.25 + wordProgress * 0.85) : 0;
+
             return (
               <g key={i}>
                 <path
                   d={twigPath}
                   fill="none"
-                  stroke={isActive ? branchAccent : reached ? branchSub : 'rgba(255,255,255,0.12)'}
-                  strokeWidth={isActive ? 2.4 : 1.5}
+                  stroke={isActive ? '#FFFFFF' : reached ? branchSub : 'rgba(255,255,255,0.16)'}
+                  strokeWidth={isActive ? 2.4 : 1.6}
                   strokeLinecap="round"
                   pathLength={1}
                   strokeDasharray="1"
-                  strokeDashoffset={reached ? 0 : 1}
+                  strokeDashoffset={Math.max(0, 1 - twigReveal)}
                   style={{
-                    transition: 'stroke-dashoffset 240ms cubic-bezier(0.16, 1, 0.3, 1), stroke 220ms ease',
+                    transition: 'stroke-dashoffset 180ms ease-out, stroke 240ms ease',
                   }}
                 />
-                {/* Junction dot on main stem */}
                 <circle
                   cx={pt.x}
                   cy={pt.y}
                   r={isActive ? 4.5 : 3}
-                  fill={reached ? branchAccent : 'rgba(255,255,255,0.2)'}
+                  fill={reached ? branchAccent : 'rgba(255,255,255,0.28)'}
                 />
-                {/* Blooming node at twig tip */}
                 <circle
                   cx={pt.tipX}
                   cy={pt.tipY}
-                  r={isActive ? 7 : reached ? 4.5 : 3}
-                  fill={isActive ? '#FFFFFF' : reached ? branchAccent : 'rgba(255,255,255,0.18)'}
+                  r={isActive ? 7.5 : reached ? 4.8 : 3.2}
+                  fill={isActive ? '#FFFFFF' : reached ? branchAccent : 'rgba(255,255,255,0.28)'}
                   stroke={isActive ? branchAccent : 'none'}
                   strokeWidth={isActive ? 3 : 0}
                   style={{
-                    filter: isActive ? `drop-shadow(0 0 10px ${branchAccent})` : undefined,
-                    transition: 'r 220ms ease-out, fill 220ms ease',
+                    filter: isActive ? `drop-shadow(0 0 12px ${branchAccent})` : undefined,
+                    transition: 'r 200ms ease-out, fill 220ms ease',
                   }}
                 />
               </g>
@@ -193,28 +209,29 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
           })}
         </svg>
 
-        {/* Word labels positioned cleanly outside each blooming twig tip */}
         {words.map((w, i) => {
           const pt = branchGeom.spinePoints[i];
           if (!pt) return null;
-          const isActive = i === activeWordIdx;
-          const isPast = i < activeWordIdx;
-          const labelYOffset = pt.above ? '-135%' : '35%';
+          const isActive = i === localActiveIdx;
+          const isPast = i < localActiveIdx;
+          const labelYOffset = pt.above ? '-140%' : '38%';
 
           return (
             <div
-              key={i}
+              key={`${phrase.windowIndex}-${i}`}
               style={{
                 position: 'absolute',
                 left: `${(pt.tipX / 1000) * 100}%`,
                 top: `${(pt.tipY / 520) * 100}%`,
-                transform: `translate(-50%, ${labelYOffset}) scale(${isActive ? bassGlow * 1.12 : 1})`,
-                fontSize: isActive ? 'clamp(1.5rem, 2.8vw, 2.35rem)' : 'clamp(0.95rem, 1.5vw, 1.25rem)',
-                fontWeight: isActive ? 800 : 500,
-                color: isActive ? '#FFFFFF' : isPast ? 'rgba(255,255,255,0.78)' : 'rgba(255,255,255,0.28)',
-                textShadow: isActive ? `0 0 22px ${branchAccent}aa, 0 2px 12px rgba(0,0,0,0.8)` : '0 2px 10px rgba(0,0,0,0.5)',
+                transform: `translate(-50%, ${labelYOffset}) scale(${isActive ? bassGlow * 1.1 : 1})`,
+                fontSize: isActive ? 'clamp(1.5rem, 2.8vw, 2.35rem)' : 'clamp(1.0rem, 1.55vw, 1.3rem)',
+                fontWeight: isActive ? 800 : 600,
+                color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.52)',
+                textShadow: isActive
+                  ? `0 0 24px ${branchAccent}, 0 2px 14px rgba(0,0,0,0.85)`
+                  : '0 2px 12px rgba(0,0,0,0.75)',
                 whiteSpace: 'nowrap',
-                transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), color 220ms ease, font-size 220ms ease',
+                transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, font-size 220ms ease',
               }}
             >
               {w.text}

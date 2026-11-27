@@ -533,12 +533,39 @@ def run_webkit_gtk_stage():
         if isl_xid:
             set_island_xid(isl_xid)
 
-            # Resize exclusively via GTK4 sizing APIs to keep _NET_WM_SYNC_REQUEST in sync with Mutter
+            # Resize exclusively via GTK4 sizing APIs and keep expanded Settings within monitor bounds
+            compact_anchor = [None]
+
             def on_island_resize_gtk(w: int, h: int):
                 def _do_resize():
                     island_window.set_size_request(w, h)
                     island_window.set_default_size(w, h)
                     isl_web_view.set_size_request(w, h)
+
+                    mgr = get_x11_manager()
+                    live_pos = mgr.get_window_root_pos(isl_xid) if mgr else None
+                    if live_pos:
+                        cx, cy = live_pos
+                        if w > 350 and compact_anchor[0] is None:
+                            compact_anchor[0] = (cx, cy)
+                        elif w <= 350 and compact_anchor[0] is not None:
+                            ax, ay = compact_anchor[0]
+                            compact_anchor[0] = None
+                            set_island_pos(ax, ay)
+                            return False
+
+                        # Find containing monitor and keep window fully onscreen
+                        mon = primary_mon
+                        for m in monitors:
+                            if m["x"] <= cx < m["x"] + m["w"]:
+                                mon = m
+                                break
+                        pad_x = 12
+                        pad_top = 34 if mon.get("primary") else 12
+                        clamped_x = max(mon["x"] + pad_x, min(mon["x"] + mon["w"] - w - pad_x, cx))
+                        clamped_y = max(mon["y"] + pad_top, min(mon["y"] + mon["h"] - h - 12, cy))
+                        if clamped_x != cx or clamped_y != cy:
+                            set_island_pos(clamped_x, clamped_y)
                     return False
                 GLib.idle_add(_do_resize)
             register_resize_callback(on_island_resize_gtk)

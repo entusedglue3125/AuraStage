@@ -33,6 +33,10 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
 }) => {
   return (
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden" style={{ zIndex: 10 }}>
+      <div
+        key={settings.style}
+        className="w-full h-full flex items-center justify-center animate-node-enter"
+      >
       {settings.style === 'big_words' && (
         <BigWordsMode
           lines={lines}
@@ -135,6 +139,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
           spectrum={spectrum}
         />
       )}
+      </div>
     </div>
   );
 };

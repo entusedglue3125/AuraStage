@@ -1,10 +1,9 @@
 /**
  * BubbleMode — Verci-inspired "Native Design" Messages thread.
  *
- * Matches Verci's screenshot directly: groups 2–3 consecutive lyric lines into
- * authentic iOS/macOS incoming (#262629) and outgoing (#0A84FF) message bubbles,
- * adding speech corner tails strictly to the final bubble in each group and
- * lighting up each word cleanly inside the active bubble as it is sung.
+ * Groups consecutive lines into authentic iOS/macOS bubbles with smooth upward
+ * spring entrance animations (`animate-bubble-enter`), high-contrast readable words
+ * (`0.64 -> 1.0` opacity progression), and safe screen clearance.
  */
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine, TrackState } from '../../types/aurastage';
@@ -17,10 +16,9 @@ interface BubbleModeProps {
   spectrum: AudioSpectrum;
 }
 
-/** Assign grouped sender identity: e.g., lines 0-1 incoming, 2-4 outgoing, 5-6 incoming, etc. */
 function isOutgoingLine(lineIdx: number): boolean {
   const cycle = lineIdx % 5;
-  return cycle < 3; // 3 outgoing right blue bubbles, then 2 incoming left charcoal bubbles
+  return cycle < 3;
 }
 
 export const BubbleMode: React.FC<BubbleModeProps> = ({
@@ -72,7 +70,7 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
   if (!activeState) {
     return (
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <span className="text-white/30 text-sm font-medium tracking-wide">
+        <span className="text-white/40 text-sm font-medium tracking-wide">
           {track.artist || 'Waiting for lyrics…'}
         </span>
       </div>
@@ -81,35 +79,37 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
 
   return (
     <div
-      className="absolute inset-0 flex flex-col items-center justify-center px-6 select-none pointer-events-none"
+      className="absolute inset-0 flex flex-col items-center justify-center px-8 lg:pl-44 lg:pr-28 select-none pointer-events-none"
       style={{ zIndex: 10 }}
     >
-      <div className="w-full max-w-[680px] flex flex-col space-y-1.5">
+      <div className="w-full max-w-[600px] flex flex-col space-y-1.5">
         {activeState.map(({ line, lIdx, isCurrent, outgoing, hasTail, activeWordIdx }) => {
           const prevSame = lIdx > 0 && isOutgoingLine(lIdx - 1) === outgoing;
-          // Apple native Messages blue (#0A84FF) and dark gray (#262629) — authentic to Verci Native Design
-          const bubbleBg = outgoing ? '#0A84FF' : '#262629';
+          const bubbleBg = outgoing ? '#0A84FF' : '#26262B';
 
           return (
             <div
               key={lIdx}
-              className={`relative flex w-full ${outgoing ? 'justify-end' : 'justify-start'}`}
+              className={`relative flex w-full ${isCurrent ? 'animate-bubble-enter' : ''} ${
+                outgoing ? 'justify-end' : 'justify-start'
+              }`}
               style={{
                 marginTop: prevSame ? '4px' : '12px',
-                opacity: isCurrent ? 1 : 0.88,
-                transition: 'opacity 260ms ease-out, transform 280ms cubic-bezier(0.16, 1, 0.3, 1)',
+                opacity: isCurrent ? 1 : 0.9,
+                transition: 'opacity 260ms ease-out, transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
               }}
             >
               <div
-                className="relative max-w-[78%] px-[18px] py-[10px] rounded-[20px] leading-[1.32] font-normal tracking-[-0.01em]"
+                className="relative max-w-[78%] px-[18px] py-[10px] rounded-[20px] leading-[1.34] font-normal tracking-[-0.01em]"
                 style={{
-                  fontSize: 'clamp(1.1rem, 1.9vw, 1.45rem)',
+                  fontSize: 'clamp(1.1rem, 1.85vw, 1.4rem)',
                   backgroundColor: bubbleBg,
+                  border: outgoing ? 'none' : '1px solid rgba(255,255,255,0.1)',
                   boxShadow: isCurrent
                     ? outgoing
-                      ? '0 10px 28px -6px rgba(10, 132, 255, 0.35)'
-                      : '0 10px 28px -6px rgba(0, 0, 0, 0.55)'
-                    : '0 2px 10px rgba(0, 0, 0, 0.25)',
+                      ? '0 12px 30px -6px rgba(10, 132, 255, 0.42)'
+                      : '0 12px 30px -6px rgba(0, 0, 0, 0.6)'
+                    : '0 2px 10px rgba(0, 0, 0, 0.3)',
                 }}
               >
                 {line.words.map((w, wIdx) => {
@@ -122,9 +122,10 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
                         color: lit
                           ? '#FFFFFF'
                           : outgoing
-                          ? 'rgba(255, 255, 255, 0.42)'
-                          : 'rgba(255, 255, 255, 0.35)',
-                        transition: 'color 110ms ease-out',
+                          ? 'rgba(255, 255, 255, 0.64)'
+                          : 'rgba(255, 255, 255, 0.56)',
+                        fontWeight: isCurrent && wIdx === activeWordIdx ? 600 : 400,
+                        transition: 'color 150ms ease-out',
                       }}
                     >
                       {w.text}
@@ -132,7 +133,6 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
                   );
                 })}
 
-                {/* Authentic iMessage bottom speech tail ONLY on last consecutive bubble */}
                 {hasTail && (
                   <svg
                     viewBox="0 0 18 16"
@@ -148,10 +148,7 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
                       pointerEvents: 'none',
                     }}
                   >
-                    <path
-                      d="M0 0 C2 10 9 14 18 15 C11 16 4 15 0 10 Z"
-                      fill={bubbleBg}
-                    />
+                    <path d="M0 0 C2 10 9 14 18 15 C11 16 4 15 0 10 Z" fill={bubbleBg} />
                   </svg>
                 )}
               </div>

@@ -1,14 +1,14 @@
 /**
- * ConstellationMode — Verci-inspired "Constellation" celestial star-map.
+ * ConstellationMode — Verci-inspired "Constellation" celestial star map.
  *
  * "Each line traced as a constellation, star by star."
- * Generates an organic 2D star pattern per line (using repulsion relaxation so
- * labels never collide) and traces glowing constellation edges star-by-star
- * with crisp 4-point sparkles as words are sung.
+ * Chunks long lines cleanly (max 6 stars per constellation), uses varied asymmetrical
+ * celestial geometries (arcs, Dippers, Orion-like crowns — NEVER a uniform M /\/\ zigzag),
+ * draws each star edge continuously via `wordProgress`, and enforces high contrast.
  */
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
-import { resolveActiveLine } from '../../services/lyricMatch';
+import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
 
 interface ConstellationModeProps {
   lines: LyricLine[];
@@ -18,7 +18,7 @@ interface ConstellationModeProps {
 }
 
 interface StarPos {
-  x: number; // px in 1000x560 coordinate box
+  x: number;
   y: number;
 }
 
@@ -31,7 +31,7 @@ function hashLine(str: string): number {
   return h >>> 0;
 }
 
-/** Generate organic non-overlapping star map in 1000x560 canvas */
+/** Generate unique non-zigzag asymmetrical constellation star map in safe center box (x:220..820) */
 function computeConstellationStars(count: number, seedStr: string): StarPos[] {
   if (count === 0) return [];
   let s = hashLine(seedStr);
@@ -40,18 +40,41 @@ function computeConstellationStars(count: number, seedStr: string): StarPos[] {
     return s / 0xffffffff;
   };
 
-  // Start with gentle left-to-right sweep + vertical constellation variance, clear of left turntable
+  // Pick one of 3 natural astronomical constellation silhouettes per phrase
+  const pattern = s % 3;
   const pts: StarPos[] = [];
+
   for (let i = 0; i < count; i++) {
     const t = count === 1 ? 0.5 : i / (count - 1);
-    const x = 230 + t * 680 + (rand() - 0.5) * 70;
-    const bandOffset = (i % 2 === 0 ? -1 : 1) * (45 + rand() * 120);
-    const y = Math.max(90, Math.min(460, 275 + bandOffset + (rand() - 0.5) * 60));
-    pts.push({ x, y });
+    let x = 235 + t * 560;
+    let y = 270;
+
+    if (pattern === 0) {
+      // Sweeping celestial arc with asymmetric apex + tail dip
+      const arc = Math.sin(t * Math.PI * 1.15) * -135;
+      x += (rand() - 0.5) * 65;
+      y = 330 + arc + (rand() - 0.5) * 48;
+    } else if (pattern === 1) {
+      // Ladle / Dipper constellation (rising handle + wide bowl)
+      const curve = t < 0.45 ? (0.45 - t) * -170 : Math.sin((t - 0.45) * Math.PI * 1.8) * 115;
+      x += (rand() - 0.5) * 55;
+      y = 265 + curve + (rand() - 0.5) * 52;
+    } else {
+      // Spiral / Crown cluster sweeping diagonally from lower-left to upper-right
+      const diag = (0.5 - t) * 155;
+      const bowl = Math.cos(t * Math.PI * 2) * 55;
+      x += (rand() - 0.5) * 70;
+      y = 275 + diag + bowl + (rand() - 0.5) * 44;
+    }
+
+    pts.push({
+      x: Math.max(225, Math.min(820, x)),
+      y: Math.max(105, Math.min(435, y)),
+    });
   }
 
-  // Pairwise repulsion passes so no two stars or word labels collide
-  const minDist = 115;
+  // Pairwise repulsion pass so labels never overlap while keeping safe right margin from Settings
+  const minDist = 112;
   for (let pass = 0; pass < 14; pass++) {
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
@@ -68,14 +91,13 @@ function computeConstellationStars(count: number, seedStr: string): StarPos[] {
           pts[j].y += ny * push;
         }
       }
-      pts[i].x = Math.max(210, Math.min(920, pts[i].x));
-      pts[i].y = Math.max(90, Math.min(470, pts[i].y));
+      pts[i].x = Math.max(225, Math.min(820, pts[i].x));
+      pts[i].y = Math.max(105, Math.min(435, pts[i].y));
     }
   }
   return pts;
 }
 
-/** Four-point diamond sparkle SVG path centered at 0,0 */
 function sparklePath(r: number): string {
   const c = r * 0.18;
   return `M 0 ${-r} Q ${c} ${-c} ${r} 0 Q ${c} ${c} 0 ${r} Q ${-c} ${c} ${-r} 0 Q ${-c} ${-c} 0 ${-r} Z`;
@@ -92,85 +114,100 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
     [lines, currentTimeMs]
   );
 
-  const stars = useMemo(() => {
-    if (!activeInfo) return [];
-    return computeConstellationStars(
-      activeInfo.line.words.length,
-      activeInfo.line.text || `l-${activeInfo.lineIdx}`
-    );
-  }, [activeInfo?.line.text, activeInfo?.lineIdx]);
+  const phrase = useMemo(() => {
+    if (!activeInfo) return null;
+    return getPhraseWindow(activeInfo.cleanWords, activeInfo.cleanActiveIdx, 6);
+  }, [activeInfo]);
 
-  if (!activeInfo) {
+  const stars = useMemo(() => {
+    if (!activeInfo || !phrase) return [];
+    const key = `${activeInfo.lineIdx}-${phrase.windowIndex}-${phrase.windowWords.map(w => w.text).join(' ')}`;
+    return computeConstellationStars(phrase.windowWords.length, key);
+  }, [activeInfo?.lineIdx, phrase?.windowIndex, phrase?.windowWords.length]);
+
+  if (!activeInfo || !phrase) {
     return (
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <span className="text-white/25 text-sm tracking-[0.3em] uppercase font-mono">✦</span>
+        <span className="text-white/40 text-sm tracking-[0.3em] uppercase font-mono">✦</span>
       </div>
     );
   }
 
-  const { line, activeWordIdx } = activeInfo;
-  const words = line.words;
-  const accent = palette.accent || '#9E8DF2';
-  const bassBoost = 1 + (spectrum.bass || 0) * 0.03;
+  const { wordProgress } = activeInfo;
+  const { windowWords: words, localActiveIdx } = phrase;
+  const accent = palette.accent || '#A594F9';
+  const secondary = palette.secondary || '#D4CBFF';
+  const bassBoost = 1 + (spectrum.bass || 0) * 0.02;
 
   return (
     <div
       className="absolute inset-0 flex items-center justify-center pointer-events-none select-none px-6"
       style={{ zIndex: 10 }}
     >
-      <div className="relative w-full max-w-[1060px] h-[560px]">
+      <div className="relative w-full max-w-[1060px] h-[560px] animate-node-enter">
         <svg
           viewBox="0 0 1000 560"
           className="w-full h-full"
           style={{ overflow: 'visible' }}
           aria-hidden="true"
         >
-          {/* Guide constellation lines (very faint cosmic blueprint for unvisited edges) */}
+          {/* Constellation edges traced progressively star by star */}
           {stars.slice(0, -1).map((p, i) => {
             const q = stars[i + 1];
-            const traced = i < activeWordIdx;
-            const currentEdge = i === activeWordIdx - 1;
+            const traced = i < localActiveIdx;
+            const tracingNow = i === localActiveIdx - 1;
+            const reveal = i < localActiveIdx - 1 ? 1 : tracingNow ? Math.min(1, 0.25 + wordProgress * 0.85) : 0;
+
             return (
               <g key={i}>
+                {/* Guide dashed trajectory */}
                 <line
                   x1={p.x}
                   y1={p.y}
                   x2={q.x}
                   y2={q.y}
-                  stroke={traced ? accent : 'rgba(255,255,255,0.16)'}
-                  strokeWidth={currentEdge ? 2 : traced ? 1.4 : 0.9}
-                  strokeDasharray={traced ? undefined : '4 6'}
-                  strokeOpacity={traced ? (currentEdge ? 0.95 : 0.62) : 0.28}
-                  style={{
-                    filter: currentEdge ? `drop-shadow(0 0 8px ${accent})` : undefined,
-                    transition: 'stroke-opacity 320ms ease, stroke 320ms ease',
-                  }}
+                  stroke="rgba(255,255,255,0.22)"
+                  strokeWidth="1"
+                  strokeDasharray="4 6"
                 />
+                {/* Lit traced constellation line */}
+                {traced && (
+                  <line
+                    x1={p.x}
+                    y1={p.y}
+                    x2={q.x}
+                    y2={q.y}
+                    stroke={tracingNow ? secondary : accent}
+                    strokeWidth={tracingNow ? 2.4 : 1.7}
+                    strokeOpacity={tracingNow ? 0.96 : 0.72}
+                    pathLength={1}
+                    strokeDasharray="1"
+                    strokeDashoffset={Math.max(0, 1 - reveal)}
+                    style={{
+                      filter: tracingNow ? `drop-shadow(0 0 10px ${accent})` : undefined,
+                      transition: 'stroke-dashoffset 180ms ease-out',
+                    }}
+                  />
+                )}
               </g>
             );
           })}
 
-          {/* 4-point star sparkles at each word vertex */}
           {stars.map((pos, i) => {
-            const isActive = i === activeWordIdx;
-            const isPast = i < activeWordIdx;
-            const r = isActive ? 14 + (spectrum.bass || 0) * 3 : isPast ? 8.5 : 5;
+            const isActive = i === localActiveIdx;
+            const isPast = i < localActiveIdx;
+            const r = isActive ? 14 + (spectrum.bass || 0) * 2.5 : isPast ? 8.5 : 5.5;
             return (
               <g key={i} transform={`translate(${pos.x}, ${pos.y})`}>
                 {isActive && (
-                  <circle
-                    r={22}
-                    fill={accent}
-                    fillOpacity={0.22}
-                    style={{ filter: 'blur(6px)' }}
-                  />
+                  <circle r={24} fill={accent} fillOpacity={0.28} style={{ filter: 'blur(7px)' }} />
                 )}
                 <path
                   d={sparklePath(r)}
-                  fill={isActive ? '#FFFFFF' : isPast ? accent : 'rgba(255,255,255,0.38)'}
+                  fill={isActive ? '#FFFFFF' : isPast ? accent : 'rgba(255,255,255,0.52)'}
                   style={{
                     filter: isActive ? `drop-shadow(0 0 12px ${accent})` : undefined,
-                    transition: 'fill 260ms ease',
+                    transition: 'fill 240ms ease',
                   }}
                 />
               </g>
@@ -178,26 +215,25 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
           })}
         </svg>
 
-        {/* Word labels anchored neatly below each star */}
         {words.map((w, i) => {
           const pos = stars[i];
           if (!pos) return null;
-          const isActive = i === activeWordIdx;
-          const isPast = i < activeWordIdx;
+          const isActive = i === localActiveIdx;
+          const isPast = i < localActiveIdx;
           return (
             <div
-              key={i}
+              key={`${phrase.windowIndex}-${i}`}
               style={{
                 position: 'absolute',
                 left: `${(pos.x / 1000) * 100}%`,
                 top: `${(pos.y / 560) * 100}%`,
-                transform: `translate(-50%, 16px) scale(${isActive ? bassBoost * 1.1 : 1})`,
-                fontSize: isActive ? 'clamp(1.45rem, 2.7vw, 2.25rem)' : 'clamp(0.92rem, 1.4vw, 1.15rem)',
-                fontWeight: isActive ? 800 : 500,
-                color: isActive ? '#FFFFFF' : isPast ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.28)',
-                textShadow: isActive ? `0 0 22px ${accent}, 0 2px 14px rgba(0,0,0,0.85)` : '0 2px 10px rgba(0,0,0,0.7)',
+                transform: `translate(-50%, 17px) scale(${isActive ? bassBoost * 1.1 : 1})`,
+                fontSize: isActive ? 'clamp(1.45rem, 2.7vw, 2.25rem)' : 'clamp(0.98rem, 1.45vw, 1.2rem)',
+                fontWeight: isActive ? 800 : 600,
+                color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.52)',
+                textShadow: isActive ? `0 0 24px ${accent}, 0 2px 14px rgba(0,0,0,0.9)` : '0 2px 12px rgba(0,0,0,0.8)',
                 whiteSpace: 'nowrap',
-                transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), color 240ms ease, font-size 220ms ease',
+                transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, font-size 220ms ease',
               }}
             >
               {w.text}

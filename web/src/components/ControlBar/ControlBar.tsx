@@ -310,7 +310,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           <div className="grid grid-cols-2 gap-2.5 pt-0.5">
             {/* Beat Glow Rim */}
             <div className="flex items-center justify-between p-2.5 rounded-2xl bg-white/5 border border-white/10">
-              <span className="text-xs font-medium text-white/70">Beat Glow Rim</span>
+              <span className="text-xs font-medium text-white/75">Lumn Edge Glow</span>
               <button
                 onClick={() => update('beatGlowEnabled', !localSettings.beatGlowEnabled)}
                 className={`w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
@@ -323,11 +323,12 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
             {/* Desktop Turntable Mode */}
             <div className="flex items-center justify-between p-2.5 rounded-2xl bg-white/5 border border-white/10">
-              <span className="text-xs font-medium text-white/70">Widget</span>
+              <span className="text-xs font-medium text-white/75">Widget</span>
               <select
                 value={localSettings.turntableMode}
                 onChange={e => update('turntableMode', e.target.value as TurntableMode)}
-                className="bg-transparent text-xs font-medium text-white outline-none cursor-pointer"
+                className="bg-[#1C1C26] text-xs font-semibold text-white border border-white/20 rounded-lg px-2.5 py-1 outline-none cursor-pointer hover:border-white/35"
+                style={{ colorScheme: 'dark' }}
               >
                 {turntables.map(t => (
                   <option key={t.id} value={t.id} className="bg-[#121218] text-white">

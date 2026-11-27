@@ -1,9 +1,9 @@
 /**
- * LensMode — Verci-inspired "Fisheye" optical lens stack.
+ * LensMode — Verci-inspired "Fisheye" spherical 3-word optical lens.
  *
- * "A tight stack of three words, bulging through a lens."
- * Previous, active, and next word form a tight convex stack: center word magnifies
- * boldly through the center of the lens while top & bottom words curve softly away.
+ * Renders stable 3 fixed optical slots (prev / active / next) WITHOUT React key
+ * unmounting so CSS cubic-bezier transforms and opacity animate smoothly cleanly
+ * across word boundaries. High-contrast ink keeps top/bottom curved words crisp.
  */
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
@@ -29,51 +29,54 @@ export const LensMode: React.FC<LensModeProps> = ({
 
   if (!activeInfo) {
     return (
-      <div className="flex items-center justify-center h-full text-white/35 text-2xl font-light">
+      <div className="flex items-center justify-center h-full text-white/45 text-2xl font-light">
         ♪
       </div>
     );
   }
 
-  const { line, activeWordIdx, lineIdx } = activeInfo;
-  const prevWord = activeWordIdx > 0 ? line.words[activeWordIdx - 1] : null;
-  const activeWord = line.words[activeWordIdx] || line.words[0];
-  const nextWord = activeWordIdx + 1 < line.words.length ? line.words[activeWordIdx + 1] : null;
+  const { cleanWords, cleanActiveIdx, wordProgress } = activeInfo;
+  const prevWord = cleanActiveIdx > 0 ? cleanWords[cleanActiveIdx - 1] : null;
+  const activeWord = cleanWords[cleanActiveIdx] || cleanWords[0];
+  const nextWord = cleanActiveIdx + 1 < cleanWords.length ? cleanWords[cleanActiveIdx + 1] : null;
 
   const accent = palette.accent || '#EE8A58';
-  const zoomPop = 1.04 + (spectrum.bass || 0) * 0.035;
+  const secondary = palette.secondary || '#F6BD9A';
+  const bulgePop = 1.05 + Math.sin(Math.min(1, wordProgress * 1.35) * Math.PI) * 0.04 + (spectrum.bass || 0) * 0.015;
 
   return (
     <div
       className="relative flex flex-col items-center justify-center w-full h-full px-8 select-none pointer-events-none"
       style={{ zIndex: 10 }}
     >
-      {/* Subtle convex glass dome backdrop (no heavy hard ring or blurry RGB split) */}
       <div
         className="relative flex flex-col items-center justify-center"
-        style={{ perspective: '420px' }}
+        style={{ perspective: '460px' }}
       >
+        {/* Subtle convex glass glow behind focal center */}
         <div
-          className="absolute w-[min(70vw,460px)] h-[min(70vw,460px)] rounded-full pointer-events-none"
+          className="absolute w-[min(68vw,460px)] h-[min(68vw,460px)] rounded-full pointer-events-none"
           style={{
-            background: `radial-gradient(circle at 50% 48%, ${accent}22 0%, rgba(255,255,255,0.03) 52%, transparent 74%)`,
-            filter: 'blur(4px)',
+            background: `radial-gradient(circle at 50% 48%, ${accent}30 0%, rgba(255,255,255,0.04) 50%, transparent 74%)`,
+            filter: 'blur(8px)',
           }}
         />
 
-        {/* Top curving word */}
+        {/* Top curving word (high readability contrast) */}
         <div
-          key={`top-${lineIdx}-${activeWordIdx - 1}`}
           className="relative z-10 text-center font-bold tracking-[-0.02em] leading-none"
           style={{
-            minHeight: '3rem',
-            fontSize: 'clamp(2.2rem, 4.8vw, 4.0rem)',
-            color: 'rgba(255, 255, 255, 0.5)',
-            transform: 'scaleY(0.76) scaleX(0.92) rotateX(34deg) translateZ(-20px)',
+            minHeight: '3.2rem',
+            fontSize: 'clamp(2.4rem, 5.2vw, 4.4rem)',
+            color: secondary,
+            transform: prevWord
+              ? 'scaleY(0.84) scaleX(0.92) rotateX(22deg) translateY(0px)'
+              : 'scaleY(0.80) scaleX(0.90) rotateX(22deg) translateY(10px)',
             transformOrigin: 'bottom center',
-            marginBottom: '-0.2rem',
-            opacity: prevWord ? 0.55 : 0,
-            transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 220ms ease',
+            marginBottom: '0.1rem',
+            opacity: prevWord ? 0.84 : 0,
+            textShadow: '0 4px 18px rgba(0,0,0,0.65)',
+            transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
           }}
         >
           {prevWord ? prevWord.text : '\u00A0'}
@@ -81,14 +84,13 @@ export const LensMode: React.FC<LensModeProps> = ({
 
         {/* Center magnified word bulging through lens */}
         <div
-          key={`mid-${lineIdx}-${activeWordIdx}`}
-          className="relative z-20 text-center font-black tracking-[-0.035em] leading-[0.95] px-4 py-1"
+          className="relative z-20 text-center font-black tracking-[-0.035em] leading-[0.98] px-4 py-1"
           style={{
-            fontSize: 'clamp(4.4rem, 11.5vw, 9.6rem)',
+            fontSize: 'clamp(4.4rem, 11vw, 9.2rem)',
             color: '#FFFFFF',
-            transform: `scale(${zoomPop}) scaleY(1.06) translateZ(24px)`,
-            textShadow: `0 0 36px ${accent}66, 0 8px 34px rgba(0,0,0,0.55)`,
-            transition: 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1), text-shadow 220ms ease',
+            transform: `scale(${bulgePop.toFixed(3)}) scaleY(1.04) translateZ(24px)`,
+            textShadow: `0 0 38px ${accent}88, 0 8px 34px rgba(0,0,0,0.65)`,
+            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), text-shadow 260ms ease',
           }}
         >
           {activeWord.text}
@@ -96,17 +98,19 @@ export const LensMode: React.FC<LensModeProps> = ({
 
         {/* Bottom curving word */}
         <div
-          key={`bot-${lineIdx}-${activeWordIdx + 1}`}
           className="relative z-10 text-center font-bold tracking-[-0.02em] leading-none"
           style={{
-            minHeight: '3rem',
-            fontSize: 'clamp(2.2rem, 4.8vw, 4.0rem)',
-            color: 'rgba(255, 255, 255, 0.42)',
-            transform: 'scaleY(0.76) scaleX(0.92) rotateX(-34deg) translateZ(-20px)',
+            minHeight: '3.2rem',
+            fontSize: 'clamp(2.4rem, 5.2vw, 4.4rem)',
+            color: 'rgba(255, 255, 255, 0.78)',
+            transform: nextWord
+              ? 'scaleY(0.84) scaleX(0.92) rotateX(-22deg) translateY(0px)'
+              : 'scaleY(0.80) scaleX(0.90) rotateX(-22deg) translateY(-10px)',
             transformOrigin: 'top center',
-            marginTop: '-0.2rem',
-            opacity: nextWord ? 0.48 : 0,
-            transition: 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 220ms ease',
+            marginTop: '0.1rem',
+            opacity: nextWord ? 0.76 : 0,
+            textShadow: '0 4px 18px rgba(0,0,0,0.65)',
+            transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
           }}
         >
           {nextWord ? nextWord.text : '\u00A0'}

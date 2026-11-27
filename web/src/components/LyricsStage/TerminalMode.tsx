@@ -1,5 +1,13 @@
+/**
+ * TerminalMode — Verci-inspired "Codestyle" minimalist progressive code typing.
+ *
+ * Clean dark-mode code aesthetic with zero cluttered HUD overlap: words appear
+ * progressively as typed tokens (`const lyric = "..."`), slicing out the active
+ * word character-by-character under a crisp #FF3B30 red cursor.
+ */
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine, TrackState } from '../../types/aurastage';
+import { resolveActiveLine } from '../../services/lyricMatch';
 
 interface TerminalModeProps {
   lines: LyricLine[];
@@ -9,128 +17,99 @@ interface TerminalModeProps {
   spectrum: AudioSpectrum;
 }
 
-function formatTimestamp(ms: number): string {
-  const totalSecs = Math.floor(ms / 1000);
-  const mins = Math.floor(totalSecs / 60);
-  const secs = totalSecs % 60;
-  const milli = Math.floor((ms % 1000) / 10);
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}.${milli.toString().padStart(2, '0')}`;
-}
-
 export const TerminalMode: React.FC<TerminalModeProps> = ({
   lines,
   currentTimeMs,
   track,
   palette,
-  spectrum,
 }) => {
-  // Find active line & word
-  const activeInfo = useMemo(() => {
-    if (!lines || lines.length === 0) return null;
-    if (currentTimeMs < lines[0].timestamp_ms - 400) return null;
+  const activeInfo = useMemo(
+    () => resolveActiveLine(lines, currentTimeMs),
+    [lines, currentTimeMs]
+  );
 
-    for (let lIdx = 0; lIdx < lines.length; lIdx++) {
-      const line = lines[lIdx];
-      const nextLine = lines[lIdx + 1];
-      const lineEnd = nextLine ? nextLine.timestamp_ms : line.timestamp_ms + 6000;
+  const secondary = palette.secondary || '#7DD3FC';
+  const accent = palette.accent || '#FF6B2B';
 
-      if (currentTimeMs >= line.timestamp_ms && currentTimeMs < lineEnd) {
-        let activeWordIdx = 0;
-        for (let wIdx = 0; wIdx < line.words.length; wIdx++) {
-          const w = line.words[wIdx];
-          if (currentTimeMs >= w.start_ms) {
-            activeWordIdx = wIdx;
-          }
-        }
-        return { line, activeWordIdx, lineIdx: lIdx };
-      }
-    }
-    return lines.length > 0 ? { line: lines[lines.length - 1], activeWordIdx: lines[lines.length - 1].words.length - 1, lineIdx: lines.length - 1 } : null;
-  }, [lines, currentTimeMs]);
+  if (!activeInfo) {
+    return (
+      <div className="w-full h-full flex items-center justify-center px-10 font-mono select-none pointer-events-none">
+        <div className="text-2xl text-white/50">
+          <span style={{ color: secondary }}>await</span> stream.<span style={{ color: accent }}>lyrics</span>()
+          <span className="inline-block w-[0.45em] h-[1em] align-middle ml-2" style={{ backgroundColor: '#FF3B30' }} />
+        </div>
+      </div>
+    );
+  }
 
-  const activeLine = activeInfo?.line;
-  const activeWordIdx = activeInfo?.activeWordIdx ?? 0;
+  const { cleanWords, cleanActiveIdx, wordProgress, lineIdx } = activeInfo;
+  const completedWords = cleanWords.slice(0, cleanActiveIdx);
+  const currentWordText = cleanWords[cleanActiveIdx]?.text || '';
 
-  // Build telemetry readout strings
-  const currentTs = formatTimestamp(currentTimeMs);
-  const totalTs = formatTimestamp(track.duration * 1000);
-
-  // ASCII Spectrum Visualizer
-  const asciiBars = [' ', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-  const spectrumGraph = spectrum.bands
-    .map(b => asciiBars[Math.min(7, Math.floor(b * 8))])
-    .join('');
+  // Smooth progressive character typing inside the active word (starts after 1-2 chars so never blank)
+  const charCount = Math.max(1, Math.ceil(currentWordText.length * Math.min(1, 0.25 + wordProgress * 0.85)));
+  const typedActivePrefix = currentWordText.slice(0, charCount);
+  const prevLine = lineIdx > 0 ? lines[lineIdx - 1] : null;
 
   return (
-    <div className="w-full h-full flex flex-col justify-between p-12 font-mono text-left select-none pointer-events-none">
-      {/* Top Telemetry Header */}
-      <div className="flex flex-wrap justify-between items-center text-xs tracking-wider opacity-60 border-b border-white/10 pb-4">
-        <div>SYS::AURASTAGE_LINUX_v1.1.1 // ENGINE: GPU_ACCELERATED</div>
-        <div>TIMESTAMP: [{currentTs} / {totalTs}]</div>
-        <div>AUDIO::FFT_BASS: {spectrum.bass.toFixed(3)} | ENERGY: {(spectrum.energy * 100).toFixed(1)}%</div>
-        <div className="text-emerald-400 font-bold">SPECTRUM: [{spectrumGraph}]</div>
-      </div>
-
-      {/* Main Terminal Output (Center Screen, cleared away from left Turntable widget) */}
-      <div className="flex flex-col justify-center my-auto space-y-6 max-w-4xl lg:pl-56">
-        <div className="text-sm tracking-widest uppercase opacity-40">
-          &gt; EXECUTING STREAM: {track.artist} - {track.title}
+    <div
+      className="w-full h-full flex flex-col justify-center items-center px-8 lg:pl-72 lg:pr-24 font-mono text-left select-none pointer-events-none"
+      style={{ zIndex: 10 }}
+    >
+      <div className="w-full max-w-4xl flex flex-col space-y-5">
+        {/* Subtle clean comment header matching Verci Codestyle */}
+        <div className="text-xs sm:text-sm tracking-wide text-white/45">
+          // {track.artist || 'Artist'} — {track.title || 'Track'}
         </div>
 
-        {activeLine ? (
-          <div className="text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight leading-tight">
-            <span className="text-white/40">&gt;&gt; </span>
-            {activeLine.words.map((w, idx) => {
-              const isCurrent = idx === activeWordIdx;
-              const isPast = idx < activeWordIdx;
-              return (
-                <React.Fragment key={idx}>
-                  <span
-                    className={`inline-block mr-3 transition-colors duration-75 ${
-                      isCurrent
-                        ? 'text-white'
-                        : isPast
-                        ? 'text-white/80'
-                        : 'text-white/20'
-                    }`}
-                    style={isCurrent ? { color: palette.accent } : undefined}
-                  >
-                    {w.text}
-                  </span>
-                  {isCurrent && (
-                    <span
-                      className="inline-block w-[0.42em] h-[0.9em] align-middle mr-3 -ml-1.5 rounded-[2px]"
-                      style={{ backgroundColor: '#FF3B30' }}
-                    />
-                  )}
-                </React.Fragment>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="text-3xl text-white/30">
-            &gt; AWAITING LYRIC STREAM...
-            <span className="inline-block opacity-75 ml-2">█</span>
+        {prevLine && (
+          <div className="text-base sm:text-lg text-white/40 truncate">
+            <span className="text-white/25 mr-2">{lineIdx}</span>
+            {prevLine.text}
           </div>
         )}
 
-        {/* Previous and next line readouts */}
-        {activeInfo && activeInfo.lineIdx > 0 && (
-          <div className="text-lg text-white/30 font-medium">
-            &lt; PREV: {lines[activeInfo.lineIdx - 1]?.text}
-          </div>
-        )}
-        {activeInfo && activeInfo.lineIdx + 1 < lines.length && (
-          <div className="text-lg text-white/25 font-light">
-            &gt; NEXT: {lines[activeInfo.lineIdx + 1]?.text}
-          </div>
-        )}
-      </div>
+        {/* Active typed code line */}
+        <div
+          className="font-bold tracking-tight leading-[1.22]"
+          style={{ fontSize: 'clamp(2.2rem, 5.0vw, 4.4rem)' }}
+        >
+          <span style={{ color: secondary }} className="font-semibold opacity-85 mr-3">
+            &gt;
+          </span>
 
-      {/* Bottom Telemetry Footer */}
-      <div className="flex justify-between items-center text-xs tracking-wider opacity-40 border-t border-white/10 pt-4">
-        <div>DEVICE: LINUX_NATIVE // MPRIS2_D-BUS // PIPEWIRE_AUDIO</div>
-        <div>BITRATE: 320kbps // LATENCY: 2.1ms // 60FPS_LOCKED</div>
+          {completedWords.map((w, idx) => (
+            <span
+              key={idx}
+              className="inline-block mr-[0.32em]"
+              style={{
+                color: '#F1F5F9',
+                textShadow: '0 2px 18px rgba(0,0,0,0.65)',
+              }}
+            >
+              {w.text}
+            </span>
+          ))}
+
+          <span
+            className="inline-block mr-[0.12em]"
+            style={{
+              color: accent,
+              textShadow: `0 0 24px ${accent}66`,
+            }}
+          >
+            {typedActivePrefix}
+          </span>
+
+          {/* Verci signature red code cursor */}
+          <span
+            className="inline-block w-[0.36em] h-[0.92em] align-middle rounded-[2px]"
+            style={{
+              backgroundColor: '#FF3B30',
+              boxShadow: '0 0 14px rgba(255, 59, 48, 0.7)',
+            }}
+          />
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AudioSpectrum, ColorPalette } from '../../types/aurastage';
 
 interface AlbumCoverBgProps {
@@ -8,35 +8,50 @@ interface AlbumCoverBgProps {
 }
 
 export const AlbumCoverBg: React.FC<AlbumCoverBgProps> = ({ artworkUrl, palette }) => {
-  // Keep blurred album artwork and accent wash completely calm so there is zero beat strobing.
+  const [displayedArt, setDisplayedArt] = useState(artworkUrl);
+  const [fading, setFading] = useState(false);
+
+  useEffect(() => {
+    if (artworkUrl === displayedArt) return;
+    setFading(true);
+    const t = window.setTimeout(() => {
+      setDisplayedArt(artworkUrl);
+      setFading(false);
+    }, 280);
+    return () => window.clearTimeout(t);
+  }, [artworkUrl, displayedArt]);
+
+  // Richer atmospheric album tint + high-contrast readability scrim (zero beat strobing)
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none" style={{ zIndex: 0, contain: 'strict' }}>
-      {/* Static blurred cover art — zero per-frame transform invalidation */}
+      {/* Blurred album artwork with richer saturation and smooth track cross-fade */}
       <div
         className="absolute inset-[-10%] w-[120%] h-[120%] bg-cover bg-center"
         style={{
-          backgroundImage: artworkUrl ? `url(${artworkUrl})` : undefined,
+          backgroundImage: displayedArt ? `url(${displayedArt})` : undefined,
           backgroundColor: palette.background,
-          filter: 'blur(36px) brightness(0.4) saturate(1.4)',
+          filter: 'blur(42px) brightness(0.46) saturate(1.55)',
           transform: 'scale(1.08) translateZ(0)',
-          transition: 'background-color 900ms ease-out',
+          opacity: fading ? 0.45 : 1,
+          transition: 'opacity 420ms ease-out, background-color 800ms ease-out',
         }}
       />
 
-      {/* Radial vignette mask for high contrast text readability */}
+      {/* Center readability scrim + crisp outer vignette */}
       <div
         className="absolute inset-0"
         style={{
-          background: `radial-gradient(ellipse at center, transparent 30%, ${palette.background} 90%)`,
+          background: `radial-gradient(ellipse at 50% 48%, rgba(6,6,10,0.28) 0%, rgba(6,6,10,0.48) 46%, ${palette.background}ee 92%)`,
+          transition: 'background 800ms ease-out',
         }}
       />
 
-      {/* Calm, non-strobing album color atmosphere */}
+      {/* Calm dual-tone atmospheric wash (smooth transitions on track/preset changes, no pulse strobe) */}
       <div
-        className="absolute inset-0 mix-blend-color"
+        className="absolute inset-0 mix-blend-soft-light"
         style={{
-          opacity: 0.22,
-          background: `linear-gradient(135deg, ${palette.dominant}, ${palette.accent})`,
+          opacity: 0.44,
+          background: `radial-gradient(circle at 28% 35%, ${palette.accent}77, transparent 58%), radial-gradient(circle at 74% 66%, ${palette.secondary}66, transparent 60%)`,
           transition: 'opacity 600ms ease-out',
         }}
       />

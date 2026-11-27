@@ -109,7 +109,7 @@
   animation: modalExit 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* ── Fade In ─────────────────────────────────────────────────────────────── */
+/* ── Fade In & One-Shot GPU Entrances ────────────────────────────────────── */
 @keyframes fadeIn {
   from { opacity: 0; transform: scale(0.96) translateZ(0); }
   to   { opacity: 1; transform: scale(1) translateZ(0); }
@@ -117,6 +117,24 @@
 
 .animate-fadeIn {
   animation: fadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes bubbleSlideUp {
+  from { opacity: 0.25; transform: translate3d(0, 14px, 0) scale(0.97); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.animate-bubble-enter {
+  animation: bubbleSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes nodeEnterSoft {
+  from { opacity: 0.45; transform: translate3d(0, 8px, 0) scale(0.985); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.animate-node-enter {
+  animation: nodeEnterSoft 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* ── Lines Mode Scroll Container ─────────────────────────────────────────── */
