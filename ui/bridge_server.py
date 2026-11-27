@@ -652,13 +652,9 @@ def save_island_pos(pos=None):
 
 
 def set_island_xid(xid: int):
-    global _island_xid, _island_pos, _pos_lock, _x11_mgr
+    global _island_xid
     with _pos_lock:
         _island_xid = int(xid) if xid else None
-        if _island_xid and _x11_mgr:
-            live = _x11_mgr.get_window_root_pos(_island_xid)
-            if live and (live[0] >= 0 and live[1] >= 0):
-                _island_pos["x"], _island_pos["y"] = live
 
 
 def get_island_xid():
@@ -723,16 +719,18 @@ def resize_island_window(w: int, h: int):
 
     target_w = max(120, int(w))
     target_h = max(32, int(h))
-    _x11_worker.post(("resize", xid, target_w, target_h))
 
     with _callbacks_lock:
         callbacks = list(_resize_callbacks)
 
-    for cb in callbacks:
-        try:
-            cb(target_w, target_h)
-        except Exception:
-            pass
+    if callbacks:
+        for cb in callbacks:
+            try:
+                cb(target_w, target_h)
+            except Exception:
+                pass
+    else:
+        _x11_worker.post(("resize", xid, target_w, target_h))
 
 
 def reset_island_window():
@@ -752,11 +750,62 @@ def get_x11_manager() -> X11DisplayManager:
 # 4. HTTP REQUEST HANDLER & REST BRIDGE
 # ─────────────────────────────────────────────────────────────────────────────
 
+_wordsync_cache_lock = threading.Lock()
+_wordsync_cache_key: Optional[str] = None
+_wordsync_cache_lines: List[Dict[str, Any]] = []
+
+
+def _parse_wordsync_cached(lyricsfile: Optional[str]) -> List[Dict[str, Any]]:
+    """Parse word-sync YAML once per track change instead of every HTTP poll."""
+    global _wordsync_cache_key, _wordsync_cache_lines
+    if not lyricsfile:
+        return []
+    with _wordsync_cache_lock:
+        if lyricsfile == _wordsync_cache_key:
+            return _wordsync_cache_lines
+
+    parsed_lines: List[Dict[str, Any]] = []
+    try:
+        import yaml
+        loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+        parsed_yaml = yaml.load(lyricsfile, Loader=loader)
+        if isinstance(parsed_yaml, dict) and "lines" in parsed_yaml:
+            for line in parsed_yaml["lines"]:
+                l_start = int(line.get("start_ms", 0))
+                l_end = int(line.get("end_ms", l_start + 4000))
+                raw_words = line.get("words", [])
+                words = []
+                for idx, w in enumerate(raw_words):
+                    w_start = int(w.get("start_ms", l_start))
+                    w_end = int(raw_words[idx + 1].get("start_ms", w_start + 300)) if idx + 1 < len(raw_words) else l_end
+                    words.append({
+                        "text": w.get("text", "").strip(),
+                        "start_ms": w_start,
+                        "end_ms": max(w_start + 120, w_end),
+                    })
+                parsed_lines.append({
+                    "text": line.get("text", "").strip(),
+                    "timestamp_ms": l_start,
+                    "words": words,
+                })
+    except Exception:
+        parsed_lines = []
+
+    with _wordsync_cache_lock:
+        _wordsync_cache_key = lyricsfile
+        _wordsync_cache_lines = parsed_lines
+    return parsed_lines
+
+
 class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIST_DIR, **kwargs)
+
+    def setup(self):
+        self.request.settimeout(5.0)
+        super().setup()
 
     def log_message(self, format, *args):
         pass
@@ -765,7 +814,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Connection", "keep-alive")
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Connection", "close")
+        self.close_connection = True
         super().end_headers()
 
     def do_OPTIONS(self):
@@ -785,38 +837,17 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
 
         if parsed.path == "/api/state":
+            qs = urllib.parse.parse_qs(parsed.query)
+            is_lite = qs.get("lite", ["0"])[0] == "1"
             ipc = AuraStageIpcClient()
             state = ipc.get_state()
-            lyrics_data = ipc.get_lyrics()
-            raw_lrc = lyrics_data.get("raw_lrc", "")
-            lyricsfile = lyrics_data.get("lyricsfile")
 
-            wordsync_lines = []
-            if lyricsfile:
-                try:
-                    import yaml
-                    parsed_yaml = yaml.safe_load(lyricsfile)
-                    if isinstance(parsed_yaml, dict) and "lines" in parsed_yaml:
-                        for line in parsed_yaml["lines"]:
-                            l_start = int(line.get("start_ms", 0))
-                            l_end = int(line.get("end_ms", l_start + 4000))
-                            raw_words = line.get("words", [])
-                            words = []
-                            for idx, w in enumerate(raw_words):
-                                w_start = int(w.get("start_ms", l_start))
-                                w_end = int(raw_words[idx + 1].get("start_ms", w_start + 300)) if idx + 1 < len(raw_words) else l_end
-                                words.append({
-                                    "text": w.get("text", "").strip(),
-                                    "start_ms": w_start,
-                                    "end_ms": max(w_start + 120, w_end),
-                                })
-                            wordsync_lines.append({
-                                "text": line.get("text", "").strip(),
-                                "timestamp_ms": l_start,
-                                "words": words,
-                            })
-                except Exception:
-                    pass
+            raw_lrc = ""
+            wordsync_lines: List[Dict[str, Any]] = []
+            if not is_lite:
+                lyrics_data = ipc.get_lyrics()
+                raw_lrc = lyrics_data.get("raw_lrc", "")
+                wordsync_lines = _parse_wordsync_cached(lyrics_data.get("lyricsfile"))
 
             track_dict = {
                 "title": "AuraStage",

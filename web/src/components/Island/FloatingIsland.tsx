@@ -154,9 +154,14 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
       }
     };
 
-    const handleMouseUp = (upEvent: MouseEvent) => {
+    const cleanupDragListeners = () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('blur', handleBlurOrCancel);
+    };
+
+    const handleMouseUp = (upEvent: MouseEvent) => {
+      cleanupDragListeners();
       setIsDragging(false);
 
       if (!hasStartedDrag) {
@@ -180,8 +185,17 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
       }
     };
 
+    const handleBlurOrCancel = () => {
+      cleanupDragListeners();
+      setIsDragging(false);
+      if (hasStartedDrag && isStandaloneWindow) {
+        ipcService.saveIslandPos();
+      }
+    };
+
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('blur', handleBlurOrCancel);
   };
 
   // Reset Island position back to top-center
@@ -277,14 +291,12 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
             <GripHorizontal className="w-3.5 h-3.5" />
           </div>
 
-          {/* Spinning mini vinyl thumbnail */}
+          {/* Mini vinyl thumbnail (position-synced to avoid 144Hz CSS keyframe compositing) */}
           <div
-            className={`w-7 h-7 rounded-full overflow-hidden bg-cover bg-center border border-white/20 flex-shrink-0 ${
-              track.playing ? 'animate-spin' : ''
-            }`}
+            className="w-7 h-7 rounded-full overflow-hidden bg-cover bg-center border border-white/20 flex-shrink-0"
             style={{
               backgroundImage: `url(${track.artwork_url})`,
-              animationDuration: '6s',
+              transform: `rotate(${(track.position * 60) % 360}deg)`,
             }}
           />
 
@@ -539,7 +551,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                       className="absolute inset-0 rounded-2xl opacity-25 blur-md pointer-events-none transition-opacity duration-500 group-hover:opacity-40"
                       style={{ backgroundColor: '#FBBF24' }}
                     />
-                    <CloudSun className="relative w-8 h-8 text-amber-400 animate-pulse transition-transform duration-500 ease-out group-hover:scale-110" />
+                    <CloudSun className="relative w-8 h-8 text-amber-400 transition-transform duration-500 ease-out group-hover:scale-110" />
                   </div>
                 </div>
 

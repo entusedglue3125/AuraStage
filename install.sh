@@ -16,6 +16,11 @@ echo "-> Building aurastaged daemon..."
 cd "${SCRIPT_DIR}"
 cargo build --release --bin aurastaged
 
+if [ ! -d "${SCRIPT_DIR}/web/dist/assets" ] && command -v npm >/dev/null 2>&1; then
+    echo "-> Building web frontend..."
+    (cd "${SCRIPT_DIR}/web" && npm ci --no-audit --no-fund && npm run build)
+fi
+
 # 2. Create target directories
 mkdir -p "${BIN_DIR}" "${DATA_DIR}" "${SYSTEMD_USER_DIR}" "${APPS_DIR}" "${ICONS_DIR}"
 
@@ -44,6 +49,7 @@ chmod +x "${BIN_DIR}/aurastage"
 # Copy python UI code and compiled web dist to data directory
 mkdir -p "${DATA_DIR}/ui" "${DATA_DIR}/web"
 cp -r "${SCRIPT_DIR}/ui/"*.py "${DATA_DIR}/ui/"
+rm -rf "${DATA_DIR}/web/dist"
 cp -r "${SCRIPT_DIR}/web/dist" "${DATA_DIR}/web/"
 
 # 6. Install desktop entry and icon

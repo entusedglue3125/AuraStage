@@ -44,12 +44,16 @@ export const BeatGlowRim: React.FC<BeatGlowRimProps> = ({ palette, spectrum, ena
     if (!enabled) return;
 
     let running = true;
+    let lastDraw = 0;
 
-    const render = () => {
+    const render = (now: number) => {
       if (!running) return;
+      animRef.current = requestAnimationFrame(render);
+      if (now - lastDraw < 33) return;
+      lastDraw = now;
 
       const targetBass = spectrumRef.current.bass || 0;
-      smoothBassRef.current += (targetBass - smoothBassRef.current) * 0.18;
+      smoothBassRef.current += (targetBass - smoothBassRef.current) * 0.22;
       const sBass = smoothBassRef.current;
 
       const blur = Math.round(16 + sBass * 20);
@@ -77,8 +81,6 @@ export const BeatGlowRim: React.FC<BeatGlowRimProps> = ({ palette, spectrum, ena
         cornerBottomRef.current.style.opacity = `${0.20 + sBass * 0.28}`;
         cornerBottomRef.current.style.background = `radial-gradient(circle at bottom right, ${vibrantSecondary}, transparent 70%)`;
       }
-
-      animRef.current = requestAnimationFrame(render);
     };
 
     animRef.current = requestAnimationFrame(render);

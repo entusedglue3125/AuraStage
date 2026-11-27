@@ -23,12 +23,21 @@ export const StarsMode: React.FC<StarsModeProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const starsRef = useRef<Star[]>([]);
-  const animRef = useRef<number | null>(null);
+  const paletteRef = useRef<ColorPalette>(palette);
+  const spectrumRef = useRef<AudioSpectrum>(spectrum);
+
+  useEffect(() => {
+    paletteRef.current = palette;
+  }, [palette]);
+
+  useEffect(() => {
+    spectrumRef.current = spectrum;
+  }, [spectrum]);
 
   // Initialize 3D star particles
   useEffect(() => {
     const stars: Star[] = [];
-    const count = 350;
+    const count = 240;
     for (let i = 0; i < count; i++) {
       stars.push({
         x: (Math.random() - 0.5) * 2000,
@@ -40,20 +49,29 @@ export const StarsMode: React.FC<StarsModeProps> = ({
     starsRef.current = stars;
   }, []);
 
-  // 60fps Starfield render loop
+  // Throttled ~25fps Starfield render loop; skips work when hidden or idle
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let running = true;
+    let drawnIdle = false;
 
     const render = () => {
-      if (!running) return;
-      if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
+      if (typeof document !== 'undefined' && document.hidden) return;
+
+      const curSpectrum = spectrumRef.current;
+      const curPalette = paletteRef.current;
+      const isIdle = curSpectrum.energy <= 0.001 && !curSpectrum.beat;
+      if (isIdle && drawnIdle) return;
+      drawnIdle = isIdle;
+
+      const targetW = Math.max(1, Math.floor(window.innerWidth * 0.65));
+      const targetH = Math.max(1, Math.floor(window.innerHeight * 0.65));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
       const w = canvas.width;
       const h = canvas.height;
@@ -62,8 +80,8 @@ export const StarsMode: React.FC<StarsModeProps> = ({
 
       const cx = w / 2;
       const cy = h / 2;
-      const fov = 400;
-      const speed = 2.5 + spectrum.bass * 8.0;
+      const fov = 260;
+      const speed = isIdle ? 0 : 2.5 + curSpectrum.bass * 8.0;
 
       const stars = starsRef.current;
       ctx.fillStyle = '#FFFFFF';
@@ -91,25 +109,20 @@ export const StarsMode: React.FC<StarsModeProps> = ({
           ctx.fill();
 
           // Accent color aura on close stars during beat
-          if (spectrum.beat && s.z < 400) {
-            ctx.fillStyle = `${palette.accent}55`;
+          if (curSpectrum.beat && s.z < 400) {
+            ctx.fillStyle = `${curPalette.accent}55`;
             ctx.beginPath();
             ctx.arc(px, py, radius * 3, 0, Math.PI * 2);
             ctx.fill();
           }
         }
       }
-
-      animRef.current = requestAnimationFrame(render);
     };
 
-    animRef.current = requestAnimationFrame(render);
-
-    return () => {
-      running = false;
-      if (animRef.current) cancelAnimationFrame(animRef.current);
-    };
-  }, [palette, spectrum]);
+    render();
+    const timer = window.setInterval(render, 40);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Find active line & words
   const activeInfo = useMemo(() => {

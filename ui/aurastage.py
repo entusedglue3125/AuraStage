@@ -7,11 +7,14 @@ GTK4 + WebKitGTK 6.0 native architecture:
 2. Floating Dynamic Island window (utility, always-on-top, movable, zero-latency resizing).
 """
 
+import atexit
 import ctypes
 import os
 import signal
+import socket
 import subprocess
 import sys
+import time
 
 # Ensure project root is on PYTHONPATH
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -20,8 +23,8 @@ if PROJECT_ROOT not in sys.path:
 
 from ui.bridge_server import (
     PORT,
-    get_island_pos,
     get_x11_manager,
+    load_island_pos,
     register_eval_callback,
     register_resize_callback,
     save_island_pos,
@@ -30,6 +33,88 @@ from ui.bridge_server import (
     set_primary_display_geometry,
     start_bridge_server,
 )
+
+
+def _ensure_single_instance(port: int) -> None:
+    """Terminate any stale or frozen previous AuraStage UI instance before binding bridge port."""
+    config_dir = os.path.expanduser("~/.config/aurastage")
+    os.makedirs(config_dir, exist_ok=True)
+    pid_file = os.path.join(config_dir, "stage.pid")
+    my_pid = os.getpid()
+
+    candidate_pids = set()
+    if os.path.exists(pid_file):
+        try:
+            old_pid = int(open(pid_file, "r", encoding="utf-8").read().strip())
+            if old_pid > 0 and old_pid != my_pid:
+                candidate_pids.add(old_pid)
+        except Exception:
+            pass
+
+    try:
+        out = subprocess.check_output(["ps", "-eo", "pid,cmd"], text=True, timeout=1.5)
+        for line in out.splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) == 2 and parts[0].isdigit():
+                pid = int(parts[0])
+                cmd = parts[1]
+                if pid != my_pid and "/ui/aurastage.py" in cmd and "timeout" not in cmd:
+                    candidate_pids.add(pid)
+    except Exception:
+        pass
+
+    for pid in candidate_pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        except Exception:
+            pass
+
+    if candidate_pids:
+        deadline = time.time() + 1.5
+        while time.time() < deadline:
+            alive = False
+            for pid in candidate_pids:
+                try:
+                    os.kill(pid, 0)
+                    alive = True
+                    break
+                except ProcessLookupError:
+                    pass
+                except Exception:
+                    pass
+            if not alive:
+                break
+            time.sleep(0.1)
+
+        for pid in candidate_pids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except Exception:
+                pass
+
+    # Wait briefly for loopback port release after terminating old instance
+    for _ in range(15):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(("127.0.0.1", port)) != 0:
+                break
+        time.sleep(0.1)
+
+    try:
+        with open(pid_file, "w", encoding="utf-8") as f:
+            f.write(str(my_pid))
+    except Exception:
+        pass
+
+    def _cleanup_pid():
+        try:
+            if os.path.exists(pid_file) and open(pid_file).read().strip() == str(my_pid):
+                os.remove(pid_file)
+        except Exception:
+            pass
+
+    atexit.register(_cleanup_pid)
 
 
 class XSetWindowAttributes(ctypes.Structure):
@@ -182,14 +267,23 @@ def run_webkit_gtk_stage():
     gi.require_version("Gtk", "4.0")
     gi.require_version("Gdk", "4.0")
     gi.require_version("WebKit", "6.0")
-    from gi.repository import Gdk, GLib, Gtk, WebKit
+    from gi.repository import Gdk, Gio, GLib, Gtk, WebKit
+
+    _ensure_single_instance(PORT)
+
+    GLib.set_application_name("AuraStage")
+    GLib.set_prgname("aurastage")
 
     # Start local REST & static bridge server
     start_bridge_server(PORT)
-    bg_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=background"
-    island_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=island"
+    launch_tag = int(time.time())
+    bg_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=background&v={launch_tag}"
+    island_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=island&v={launch_tag}"
 
-    app = Gtk.Application(application_id="com.aurastage.desktop")
+    app = Gtk.Application(
+        application_id="com.aurastage.desktop",
+        flags=Gio.ApplicationFlags.NON_UNIQUE,
+    )
 
     # Global CSS for ARGB transparent window support across GTK4 layers
     css_provider = Gtk.CssProvider()
@@ -270,9 +364,6 @@ def run_webkit_gtk_stage():
             bg_win.add_css_class("background")
             bg_win.add_css_class("transparent")
 
-            if m:
-                bg_win.fullscreen_on_monitor(m)
-
             bg_settings = WebKit.Settings()
             bg_settings.set_enable_webgl(True)
             bg_settings.set_enable_developer_extras(False)
@@ -286,10 +377,19 @@ def run_webkit_gtk_stage():
             bg_web_view.load_uri(bg_stage_url)
 
             def make_recovery_handler(name):
+                crash_times = []
+
                 def on_bg_webprocess_terminated(view, reason):
+                    now = time.time()
+                    crash_times[:] = [t for t in crash_times if now - t < 60.0]
+                    if len(crash_times) >= 5:
+                        print(f"[AuraStage] Background WebProcess on {name} crashed too often ({reason}), pausing reload.")
+                        return True
+                    crash_times.append(now)
                     print(f"[AuraStage] Background WebProcess on {name} terminated ({reason}), reloading...")
-                    GLib.timeout_add_seconds(1, lambda: view.reload())
+                    GLib.timeout_add_seconds(1, lambda: (view.reload(), False)[-1])
                     return True
+
                 return on_bg_webprocess_terminated
 
             bg_web_view.connect("web-process-terminated", make_recovery_handler(mon_name))
@@ -300,24 +400,31 @@ def run_webkit_gtk_stage():
             cur_xid = bg_surf.get_xid() if bg_surf else 0
 
             if cur_xid:
-                # 1. Apply click-through
+                # 1. Apply click-through and position cleanly over target monitor without _NET_WM_STATE_FULLSCREEN
                 apply_click_through(cur_xid)
+                x11.XMoveResizeWindow(disp, cur_xid, mx, my, mw, mh)
+                x11.XFlush(disp)
 
-                # 2. Add _NET_WM_STATE_BELOW and lower window to bottom of desktop stack
-                def set_desktop_layer(target_xid=cur_xid):
-                    ev = XClientMessageEvent()
-                    ev.type = 33
-                    ev.send_event = 1
-                    ev.display = disp
-                    ev.window = target_xid
-                    ev.message_type = net_wm_state
-                    ev.format = 32
-                    ev.data.l[0] = 1  # _NET_WM_STATE_ADD
-                    ev.data.l[1] = below_atom
-                    ev.data.l[2] = 0
-                    ev.data.l[3] = 1
-                    ev.data.l[4] = 0
-                    x11.XSendEvent(disp, root, False, (1 << 19) | (1 << 20), ctypes.byref(ev))
+                skip_tb = x11.XInternAtom(disp, b"_NET_WM_STATE_SKIP_TASKBAR", False)
+                skip_pg = x11.XInternAtom(disp, b"_NET_WM_STATE_SKIP_PAGER", False)
+                sticky_atom = x11.XInternAtom(disp, b"_NET_WM_STATE_STICKY", False)
+
+                # 2. Add _NET_WM_STATE_BELOW / SKIP_TASKBAR / STICKY and lower window to bottom of desktop stack
+                def set_desktop_layer(target_xid=cur_xid, tx=mx, ty=my, tw=mw, th=mh):
+                    for a1, a2 in [(below_atom, sticky_atom), (skip_tb, skip_pg)]:
+                        ev = XClientMessageEvent()
+                        ev.type = 33
+                        ev.send_event = 1
+                        ev.display = disp
+                        ev.window = target_xid
+                        ev.message_type = net_wm_state
+                        ev.format = 32
+                        ev.data.l[0] = 1  # _NET_WM_STATE_ADD
+                        ev.data.l[1] = a1
+                        ev.data.l[2] = a2
+                        ev.data.l[3] = 1
+                        ev.data.l[4] = 0
+                        x11.XSendEvent(disp, root, False, (1 << 19) | (1 << 20), ctypes.byref(ev))
                     subprocess.run(
                         [
                             "xprop",
@@ -331,9 +438,14 @@ def run_webkit_gtk_stage():
                             "_NET_WM_WINDOW_TYPE_DESKTOP",
                         ],
                         check=False,
+                        timeout=1.0,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
                     )
+                    x11.XMoveResizeWindow(disp, target_xid, tx, ty, tw, th)
                     x11.XLowerWindow(disp, target_xid)
                     x11.XFlush(disp)
+                    return False
 
                 GLib.timeout_add(150, set_desktop_layer)
                 bg_xids.append(cur_xid)
@@ -361,9 +473,17 @@ def run_webkit_gtk_stage():
         isl_web_view.set_background_color(transparent_rgba)
         isl_web_view.load_uri(island_stage_url)
 
+        isl_crash_times = []
+
         def on_isl_webprocess_terminated(view, reason):
+            now = time.time()
+            isl_crash_times[:] = [t for t in isl_crash_times if now - t < 60.0]
+            if len(isl_crash_times) >= 5:
+                print(f"[AuraStage] Island WebProcess crashed too often ({reason}), pausing reload.")
+                return True
+            isl_crash_times.append(now)
             print(f"[AuraStage] Island WebProcess terminated ({reason}), reloading island...")
-            GLib.timeout_add_seconds(1, lambda: view.reload())
+            GLib.timeout_add_seconds(1, lambda: (view.reload(), False)[-1])
             return True
 
         isl_web_view.connect("web-process-terminated", on_isl_webprocess_terminated)
@@ -373,26 +493,28 @@ def run_webkit_gtk_stage():
         isl_surf = island_window.get_surface()
         isl_xid = isl_surf.get_xid() if isl_surf else 0
 
-        if isl_xid:
-            # Set NorthWest gravity and no background pixmap to eliminate flicker during resize
-            isl_attrs = XSetWindowAttributes()
-            isl_attrs.background_pixmap = 0  # None
-            isl_attrs.bit_gravity = 1        # NorthWestGravity
-            isl_mask = (1 << 0) | (1 << 4)   # CWBackPixmap | CWBitGravity
-            x11.XChangeWindowAttributes(disp, isl_xid, isl_mask, ctypes.byref(isl_attrs))
+        # Resolve target coordinates BEFORE presenting so initial WM placement never overwrites saved pos
+        saved_pos = load_island_pos()
+        raw_x = int(saved_pos.get("x", -1))
+        raw_y = int(saved_pos.get("y", -1))
+        if 0 <= raw_x <= max(100, total_w - 120) and 0 <= raw_y <= max(100, total_h - 50):
+            init_x, init_y = raw_x, raw_y
+        else:
+            init_x = gx + int((gw - 320) / 2)
+            init_y = gy + 14
 
         island_window.present()
 
         if isl_xid:
             set_island_xid(isl_xid)
 
-            # Register resize callback so GTK's window size request & X11 geometry update seamlessly
+            # Resize exclusively via GTK4 sizing APIs to keep _NET_WM_SYNC_REQUEST in sync with Mutter
             def on_island_resize_gtk(w: int, h: int):
                 def _do_resize():
                     island_window.set_size_request(w, h)
+                    island_window.set_default_size(w, h)
                     isl_web_view.set_size_request(w, h)
-                    x11.XResizeWindow(disp, isl_xid, w, h)
-                    x11.XFlush(disp)
+                    return False
                 GLib.idle_add(_do_resize)
             register_resize_callback(on_island_resize_gtk)
 
@@ -402,6 +524,7 @@ def run_webkit_gtk_stage():
                         isl_web_view.evaluate_javascript(script, -1, None, None, None, None, None)
                     except Exception as err:
                         print(f"[AuraStage] JS eval error: {err}")
+                    return False
                 GLib.idle_add(_do_eval)
 
             register_eval_callback(on_eval_js_gtk)
@@ -456,17 +579,17 @@ def run_webkit_gtk_stage():
                     "_NET_WM_WINDOW_TYPE_UTILITY",
                 ],
                 check=False,
+                timeout=1.0,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
 
-            # Position at saved or calculated coordinates
-            pos = get_island_pos()
-            raw_x = int(pos.get("x", -1))
-            raw_y = int(pos.get("y", -1))
-            init_x = raw_x if raw_x >= 0 else (gx + int((gw - 320) / 2))
-            init_y = raw_y if raw_y >= 0 else 14
             set_island_pos(init_x, init_y)
             x11.XRaiseWindow(disp, isl_xid)
             x11.XFlush(disp)
+
+        startup_settled = [False]
+        GLib.timeout_add_seconds(3, lambda: (startup_settled.__setitem__(0, True), False)[-1])
 
         # Periodic check to ensure all background windows stay lowered and island pos is persisted
         def maintain_layers():
@@ -474,7 +597,7 @@ def run_webkit_gtk_stage():
                 x11.XLowerWindow(disp, xid)
             if bg_xids:
                 x11.XFlush(disp)
-            if isl_xid:
+            if isl_xid and startup_settled[0]:
                 mgr = get_x11_manager()
                 if mgr and not getattr(mgr, "_is_dragging", False):
                     live_pos = mgr.get_window_root_pos(isl_xid)
@@ -482,7 +605,7 @@ def run_webkit_gtk_stage():
                         save_island_pos({"x": live_pos[0], "y": live_pos[1]})
             return True
 
-        GLib.timeout_add_seconds(2, maintain_layers)
+        GLib.timeout_add_seconds(3, maintain_layers)
 
     app.connect("activate", on_activate)
     # Handle Ctrl+C gracefully

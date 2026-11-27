@@ -35,14 +35,15 @@ class AuraStageIPCService {
   private lyricsListeners: Set<LyricsCallback> = new Set();
   private spectrumListeners: Set<SpectrumCallback> = new Set();
   private settingsListeners: Set<SettingsCallback> = new Set();
-  private animFrameId: number | null = null;
+  private tickTimerId: number | null = null;
+  private pollTimerId: number | null = null;
   private lastTime = performance.now();
 
   constructor() {
     this.detectEnvironment();
     this.startLoop();
     // Poll bridge every 1000ms for live Spotify updates
-    setInterval(() => this.pollLocalHttpBridge(), 1000);
+    this.pollTimerId = window.setInterval(() => this.pollLocalHttpBridge(), 1000);
   }
 
   private detectEnvironment(): void {
@@ -84,10 +85,17 @@ class AuraStageIPCService {
   private lastTrackKey = '';
   private lastLrcText = '';
   private lastWordsyncCount = 0;
+  private lastSettingsJson = '';
+  private readonly isIslandView =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('view') === 'island';
 
   private async pollLocalHttpBridge(): Promise<void> {
     try {
-      const res = await fetch('http://127.0.0.1:8765/api/state', { method: 'GET', signal: AbortSignal.timeout(1000) });
+      const url = this.isIslandView
+        ? 'http://127.0.0.1:8765/api/state?lite=1'
+        : 'http://127.0.0.1:8765/api/state';
+      const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(1000) });
       if (res.ok) {
         const data = await res.json();
         if (data.track && (data.track.source === 'spotify_mpris' || data.track.artwork_url || data.track.title)) {
@@ -95,6 +103,12 @@ class AuraStageIPCService {
 
           const remotePos = Number(data.track.position) || 0;
           const remotePlaying = Boolean(data.track.playing);
+          const metaChanged =
+            this.currentTrack.title !== (data.track.title || this.currentTrack.title) ||
+            this.currentTrack.artist !== (data.track.artist || this.currentTrack.artist) ||
+            this.currentTrack.album !== (data.track.album || this.currentTrack.album) ||
+            this.currentTrack.artwork_url !== (data.track.artwork_url || this.currentTrack.artwork_url) ||
+            this.currentTrack.playing !== remotePlaying;
 
           this.currentTrack.title = data.track.title || this.currentTrack.title;
           this.currentTrack.artist = data.track.artist || this.currentTrack.artist;
@@ -106,32 +120,43 @@ class AuraStageIPCService {
 
           // Phase-locked position tracking:
           // Snap immediately on pause/seek or when drift exceeds 250ms.
-          // Otherwise gently pull local 60fps interpolated position toward Spotify's clock.
+          // Otherwise gently pull local interpolated position toward Spotify's clock.
           const drift = Math.abs(this.currentTrack.position - remotePos);
+          let posAdjusted = false;
           if (!remotePlaying || drift > 0.25) {
+            posAdjusted = drift > 0.05;
             this.currentTrack.position = remotePos;
           } else if (drift > 0.03) {
             this.currentTrack.position += (remotePos - this.currentTrack.position) * 0.35;
+            posAdjusted = true;
           }
 
-          this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+          if (metaChanged || posAdjusted) {
+            this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+          }
 
-          const trackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
-          const wordsyncLines = Array.isArray(data.wordsync_lines) && data.wordsync_lines.length > 0
-            ? data.wordsync_lines
-            : undefined;
-          const wordsyncCount = wordsyncLines ? wordsyncLines.length : 0;
-          const rawLrc = data.lrc || '';
+          if (!this.isIslandView) {
+            const trackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
+            const wordsyncLines = Array.isArray(data.wordsync_lines) && data.wordsync_lines.length > 0
+              ? data.wordsync_lines
+              : undefined;
+            const wordsyncCount = wordsyncLines ? wordsyncLines.length : 0;
+            const rawLrc = data.lrc || '';
 
-          if (trackKey !== this.lastTrackKey || rawLrc !== this.lastLrcText || wordsyncCount !== this.lastWordsyncCount) {
-            this.lastTrackKey = trackKey;
-            this.lastLrcText = rawLrc;
-            this.lastWordsyncCount = wordsyncCount;
-            this.updateLyrics(rawLrc, wordsyncLines);
+            if (trackKey !== this.lastTrackKey || rawLrc !== this.lastLrcText || wordsyncCount !== this.lastWordsyncCount) {
+              this.lastTrackKey = trackKey;
+              this.lastLrcText = rawLrc;
+              this.lastWordsyncCount = wordsyncCount;
+              this.updateLyrics(rawLrc, wordsyncLines);
+            }
           }
 
           if (data.settings && typeof data.settings === 'object') {
-            this.settingsListeners.forEach(cb => cb(data.settings));
+            const serialized = JSON.stringify(data.settings);
+            if (serialized !== this.lastSettingsJson) {
+              this.lastSettingsJson = serialized;
+              this.settingsListeners.forEach(cb => cb(data.settings));
+            }
           }
         }
       }
@@ -156,15 +181,25 @@ class AuraStageIPCService {
   }
 
   private startLoop(): void {
-    let spectrumFrameCount = 0;
-    let lastNotifiedPos = -1;
+    let lastSpectrumTime = 0;
+    let wasPlaying = this.currentTrack.playing;
 
-    const tick = (now: number) => {
-      const deltaSec = (now - this.lastTime) / 1000;
+    // Drive playback clock with a bounded interval (~15fps island, ~20fps stage) instead of
+    // an uncapped 144Hz requestAnimationFrame loop so idle/paused WebKitGTK views sleep at ~0% CPU.
+    const tickIntervalMs = this.isIslandView ? 66 : 50;
+    const spectrumIntervalMs = this.isIslandView ? 80 : 50;
+
+    const tick = () => {
+      const now = performance.now();
+      const deltaSec = Math.min(0.25, (now - this.lastTime) / 1000);
       this.lastTime = now;
 
-      // Advance continuously at 60fps whenever playing (both live Spotify and simulation)
+      if (typeof document !== 'undefined' && document.hidden) {
+        return;
+      }
+
       if (this.currentTrack.playing) {
+        wasPlaying = true;
         this.currentTrack.position += deltaSec;
         if (this.currentTrack.duration > 0 && this.currentTrack.position > this.currentTrack.duration) {
           if (this.isSimulation) {
@@ -173,26 +208,24 @@ class AuraStageIPCService {
             this.currentTrack.position = this.currentTrack.duration;
           }
         }
-        // Only notify when position has changed by at least ~16ms worth to reduce re-renders
-        const posDiff = Math.abs(this.currentTrack.position - lastNotifiedPos);
-        if (posDiff > 0.016) {
-          lastNotifiedPos = this.currentTrack.position;
-          const snapshot = { ...this.currentTrack };
-          this.trackListeners.forEach(cb => cb(snapshot));
+        const snapshot = { ...this.currentTrack };
+        this.trackListeners.forEach(cb => cb(snapshot));
+
+        if (now - lastSpectrumTime >= spectrumIntervalMs) {
+          lastSpectrumTime = now;
+          const spectrum = generateSyntheticSpectrum(this.currentTrack.position);
+          this.spectrumListeners.forEach(cb => cb(spectrum));
         }
+      } else if (wasPlaying) {
+        // Emit one settled idle spectrum when transitioning to paused
+        wasPlaying = false;
+        this.spectrumListeners.forEach(cb =>
+          cb({ bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: new Array(16).fill(0.08) })
+        );
       }
-
-      // Throttle spectrum dispatch to ~30fps (every other frame) to halve React re-render load
-      spectrumFrameCount++;
-      if (spectrumFrameCount % 2 === 0) {
-        const spectrum = generateSyntheticSpectrum(this.currentTrack.position);
-        this.spectrumListeners.forEach(cb => cb(spectrum));
-      }
-
-      this.animFrameId = requestAnimationFrame(tick);
     };
 
-    this.animFrameId = requestAnimationFrame(tick);
+    this.tickTimerId = window.setInterval(tick, tickIntervalMs);
   }
 
   public onTrackChange(cb: TrackCallback): () => void {
@@ -343,8 +376,13 @@ class AuraStageIPCService {
   }
 
   public destroy(): void {
-    if (this.animFrameId) {
-      cancelAnimationFrame(this.animFrameId);
+    if (this.tickTimerId !== null) {
+      clearInterval(this.tickTimerId);
+      this.tickTimerId = null;
+    }
+    if (this.pollTimerId !== null) {
+      clearInterval(this.pollTimerId);
+      this.pollTimerId = null;
     }
     this.trackListeners.clear();
     this.lyricsListeners.clear();

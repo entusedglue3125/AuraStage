@@ -68,14 +68,12 @@ export const DesktopWidget: React.FC<DesktopWidgetProps> = ({
         <div className="relative w-52 h-52 rounded-2xl bg-black/40 backdrop-blur-xl border border-white/10 p-3 shadow-2xl flex items-center justify-center">
           {/* Turntable Platter Base */}
           <div className="relative w-44 h-44 rounded-full bg-[#111116] border border-white/10 shadow-inner flex items-center justify-center">
-            {/* Spinning Vinyl Disc with Grooves */}
+            {/* Spinning Vinyl Disc with Grooves (position-synced instead of 144Hz CSS spin) */}
             <div
-              className={`relative w-40 h-40 rounded-full bg-[#0a0a0c] border border-white/10 shadow-2xl flex items-center justify-center ${
-                track.playing ? 'animate-spin' : ''
-              }`}
+              className="relative w-40 h-40 rounded-full bg-[#0a0a0c] border border-white/10 shadow-2xl flex items-center justify-center"
               style={{
                 backgroundImage: `radial-gradient(circle, #1a1a20 20%, #0d0d10 21%, #1a1a20 40%, #0d0d10 41%, #1a1a20 60%, #0d0d10 61%, #1a1a20 80%, #0d0d10 81%)`,
-                animationDuration: '3.5s',
+                transform: `rotate(${(track.position * 102.8) % 360}deg)`,
               }}
             >
               {/* Vinyl Center Album Label */}
@@ -130,10 +128,12 @@ export const DesktopWidget: React.FC<DesktopWidgetProps> = ({
         <div className="relative w-56 h-56 flex items-center justify-center">
           {/* Peeking Vinyl Disc */}
           <div
-            className={`absolute top-4 right-2 w-44 h-44 rounded-full bg-[#0a0a0c] border border-white/10 shadow-xl flex items-center justify-center transition-transform duration-500 ${
-              track.playing ? 'translate-x-6 animate-spin' : 'translate-x-2'
-            }`}
-            style={{ animationDuration: '4s' }}
+            className="absolute top-4 right-2 w-44 h-44 rounded-full bg-[#0a0a0c] border border-white/10 shadow-xl flex items-center justify-center"
+            style={{
+              transform: track.playing
+                ? `translateX(24px) rotate(${(track.position * 90) % 360}deg)`
+                : 'translateX(8px)',
+            }}
           >
             <div
               className="w-16 h-16 rounded-full overflow-hidden border-2 border-white/20 bg-cover bg-center"

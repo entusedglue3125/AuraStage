@@ -99,14 +99,14 @@ export const TerminalMode: React.FC<TerminalModeProps> = ({
                 </span>
               );
             })}
-            <span className="inline-block animate-pulse ml-2" style={{ color: palette.accent }}>
+            <span className="inline-block opacity-85 ml-2" style={{ color: palette.accent }}>
               █
             </span>
           </div>
         ) : (
           <div className="text-3xl text-white/30">
             &gt; AWAITING LYRIC STREAM...
-            <span className="inline-block animate-pulse ml-2">█</span>
+            <span className="inline-block opacity-75 ml-2">█</span>
           </div>
         )}
 

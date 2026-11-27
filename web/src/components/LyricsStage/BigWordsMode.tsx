@@ -76,7 +76,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
   if (!activeInfo) {
     return (
       <div className="flex items-center justify-center h-full text-white/40 text-2xl font-light transition-opacity duration-500">
-        <span className="animate-note-float">♪</span>
+        <span>♪</span>
       </div>
     );
   }
@@ -87,7 +87,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
     return (
       <div className="relative flex flex-col items-center justify-center w-full h-full px-8 select-none pointer-events-none transition-opacity duration-500">
         <div
-          className="aura-word text-center font-black tracking-tighter leading-none animate-note-float"
+          className="aura-word text-center font-black tracking-tighter leading-none"
           style={{
             fontSize: 'clamp(3rem, 8vw, 7rem)',
             color: `${palette.accent}cc`,
@@ -114,7 +114,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
     return (
       <div className="relative flex flex-col items-center justify-center w-full h-full px-8 select-none pointer-events-none transition-opacity duration-500">
         <div
-          className="aura-word text-center font-black tracking-tighter leading-none animate-note-float"
+          className="aura-word text-center font-black tracking-tighter leading-none"
           style={{
             fontSize: 'clamp(3.5rem, 9vw, 8rem)',
             color: palette.accent,

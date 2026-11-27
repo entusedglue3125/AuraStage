@@ -140,6 +140,9 @@ export const App: React.FC = () => {
     setIslandMode('compact');
   };
 
+  const trackPosRef = React.useRef(track.position);
+  trackPosRef.current = track.position;
+
   // Global Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -154,14 +157,14 @@ export const App: React.FC = () => {
         if (e.shiftKey) {
           ipcService.nextTrack();
         } else {
-          ipcService.seek(track.position + 5);
+          ipcService.seek(trackPosRef.current + 5);
         }
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
         if (e.shiftKey) {
           ipcService.previousTrack();
         } else {
-          ipcService.seek(Math.max(0, track.position - 5));
+          ipcService.seek(Math.max(0, trackPosRef.current - 5));
         }
       } else if (e.key === 'Escape') {
         setIslandMode('compact');
@@ -195,7 +198,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [track.position, settings, viewMode, islandMode]);
+  }, [settings, viewMode, islandMode]);
 
   const handleUpdateSettings = (newSettings: AuraStageMotionSettings) => {
     setSettings(newSettings);

@@ -185,6 +185,7 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
       const uBassLoc = gl.getUniformLocation(program, 'uBass');
 
       let lastT = performance.now();
+      let lastDraw = 0;
 
       // Lerped color state initialized with vibrancy guaranteed
       let curCol1 = hexToVibrantRgb(paletteRef.current.dominant, [0.26, 0.14, 0.38], 0.28);
@@ -194,12 +195,16 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
 
       const render = (now: number) => {
         if (!running || !gl) return;
+        animRef.current = requestAnimationFrame(render);
+        // Cap ambient fluid shader to ~30fps to cut GPU/CPU usage by 75% on 120-144Hz monitors
+        if (now - lastDraw < 32) return;
+        lastDraw = now;
         const dt = Math.min(0.05, (now - lastT) * 0.001);
         lastT = now;
         timeRef.current += dt;
 
-        // Safe dimension retrieval — render at half resolution for GPU savings with dual-monitor WebGL
-        const DPR = 0.5;
+        // Safe dimension retrieval — render at 0.35x resolution for smooth GPU ambient mesh across multi-monitor
+        const DPR = 0.35;
         const targetW = Math.max(1, Math.round((window.innerWidth || canvas.clientWidth || 1920) * DPR));
         const targetH = Math.max(1, Math.round((window.innerHeight || canvas.clientHeight || 1080) * DPR));
         if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -212,26 +217,26 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
         gl.uniform1f(uAspLoc, asp);
         gl.uniform1f(uSkyTLoc, timeRef.current);
 
-        // Smooth color morphing: lerp towards vibrant color targets at 5% per frame
+        // Smooth color morphing: lerp towards vibrant color targets
         const targetCol1 = hexToVibrantRgb(paletteRef.current.dominant, [0.26, 0.14, 0.38], 0.28);
         const targetCol2 = hexToVibrantRgb(paletteRef.current.accent, [1.0, 0.33, 0.0], 0.42);
         const targetCol3 = hexToVibrantRgb(paletteRef.current.secondary, [0.0, 0.88, 0.98], 0.35);
 
-        curCol1[0] += (targetCol1[0] - curCol1[0]) * 0.05;
-        curCol1[1] += (targetCol1[1] - curCol1[1]) * 0.05;
-        curCol1[2] += (targetCol1[2] - curCol1[2]) * 0.05;
+        curCol1[0] += (targetCol1[0] - curCol1[0]) * 0.08;
+        curCol1[1] += (targetCol1[1] - curCol1[1]) * 0.08;
+        curCol1[2] += (targetCol1[2] - curCol1[2]) * 0.08;
 
-        curCol2[0] += (targetCol2[0] - curCol2[0]) * 0.05;
-        curCol2[1] += (targetCol2[1] - curCol2[1]) * 0.05;
-        curCol2[2] += (targetCol2[2] - curCol2[2]) * 0.05;
+        curCol2[0] += (targetCol2[0] - curCol2[0]) * 0.08;
+        curCol2[1] += (targetCol2[1] - curCol2[1]) * 0.08;
+        curCol2[2] += (targetCol2[2] - curCol2[2]) * 0.08;
 
-        curCol3[0] += (targetCol3[0] - curCol3[0]) * 0.05;
-        curCol3[1] += (targetCol3[1] - curCol3[1]) * 0.05;
-        curCol3[2] += (targetCol3[2] - curCol3[2]) * 0.05;
+        curCol3[0] += (targetCol3[0] - curCol3[0]) * 0.08;
+        curCol3[1] += (targetCol3[1] - curCol3[1]) * 0.08;
+        curCol3[2] += (targetCol3[2] - curCol3[2]) * 0.08;
 
         // Smooth bass reactivity with gentle low-pass filter
         const targetBass = spectrumRef.current.bass || 0;
-        smoothBass += (targetBass - smoothBass) * 0.15;
+        smoothBass += (targetBass - smoothBass) * 0.2;
 
         gl.uniform3f(uCol1Loc, curCol1[0], curCol1[1], curCol1[2]);
         gl.uniform3f(uCol2Loc, curCol2[0], curCol2[1], curCol2[2]);
@@ -239,7 +244,6 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
         gl.uniform1f(uBassLoc, smoothBass);
 
         gl.drawArrays(gl.TRIANGLES, 0, 6);
-        animRef.current = requestAnimationFrame(render);
       };
 
       animRef.current = requestAnimationFrame(render);
