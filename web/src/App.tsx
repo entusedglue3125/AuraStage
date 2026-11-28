@@ -6,11 +6,13 @@ import { ControlBar } from './components/ControlBar/ControlBar';
 import { FloatingIsland } from './components/Island/FloatingIsland';
 import { LyricsStage } from './components/LyricsStage/LyricsStage';
 import { NowPlayingWidget } from './components/Chrome/NowPlayingWidget';
+import { PreviewWindow } from './components/Preview/PreviewWindow';
 import { extractPaletteFromImage, PRESET_PALETTES } from './services/colorExtractor';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './services/demoData';
 import { ipcService } from './services/ipc';
 import { motionSync } from './services/motionSync';
 import { getOverlayVisibility, resolveCanvasMode } from './services/overlayMode';
+import { applySyncOffsetMs, reconcileSyncOffsetForTrack } from './services/syncDiagnostics';
 import {
   AudioSpectrum,
   ColorPalette,
@@ -54,6 +56,9 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   highlightColor: '#FF5500',
   secondaryColor: '#B8C4D4',
   nowPlayingWidget: 'minimal_pill',
+  pinnedStyles: ['big_words', 'ship', 'branches', 'bubble'],
+  syncOffsetMs: 0,
+  syncOffsetTrackKey: '',
 };
 
 export type IslandMode = 'compact' | 'expanded' | 'settings';
@@ -68,6 +73,7 @@ export const App: React.FC = () => {
     ...DEFAULT_SETTINGS,
     ...(motionSync.getStoredSettings() || {}),
   }));
+  const [settingsHydrated, setSettingsHydrated] = useState(false);
   const searchStr = typeof window !== 'undefined' ? window.location.search : '';
   const urlParams = new URLSearchParams(searchStr);
   const viewMode = resolveCanvasMode(searchStr);
@@ -110,16 +116,19 @@ export const App: React.FC = () => {
           motionSync.broadcastSettings(data.settings);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setSettingsHydrated(true));
 
     const unsubMotionSettings = motionSync.onSettingsChange(newSettings => {
       setSettings(newSettings);
+      setSettingsHydrated(true);
     });
     const unsubMotionPalette = motionSync.onPaletteChange(newPalette => {
       setPalette(newPalette);
     });
     const unsubIpcSettings = ipcService.onSettingsChange(newSettings => {
       setSettings(newSettings);
+      setSettingsHydrated(true);
     });
     const unsubMotionMode = motionSync.onIslandModeChange(newMode => {
       setIslandMode(newMode);
@@ -247,6 +256,52 @@ export const App: React.FC = () => {
     ipcService.saveSettings(newSettings);
   };
 
+  // Auto-reset per-song sync offset whenever active MPRIS track changes (authoritative view only)
+  useEffect(() => {
+    const isAuthoritativeView = viewMode === 'lyrics' || isRawBrowserFallback;
+    if (!isAuthoritativeView || !settingsHydrated) return;
+    if (!track.title || !track.artist || track.source !== 'spotify_mpris') return;
+    const key = `${track.title}::${track.artist}`;
+    const next = reconcileSyncOffsetForTrack(key, {
+      syncOffsetMs: settings.syncOffsetMs ?? 0,
+      syncOffsetTrackKey: settings.syncOffsetTrackKey ?? '',
+    });
+    if (next.reset || (next.syncOffsetTrackKey && next.syncOffsetTrackKey !== settings.syncOffsetTrackKey)) {
+      const updated: AuraStageMotionSettings = {
+        ...settings,
+        syncOffsetMs: next.syncOffsetMs,
+        syncOffsetTrackKey: next.syncOffsetTrackKey,
+      };
+      setSettings(updated);
+      motionSync.broadcastSettings(updated);
+      ipcService.saveSyncOffset(next.syncOffsetMs, next.syncOffsetTrackKey);
+    }
+  }, [
+    viewMode,
+    isRawBrowserFallback,
+    settingsHydrated,
+    track.title,
+    track.artist,
+    track.source,
+    settings.syncOffsetTrackKey,
+  ]);
+
+  const syncedTimeMs = applySyncOffsetMs(track.position * 1000, settings.syncOffsetMs ?? 0);
+
+  // ── VIEW 0: DEDICATED STUDIO & LIVE PREVIEW WINDOW ────────────────────────
+  if (viewMode === 'preview') {
+    return (
+      <PreviewWindow
+        track={track}
+        lyrics={lyrics}
+        palette={palette}
+        spectrum={spectrum}
+        settings={settings}
+        onUpdateSettings={handleUpdateSettings}
+      />
+    );
+  }
+
   // ── VIEW 1: STANDALONE FLOATING DYNAMIC ISLAND ────────────────────────────
   if (viewMode === 'island') {
     const isSettingsOpen = islandMode === 'settings';
@@ -301,7 +356,7 @@ export const App: React.FC = () => {
       <main className="relative w-screen h-screen overflow-hidden select-none bg-transparent pointer-events-none">
         <LyricsStage
           lines={lyrics}
-          currentTimeMs={track.position * 1000}
+          currentTimeMs={syncedTimeMs}
           track={track}
           settings={settings}
           palette={palette}
@@ -387,10 +442,10 @@ export const App: React.FC = () => {
         color2={settings.edgeColor2}
       />
 
-      {/* 3. KINETIC WORD-BY-WORD LYRICS STAGE (5 Styles) */}
+      {/* 3. KINETIC WORD-BY-WORD LYRICS STAGE */}
       <LyricsStage
         lines={lyrics}
-        currentTimeMs={track.position * 1000}
+        currentTimeMs={syncedTimeMs}
         track={track}
         settings={settings}
         palette={palette}

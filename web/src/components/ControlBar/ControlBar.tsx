@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
-  Check,
   Eye,
   GitBranch,
   Layers,
@@ -48,10 +47,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [isRendered, setIsRendered] = useState(isOpen);
   const [isVisible, setIsVisible] = useState(isOpen);
-  const [applied, setApplied] = useState(false);
   const throttleTimer = useRef<number | null>(null);
   const exitTimer = useRef<number | null>(null);
-  const applyCloseTimer = useRef<number | null>(null);
   const lastDragTsRef = useRef<number>(0);
 
   useEffect(() => {
@@ -63,7 +60,6 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   useEffect(() => {
     return () => {
       if (throttleTimer.current !== null) window.clearTimeout(throttleTimer.current);
-      if (applyCloseTimer.current !== null) window.clearTimeout(applyCloseTimer.current);
     };
   }, []);
 
@@ -104,25 +100,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   }, [isOpen, onExited]);
 
   const handleRequestClose = () => {
-    if (applyCloseTimer.current !== null) {
-      window.clearTimeout(applyCloseTimer.current);
-      applyCloseTimer.current = null;
-    }
     onClose();
-  };
-
-  const handleApply = () => {
-    onUpdateSettings(localSettings);
-    motionSync.broadcastSettings(localSettings);
-    setApplied(true);
-    if (applyCloseTimer.current !== null) {
-      window.clearTimeout(applyCloseTimer.current);
-    }
-    applyCloseTimer.current = window.setTimeout(() => {
-      applyCloseTimer.current = null;
-      setApplied(false);
-      onClose();
-    }, 380);
   };
 
   const update = <K extends keyof AuraStageMotionSettings>(key: K, val: AuraStageMotionSettings[K]) => {
@@ -856,31 +834,24 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           </div>
         </div>
 
-        {/* Footer: Apply & Save Button - Pinned at bottom */}
-        <div className="px-5 py-3 flex items-center justify-between border-t border-white/10 bg-[#0E0E14] shrink-0">
-          <button
-            onClick={handleRequestClose}
-            className="px-4 py-1.5 rounded-xl text-xs font-medium text-white/60 hover:text-white hover:bg-white/5 transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleApply}
-            className="px-5 py-1.5 rounded-xl text-xs font-bold text-white shadow-lg flex items-center space-x-1.5 transition-all transform hover:scale-105 active:scale-95"
-            style={{
-              backgroundColor: palette.accent,
-              boxShadow: `0 0 20px ${palette.accent}66`,
-            }}
-          >
-            {applied ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                <span>Applied!</span>
-              </>
-            ) : (
-              <span>Apply Settings</span>
-            )}
-          </button>
+        {/* Footer: Instant-Apply Studio & Done */}
+        <div className="px-5 py-2.5 flex items-center justify-between border-t border-white/10 bg-[#0E0E14] shrink-0">
+          <span className="text-[11px] text-white/50">Instant-apply enabled</span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => ipcService.openPreviewWindow()}
+              className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white/85 bg-white/10 hover:bg-white/20 transition-colors"
+            >
+              Open Studio
+            </button>
+            <button
+              onClick={handleRequestClose}
+              className="px-4 py-1.5 rounded-xl text-xs font-bold text-white shadow flex items-center gap-1 transition-transform hover:scale-105 active:scale-95"
+              style={{ backgroundColor: palette.accent }}
+            >
+              Done
+            </button>
+          </div>
         </div>
       </div>
     </div>

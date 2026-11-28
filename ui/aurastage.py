@@ -30,14 +30,17 @@ if PROJECT_ROOT not in sys.path:
 from ui.bridge_server import (
     PORT,
     get_current_palette,
+    get_displays,
     get_palette_version,
     get_x11_manager,
     load_island_pos,
     load_motion_settings,
     register_eval_callback,
+    register_open_preview_callback,
     register_resize_callback,
     register_settings_change_callback,
     save_island_pos,
+    save_motion_settings,
     set_displays,
     set_island_pos,
     set_island_xid,
@@ -61,6 +64,7 @@ from ui.compositor import (
 )
 from ui.ipc_client import AuraStageIpcClient
 from ui.lumn_edge import create_lumn_edge_overlay
+from ui.tray_sni import AuraStageSniTray
 
 
 def _ensure_single_instance(port: int) -> None:
@@ -273,6 +277,7 @@ def run_webkit_gtk_stage() -> None:
     lyrics_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=lyrics&v={launch_tag}"
     stage_bg_url = f"http://127.0.0.1:{PORT}/index.html?view=stage&v={launch_tag}"
     island_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=island&v={launch_tag}"
+    preview_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=preview&v={launch_tag}"
 
     app = Gtk.Application(
         application_id="com.aurastage.desktop",
@@ -700,6 +705,95 @@ def run_webkit_gtk_stage() -> None:
 
         register_settings_change_callback(lambda _s: GLib.idle_add(sync_overlays))
 
+        # ── 6. DEDICATED STUDIO / PREVIEW WINDOW & SYSTEM TRAY QUICK-MENU ──────
+        preview_win_ref: List[Any] = [None]
+
+        def open_preview_window() -> bool:
+            win = preview_win_ref[0]
+            if win is None:
+                win = Gtk.Window(application=application)
+                win.set_title("AuraStage Studio & Live Preview")
+                win.set_default_size(1060, 700)
+                win.set_resizable(True)
+                dark_rgba = Gdk.RGBA()
+                dark_rgba.parse("#0B0B10")
+                pview = _create_webview(preview_stage_url, "StudioPreview", dark_rgba)
+                win.set_child(pview)
+                # Closing Studio hides the window cleanly so tray + overlays remain running
+                win.connect("close-request", lambda w: (w.set_visible(False), True)[-1])
+                preview_win_ref[0] = win
+            win.set_visible(True)
+            win.present()
+            return False
+
+        register_open_preview_callback(lambda: GLib.idle_add(open_preview_window))
+
+        def on_tray_action(action: str, payload: Any = None) -> None:
+            def _run_action() -> bool:
+                s = load_motion_settings()
+                if action == "open_preview":
+                    open_preview_window()
+                elif action == "quit":
+                    awake_ctrl.release()
+                    application.quit()
+                elif action == "set_style" and payload:
+                    save_motion_settings({"style": str(payload)})
+                elif action == "toggle_lyrics":
+                    save_motion_settings({"lyricsOverlayEnabled": not bool(s.get("lyricsOverlayEnabled", True))})
+                elif action == "toggle_edge_glow":
+                    cur_on = bool(s.get("edgeGlowEnabled", True)) and str(s.get("edgeGlowMode", "music_sync")) != "off"
+                    next_on = not cur_on
+                    save_motion_settings({
+                        "edgeGlowEnabled": next_on,
+                        "beatGlowEnabled": next_on,
+                        "edgeGlowMode": "music_sync" if next_on else "off",
+                    })
+                elif action == "toggle_keep_awake":
+                    save_motion_settings({"keepScreenAwake": not bool(s.get("keepScreenAwake", True))})
+                elif action == "set_text_scale" and payload is not None:
+                    save_motion_settings({"textScalePct": int(payload)})
+                elif action == "set_monitor_mode" and payload:
+                    save_motion_settings({"monitorSelection": str(payload)})
+                elif action == "toggle_monitor" and payload:
+                    target_mon = str(payload)
+                    all_names = [str(m.get("name", "")) for m in get_displays() if m.get("name")]
+                    sel = str(s.get("monitorSelection", "all")).lower()
+                    cur_list = (
+                        list(all_names)
+                        if sel == "all"
+                        else [str(m.get("name", "")) for m in get_displays() if m.get("primary")]
+                        if sel == "primary"
+                        else [str(x) for x in (s.get("enabledMonitors") or [])]
+                    )
+                    if target_mon in cur_list:
+                        cur_list = [x for x in cur_list if x != target_mon]
+                    else:
+                        cur_list.append(target_mon)
+                    save_motion_settings({"monitorSelection": "custom", "enabledMonitors": cur_list})
+                return False
+
+            GLib.idle_add(_run_action)
+
+        tray = AuraStageSniTray(
+            get_settings_fn=load_motion_settings,
+            get_displays_fn=get_displays,
+            on_action_fn=on_tray_action,
+        )
+        tray.start()
+        register_settings_change_callback(lambda _s: GLib.idle_add(lambda: (tray.notify_updated(), False)[-1]))
+
+        def _cleanup_on_shutdown(*_args):
+            stop_event.set()
+            awake_ctrl.release()
+            tray.stop()
+            if disp and x11:
+                try:
+                    x11.XCloseDisplay(disp)
+                except Exception:
+                    pass
+
+        application.connect("shutdown", _cleanup_on_shutdown)
+
         stop_event = threading.Event()
         atexit.register(stop_event.set)
 
@@ -825,8 +919,12 @@ def run_webkit_gtk_stage() -> None:
 
         GLib.timeout_add_seconds(3, maintain_layers)
 
+    def _on_shutdown(_app):
+        stop_event.set() if "stop_event" in locals() else None
+
     app.connect("activate", on_activate)
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: app.quit())
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (app.quit(), False)[-1])
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (app.quit(), False)[-1])
     app.run(sys.argv)
 
 

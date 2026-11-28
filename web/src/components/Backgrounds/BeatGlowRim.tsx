@@ -14,6 +14,7 @@ interface BeatGlowRimProps {
   overrideColors?: boolean;
   color1?: string;
   color2?: string;
+  contained?: boolean;
 }
 
 function getVibrantHex(hex: string, fallback: string = '#FF5500', minLuma = 0.28): string {
@@ -53,6 +54,7 @@ export const BeatGlowRim: React.FC<BeatGlowRimProps> = ({
   overrideColors = false,
   color1 = '#FF5500',
   color2 = '#00F0FF',
+  contained = false,
 }) => {
   const topRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -161,7 +163,14 @@ export const BeatGlowRim: React.FC<BeatGlowRimProps> = ({
       : getVibrantHex(palette.secondary, '#00F0FF', 0.28);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-40 select-none overflow-hidden" style={{ transform: 'translateZ(0)' }}>
+    <div
+      className={
+        contained
+          ? 'pointer-events-none absolute inset-0 z-20 select-none overflow-hidden'
+          : 'pointer-events-none fixed inset-0 z-40 select-none overflow-hidden'
+      }
+      style={{ transform: 'translateZ(0)' }}
+    >
       <div
         ref={topRef}
         className="absolute inset-x-0 top-0"

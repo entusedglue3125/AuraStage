@@ -1,0 +1,745 @@
+/**
+ * PreviewWindow — Dedicated Verci 2.0-inspired Studio & Style Audition Window (?view=preview)
+ *
+ * Features:
+ * - Large live preview stage (runs on built-in looping demo track whenever live music is paused)
+ * - Clean top bar with 4 compact popovers: Size, Font, Screen, Aesthetics
+ * - Player Status dot opening live 4-item Diagnostics Checklist + Per-Song Sync Offset Nudge (-2.0s..+2.0s)
+ * - Compact style tile grid with instant `Select` and `Pin to Tray` actions
+ */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  AlertCircle,
+  Box,
+  CheckCircle2,
+  Eye,
+  GitBranch,
+  Layers,
+  MessageCircle,
+  Monitor,
+  Palette,
+  Pause,
+  Pin,
+  Play,
+  Radar,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Sticker,
+  Terminal as TermIcon,
+  Type,
+} from 'lucide-react';
+import type {
+  AudioSpectrum,
+  AuraStageMotionSettings,
+  BackgroundMode,
+  ColorPalette,
+  DisplayInfo,
+  LyricLine,
+  LyricStyle,
+  MonitorSelectionMode,
+  NowPlayingWidgetStyle,
+  TrackState,
+} from '../../types/aurastage';
+import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from '../../services/demoData';
+import { ipcService } from '../../services/ipc';
+import {
+  applySyncOffsetMs,
+  clampSyncOffsetMs,
+  computeDiagnosticChecklist,
+  togglePinnedStyle,
+  type DiagnosticInput,
+} from '../../services/syncDiagnostics';
+import { CURATED_FONTS, clampTextScalePct } from '../../services/typography';
+import { motionSync } from '../../services/motionSync';
+import { AlbumCoverBg } from '../Backgrounds/AlbumCoverBg';
+import { AuraShader } from '../Backgrounds/AuraShader';
+import { BeatGlowRim } from '../Backgrounds/BeatGlowRim';
+import { LyricsStage } from '../LyricsStage/LyricsStage';
+
+interface PreviewWindowProps {
+  track: TrackState;
+  lyrics: LyricLine[];
+  palette: ColorPalette;
+  spectrum: AudioSpectrum;
+  settings: AuraStageMotionSettings;
+  onUpdateSettings: (next: AuraStageMotionSettings) => void;
+}
+
+type PopoverKey = 'size' | 'font' | 'screen' | 'aesthetics' | 'diagnostics' | null;
+
+const STYLE_CARDS: { id: LyricStyle; label: string; icon: React.ReactNode }[] = [
+  { id: 'big_words', label: 'Big Words', icon: <Type className="w-3.5 h-3.5" /> },
+  { id: 'lines', label: 'Lines', icon: <Layers className="w-3.5 h-3.5" /> },
+  { id: 'lens', label: 'Fisheye', icon: <Eye className="w-3.5 h-3.5" /> },
+  { id: 'stars', label: 'Stars', icon: <Sparkles className="w-3.5 h-3.5" /> },
+  { id: 'terminal', label: 'Codestyle', icon: <TermIcon className="w-3.5 h-3.5" /> },
+  { id: 'ship', label: 'Ship', icon: <Box className="w-3.5 h-3.5" /> },
+  { id: 'visual', label: 'Visual', icon: <Sticker className="w-3.5 h-3.5" /> },
+  { id: 'branches', label: 'Branches', icon: <GitBranch className="w-3.5 h-3.5" /> },
+  { id: 'web', label: 'Web', icon: <Radar className="w-3.5 h-3.5" /> },
+  { id: 'constellation', label: 'Cosmos', icon: <Sparkles className="w-3.5 h-3.5" /> },
+  { id: 'bubble', label: 'Messages', icon: <MessageCircle className="w-3.5 h-3.5" /> },
+];
+
+export const PreviewWindow: React.FC<PreviewWindowProps> = ({
+  track,
+  lyrics,
+  palette,
+  spectrum,
+  settings,
+  onUpdateSettings,
+}) => {
+  const [openPopover, setOpenPopover] = useState<PopoverKey>(null);
+  const [displays, setDisplays] = useState<DisplayInfo[]>([]);
+  const [diagRaw, setDiagRaw] = useState<DiagnosticInput>({
+    playerConnected: Boolean(track.playing || track.source === 'spotify_mpris'),
+    mprisPlayerName: track.source || '',
+    trackTitle: track.title || '',
+    trackArtist: track.artist || '',
+    lyricsSyncMode: 'line_sync',
+    audioCaptureActive: false,
+  });
+  const [forceDemo, setForceDemo] = useState(false);
+  const [demoPaused, setDemoPaused] = useState(false);
+  const [demoPosSec, setDemoPosSec] = useState(1.2);
+  const [localSettings, setLocalSettings] = useState<AuraStageMotionSettings>(settings);
+  const demoRafRef = useRef<number | null>(null);
+  const demoLastTsRef = useRef<number>(performance.now());
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setLocalSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+      if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    };
+  }, []);
+
+  const hasLivePlayback = Boolean(track.playing && track.source === 'spotify_mpris');
+  const usingDemo = forceDemo || !hasLivePlayback;
+
+  // Looping built-in demo clock when idle so styles can be auditioned anytime
+  useEffect(() => {
+    if (!usingDemo || demoPaused) {
+      if (demoRafRef.current !== null) {
+        window.cancelAnimationFrame(demoRafRef.current);
+        demoRafRef.current = null;
+      }
+      return;
+    }
+    demoLastTsRef.current = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.08, Math.max(0, (now - demoLastTsRef.current) / 1000));
+      demoLastTsRef.current = now;
+      setDemoPosSec(prev => (prev + dt) % 16.2);
+      demoRafRef.current = window.requestAnimationFrame(tick);
+    };
+    demoRafRef.current = window.requestAnimationFrame(tick);
+    return () => {
+      if (demoRafRef.current !== null) {
+        window.cancelAnimationFrame(demoRafRef.current);
+        demoRafRef.current = null;
+      }
+    };
+  }, [usingDemo, demoPaused]);
+
+  // Refresh displays & diagnostics when visible or when diagnostic/screen popovers open
+  useEffect(() => {
+    const loadDiag = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      ipcService.getDiagnostics().then(setDiagRaw).catch(() => {});
+      ipcService.getDisplays().then(setDisplays).catch(() => {});
+    };
+    loadDiag();
+    const t = window.setInterval(loadDiag, 2500);
+    return () => window.clearInterval(t);
+  }, [openPopover]);
+
+  // Close popovers when clicking outside top bar
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (barRef.current && !barRef.current.contains(e.target as Node)) {
+        setOpenPopover(null);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, []);
+
+  const commitSettings = (next: AuraStageMotionSettings, debounce = false) => {
+    setLocalSettings(next);
+    if (!debounce) {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      onUpdateSettings(next);
+      return;
+    }
+    motionSync.broadcastSettings(next);
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      onUpdateSettings(next);
+    }, 45);
+  };
+
+  const update = <K extends keyof AuraStageMotionSettings>(
+    key: K,
+    val: AuraStageMotionSettings[K],
+    debounce = false
+  ) => {
+    commitSettings({ ...localSettings, [key]: val }, debounce);
+  };
+
+  const previewTrack: TrackState = usingDemo
+    ? { ...DEMO_TRACK, position: demoPosSec, playing: !demoPaused }
+    : track;
+  const previewLyrics: LyricLine[] = usingDemo ? DEMO_LYRICS : lyrics;
+  const previewPalette: ColorPalette = usingDemo ? DEMO_PALETTE : palette;
+  const previewSpectrum: AudioSpectrum = usingDemo
+    ? (demoPaused ? { bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: [] } : generateSyntheticSpectrum(demoPosSec))
+    : spectrum;
+
+  const syncOffsetMs = clampSyncOffsetMs(localSettings.syncOffsetMs);
+  const currentTimeMs = applySyncOffsetMs(previewTrack.position * 1000, usingDemo ? 0 : syncOffsetMs);
+  const checklist = useMemo(() => computeDiagnosticChecklist(diagRaw), [diagRaw]);
+  const pinnedList = localSettings.pinnedStyles ?? ['big_words', 'ship', 'branches', 'bubble'];
+  const currentTrackKey = track.source === 'spotify_mpris' && track.title && track.artist
+    ? `${track.title}::${track.artist}`
+    : (localSettings.syncOffsetTrackKey || '');
+
+  const nudgeSync = (nextMs: number, immediate = false) => {
+    const clamped = clampSyncOffsetMs(nextMs);
+    const updated: AuraStageMotionSettings = {
+      ...localSettings,
+      syncOffsetMs: clamped,
+      syncOffsetTrackKey: currentTrackKey,
+    };
+    setLocalSettings(updated);
+    motionSync.broadcastSettings(updated);
+    if (immediate) {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      ipcService.saveSyncOffset(clamped, currentTrackKey);
+      return;
+    }
+    if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      ipcService.saveSyncOffset(clamped, currentTrackKey);
+    }, 45);
+  };
+
+  return (
+    <div className="w-screen h-screen bg-[#0B0B10] text-white flex flex-col overflow-hidden select-none p-3 sm:p-4 gap-3">
+      {/* ── Top Bar: Brand + Status Dot + 4 Compact Popovers ── */}
+      <div
+        ref={barRef}
+        className="relative z-40 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#14141C] border border-white/10 shadow-xl shrink-0"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className="w-2.5 h-2.5 rounded-full shrink-0"
+            style={{ backgroundColor: palette.accent }}
+          />
+          <span className="text-sm font-bold tracking-tight truncate">AuraStage Studio</span>
+
+          {/* Player Diagnostic Dot Button */}
+          <button
+            onClick={() => setOpenPopover(prev => (prev === 'diagnostics' ? null : 'diagnostics'))}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-medium transition-colors"
+            title="Player Sync & Audio Diagnostics"
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                checklist.overallOk ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400 shadow-[0_0_8px_#fbbf24]'
+              }`}
+            />
+            <span className="text-white/80">
+              {checklist.overallOk ? 'Player Ready' : 'Check Sync'}
+            </span>
+          </button>
+
+          {/* Demo vs Live Badge */}
+          <button
+            onClick={() => hasLivePlayback && setForceDemo(d => !d)}
+            disabled={!hasLivePlayback}
+            className={`px-2.5 py-1 rounded-full border text-[11px] font-mono transition-colors ${
+              hasLivePlayback
+                ? 'bg-white/5 hover:bg-white/10 border-white/10 text-white/75'
+                : 'bg-white/[0.03] border-white/10 text-white/45 cursor-default'
+            }`}
+            title={hasLivePlayback ? 'Switch between Live Player & Looping Demo Track' : 'Live music paused — running built-in Demo Track'}
+          >
+            {hasLivePlayback ? (usingDemo ? 'Demo Track' : 'Live Sync') : 'Demo (Paused)'}
+          </button>
+        </div>
+
+        {/* 4 Compact Top Bar Popovers */}
+        <div className="flex items-center gap-1.5">
+          {([
+            { id: 'size', label: 'Size', icon: <Type className="w-3.5 h-3.5" /> },
+            { id: 'font', label: 'Font', icon: <Sparkles className="w-3.5 h-3.5" /> },
+            { id: 'screen', label: 'Screen', icon: <Monitor className="w-3.5 h-3.5" /> },
+            { id: 'aesthetics', label: 'Aesthetics', icon: <Palette className="w-3.5 h-3.5" /> },
+          ] as const).map(tab => {
+            const active = openPopover === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setOpenPopover(prev => (prev === tab.id ? null : tab.id))}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-white/20 text-white border border-white/30'
+                    : 'bg-white/5 text-white/70 hover:bg-white/10 hover:text-white border border-transparent'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* ── Popover Panels ── */}
+        {openPopover === 'diagnostics' && (
+          <div className="absolute top-full left-3 mt-2 w-[360px] max-w-[92vw] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-3 z-50">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Activity className="w-4 h-4 text-emerald-400" />
+                <span className="text-xs font-bold">Player Diagnostics & Sync Nudge</span>
+              </div>
+              <span className="text-[10px] font-mono text-white/50">Instant-Apply</span>
+            </div>
+
+            <div className="space-y-1.5">
+              {checklist.items.map(item => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/10"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {item.ok ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-white truncate">{item.label}</p>
+                      <p className="text-[10px] text-white/55 truncate">{item.detail}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 ${
+                      item.ok ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Per-Song Sync Offset Nudge (-2.0s to +2.0s) */}
+            <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-white/80">Per-Song Sync Offset</span>
+                <span className="font-mono font-bold text-[#FF5500]">
+                  {syncOffsetMs >= 0 ? `+${(syncOffsetMs / 1000).toFixed(2)}s` : `${(syncOffsetMs / 1000).toFixed(2)}s`}
+                </span>
+              </div>
+              <input
+                type="range"
+                aria-label="Per-Song Sync Offset"
+                min={-2000}
+                max={2000}
+                step={50}
+                value={syncOffsetMs}
+                onChange={e => nudgeSync(Number(e.target.value))}
+                className="w-full accent-[#FF5500] cursor-pointer"
+              />
+              <div className="flex items-center justify-between gap-1.5">
+                <button
+                  onClick={() => nudgeSync(syncOffsetMs - 100, true)}
+                  className="flex-1 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-mono"
+                >
+                  -100ms
+                </button>
+                <button
+                  onClick={() => nudgeSync(0, true)}
+                  className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>0ms</span>
+                </button>
+                <button
+                  onClick={() => nudgeSync(syncOffsetMs + 100, true)}
+                  className="flex-1 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-mono"
+                >
+                  +100ms
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {openPopover === 'size' && (
+          <div className="absolute top-full right-3 mt-2 w-[300px] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-2.5 z-50">
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-bold">Text Size Scale</span>
+              <span className="font-mono text-white/85">{clampTextScalePct(localSettings.textScalePct)}%</span>
+            </div>
+            <input
+              type="range"
+              min={60}
+              max={160}
+              step={2}
+              value={clampTextScalePct(localSettings.textScalePct)}
+              onChange={e => update('textScalePct', Number(e.target.value), true)}
+              className="w-full accent-[#FF5500] cursor-pointer"
+            />
+            <div className="flex justify-between gap-1.5">
+              {[80, 100, 120, 140].map(pct => (
+                <button
+                  key={pct}
+                  onClick={() => update('textScalePct', pct)}
+                  className="flex-1 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-mono"
+                >
+                  {pct}%
+                </button>
+              ))}
+              <button
+                onClick={() => update('textScalePct', 100)}
+                className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[11px] font-semibold"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        )}
+
+        {openPopover === 'font' && (
+          <div className="absolute top-full right-3 mt-2 w-[340px] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-2 z-50">
+            <span className="text-xs font-bold block">7 Curated Typefaces</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {CURATED_FONTS.map(f => {
+                const active = (localSettings.fontFamily || 'sf_sans') === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => update('fontFamily', f.id)}
+                    className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-left transition-colors ${
+                      active ? 'bg-white/20 text-white border border-white/30' : 'bg-white/5 text-white/75 hover:bg-white/10'
+                    }`}
+                  >
+                    <span className="text-base font-bold w-6 text-center" style={{ fontFamily: f.stack }}>
+                      {f.sample}
+                    </span>
+                    <span className="text-[11px] font-semibold truncate">{f.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {openPopover === 'screen' && (
+          <div className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-3 z-50">
+            <span className="text-xs font-bold block">Overlays, Displays & Power</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {([
+                { key: 'lyricsOverlayEnabled', label: 'Desktop Lyrics' },
+                { key: 'edgeGlowEnabled', label: 'Lumn Edge Glow' },
+                { key: 'stageModeEnabled', label: 'Stage Wallpaper' },
+                { key: 'keepScreenAwake', label: 'Keep Screen Awake' },
+              ] as const).map(item => {
+                const on =
+                  item.key === 'edgeGlowEnabled'
+                    ? Boolean(localSettings.edgeGlowEnabled && localSettings.edgeGlowMode !== 'off')
+                    : Boolean(localSettings[item.key]);
+                return (
+                  <button
+                    key={item.key}
+                    onClick={() => {
+                      if (item.key === 'edgeGlowEnabled') {
+                        const nextOn = !on;
+                        commitSettings({
+                          ...localSettings,
+                          edgeGlowEnabled: nextOn,
+                          beatGlowEnabled: nextOn,
+                          edgeGlowMode: nextOn
+                            ? (localSettings.edgeGlowMode && localSettings.edgeGlowMode !== 'off'
+                                ? localSettings.edgeGlowMode
+                                : 'music_sync')
+                            : 'off',
+                        });
+                      } else {
+                        update(item.key, !on);
+                      }
+                    }}
+                    className={`flex items-center justify-between px-2.5 py-2 rounded-xl text-[11px] font-medium border ${
+                      on ? 'bg-white/15 border-white/25 text-white' : 'bg-white/5 border-white/10 text-white/55'
+                    }`}
+                  >
+                    <span className="truncate">{item.label}</span>
+                    <span className={`w-2 h-2 rounded-full ${on ? 'bg-[#FF5500]' : 'bg-white/25'}`} />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-semibold text-white/50 uppercase">Monitors</span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['all', 'primary', 'custom'] as MonitorSelectionMode[]).map(m => (
+                  <button
+                    key={m}
+                    onClick={() => update('monitorSelection', m)}
+                    className={`py-1 rounded-lg text-[11px] font-semibold capitalize ${
+                      localSettings.monitorSelection === m ? 'bg-white/20 text-white border border-white/30' : 'bg-white/5 text-white/60'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              {localSettings.monitorSelection === 'custom' && displays.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {displays.map(d => {
+                    const checked = localSettings.enabledMonitors.includes(d.name);
+                    return (
+                      <button
+                        key={d.name}
+                        onClick={() => {
+                          const next = checked
+                            ? localSettings.enabledMonitors.filter(n => n !== d.name)
+                            : [...localSettings.enabledMonitors, d.name];
+                          update('enabledMonitors', next);
+                        }}
+                        className={`px-2 py-0.5 rounded-full text-[10px] border ${
+                          checked ? 'bg-white/20 border-white/30 text-white' : 'bg-white/5 border-white/10 text-white/55'
+                        }`}
+                      >
+                        {d.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-semibold text-white/50 uppercase">Now Playing Widget</span>
+              <div className="grid grid-cols-4 gap-1">
+                {([
+                  { id: 'none', label: 'None' },
+                  { id: 'minimal_pill', label: 'Pill' },
+                  { id: 'vinyl_corner', label: 'Vinyl' },
+                  { id: 'top_island', label: 'Island' },
+                ] as { id: NowPlayingWidgetStyle; label: string }[]).map(w => (
+                  <button
+                    key={w.id}
+                    onClick={() => update('nowPlayingWidget', w.id)}
+                    className={`py-1 rounded-lg text-[10px] font-semibold ${
+                      (localSettings.nowPlayingWidget ?? 'minimal_pill') === w.id
+                        ? 'bg-white/20 text-white border border-white/30'
+                        : 'bg-white/5 text-white/55'
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {openPopover === 'aesthetics' && (
+          <div className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-3 z-50">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold">Aesthetics & Edge Lighting</span>
+              <button
+                onClick={() => update('matchAlbumCover', localSettings.matchAlbumCover === false)}
+                className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/10"
+              >
+                {localSettings.matchAlbumCover !== false ? 'Album Match: ON' : 'Custom Colors'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1">
+              {(['aura', 'album', 'black', 'white'] as BackgroundMode[]).map(bg => (
+                <button
+                  key={bg}
+                  onClick={() => update('background', bg)}
+                  className={`py-1 rounded-lg text-[11px] font-semibold capitalize ${
+                    localSettings.background === bg ? 'bg-white/20 text-white border border-white/30' : 'bg-white/5 text-white/55'
+                  }`}
+                >
+                  {bg}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-white/5 text-[10px] cursor-pointer">
+                <span>Lyric</span>
+                <input
+                  type="color"
+                  value={localSettings.lyricColor || '#FFFFFF'}
+                  onChange={e => commitSettings({ ...localSettings, matchAlbumCover: false, lyricColor: e.target.value }, true)}
+                  className="w-4 h-4 bg-transparent border-0 p-0 cursor-pointer"
+                />
+              </label>
+              <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-white/5 text-[10px] cursor-pointer">
+                <span>Highlight</span>
+                <input
+                  type="color"
+                  value={localSettings.highlightColor || '#FF5500'}
+                  onChange={e => commitSettings({ ...localSettings, matchAlbumCover: false, highlightColor: e.target.value }, true)}
+                  className="w-4 h-4 bg-transparent border-0 p-0 cursor-pointer"
+                />
+              </label>
+              <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-white/5 text-[10px] cursor-pointer">
+                <span>Secondary</span>
+                <input
+                  type="color"
+                  value={localSettings.secondaryColor || '#B8C4D4'}
+                  onChange={e => commitSettings({ ...localSettings, matchAlbumCover: false, secondaryColor: e.target.value }, true)}
+                  className="w-4 h-4 bg-transparent border-0 p-0 cursor-pointer"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex justify-between text-[10px] text-white/65">
+                <span className="flex items-center gap-1"><SlidersHorizontal className="w-3 h-3" /> Edge Glow Mode</span>
+                <span>{localSettings.edgeBrightness ?? 100}%</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {(['music_sync', 'default', 'idle', 'off'] as const).map(gm => (
+                  <button
+                    key={gm}
+                    onClick={() =>
+                      commitSettings({
+                        ...localSettings,
+                        edgeGlowMode: gm,
+                        edgeGlowEnabled: gm !== 'off',
+                        beatGlowEnabled: gm !== 'off',
+                      })
+                    }
+                    className={`py-1 rounded-lg text-[10px] font-semibold ${
+                      (localSettings.edgeGlowMode ?? 'music_sync') === gm ? 'bg-white/20 text-white border border-white/30' : 'bg-white/5 text-white/55'
+                    }`}
+                  >
+                    {gm.replace('_', ' ')}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── Live Preview Stage Viewport ── */}
+      <div className="relative flex-1 min-h-0 rounded-2xl overflow-hidden border border-white/10 bg-black shadow-2xl">
+        {localSettings.background === 'aura' && (
+          <AuraShader palette={previewPalette} spectrum={previewSpectrum} active={!usingDemo || !demoPaused} />
+        )}
+        {localSettings.background === 'album' && (
+          <AlbumCoverBg artworkUrl={previewTrack.artwork_url} palette={previewPalette} spectrum={previewSpectrum} />
+        )}
+        {localSettings.background === 'black' && <div className="absolute inset-0 bg-[#050505]" />}
+        {localSettings.background === 'white' && <div className="absolute inset-0 bg-white" />}
+
+        <BeatGlowRim
+          contained={true}
+          palette={previewPalette}
+          spectrum={previewSpectrum}
+          enabled={localSettings.edgeGlowEnabled && localSettings.edgeGlowMode !== 'off'}
+          active={!usingDemo || !demoPaused}
+          mode={localSettings.edgeGlowMode}
+          gradientMode={localSettings.edgeGradientMode}
+          thickness={localSettings.edgeThickness}
+          blur={localSettings.edgeBlur}
+          brightness={localSettings.edgeBrightness}
+          overrideColors={localSettings.edgeOverrideColors}
+          color1={localSettings.edgeColor1}
+          color2={localSettings.edgeColor2}
+        />
+
+        <LyricsStage
+          lines={previewLyrics}
+          currentTimeMs={currentTimeMs}
+          track={previewTrack}
+          settings={localSettings}
+          palette={previewPalette}
+          spectrum={previewSpectrum}
+          onSeek={sec => {
+            if (usingDemo) setDemoPosSec(sec);
+            else ipcService.seek(sec);
+          }}
+        />
+
+        {/* Mini Demo Transport Overlay */}
+        <div className="absolute bottom-3 left-3 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-xs">
+          <button
+            onClick={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-white"
+            style={{ backgroundColor: previewPalette.accent }}
+            title="Play/Pause Preview"
+          >
+            {previewTrack.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+          </button>
+          <span className="font-semibold truncate max-w-[160px]">{previewTrack.title}</span>
+          <span className="text-white/55 truncate max-w-[120px]">{previewTrack.artist}</span>
+        </div>
+      </div>
+
+      {/* ── Compact Style Tile Grid with Select + Pin to Tray ── */}
+      <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-11 gap-1.5 shrink-0">
+        {STYLE_CARDS.map(card => {
+          const active = localSettings.style === card.id;
+          const pinned = pinnedList.includes(card.id);
+          return (
+            <div
+              key={card.id}
+              className={`relative rounded-xl border p-2 flex flex-col items-center justify-between gap-1.5 transition-colors ${
+                active
+                  ? 'bg-white/20 border-white/35 text-white'
+                  : 'bg-[#14141C] border-white/10 text-white/70 hover:bg-white/10'
+              }`}
+            >
+              <button
+                onClick={() => update('pinnedStyles', togglePinnedStyle(pinnedList, card.id) as LyricStyle[])}
+                title={pinned ? 'Unpin from System Tray' : 'Pin to System Tray'}
+                className={`absolute top-1.5 right-1.5 p-1 rounded-md transition-colors ${
+                  pinned ? 'text-[#FF5500] bg-white/10' : 'text-white/30 hover:text-white/75'
+                }`}
+              >
+                <Pin className="w-3 h-3" />
+              </button>
+
+              <button
+                onClick={() => update('style', card.id)}
+                className="w-full flex flex-col items-center justify-center pt-1 pb-0.5 gap-1"
+              >
+                <span style={active ? { color: palette.accent } : undefined}>{card.icon}</span>
+                <span className="text-[11px] font-semibold truncate max-w-full">{card.label}</span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

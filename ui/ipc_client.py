@@ -93,6 +93,13 @@ class AuraStageIpcClient:
             "active_capture": False,
         }
 
+    def get_diagnostics(self) -> Optional[Dict[str, Any]]:
+        """Fetch MPRIS, lyrics sync mode, and audio diagnostics from daemon (None if unsupported/offline)."""
+        resp = self.send_request("get_diagnostics")
+        if resp.get("status") == "ok" and isinstance(resp.get("data"), dict):
+            return resp["data"]
+        return None
+
     def get_weather(self) -> Optional[Dict[str, Any]]:
         """Fetch cached weather forecast."""
         resp = self.send_request("get_weather")

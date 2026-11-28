@@ -50,6 +50,7 @@ pub enum IpcRequest {
     PlayerAction(String), // "play_pause", "next", "previous"
     SeekDelta(f64),
     SetVolume(f64),
+    GetDiagnostics,
     PlaySound { key_type: String }, // "down", "up"
 }
 
@@ -338,11 +339,13 @@ async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> R
                 let current_line = ctx.lyrics.current_line(track.position).await;
                 let raw_lrc = ctx.lyrics.raw_lrc().await;
                 let lyricsfile = ctx.lyrics.lyricsfile().await;
+                let lyrics_sync_mode = ctx.lyrics.sync_mode().await;
                 IpcResponse::Ok(serde_json::json!({
                     "current_line": current_line,
                     "position": track.position,
                     "raw_lrc": raw_lrc,
                     "lyricsfile": lyricsfile,
+                    "lyrics_sync_mode": lyrics_sync_mode,
                 }))
             } else {
                 IpcResponse::Ok(serde_json::json!({
@@ -350,8 +353,28 @@ async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> R
                     "position": 0.0,
                     "raw_lrc": null,
                     "lyricsfile": null,
+                    "lyrics_sync_mode": "none",
                 }))
             }
+        }
+        IpcRequest::GetDiagnostics => {
+            let state = ctx.state_rx.borrow().clone();
+            let beat = ctx.beat_rx.borrow().clone();
+            // Non-blocking read of cached lyrics status (never stalls UDS IPC behind HTTP retries)
+            let lyrics_sync_mode = if state.track.is_some() {
+                ctx.lyrics.sync_mode().await
+            } else {
+                "none"
+            };
+            let track = state.track.as_ref();
+            IpcResponse::Ok(serde_json::json!({
+                "player_connected": state.player_connected,
+                "mpris_player_name": track.map(|t| t.source.clone()).unwrap_or_default(),
+                "track_title": track.and_then(|t| t.title.clone()).unwrap_or_default(),
+                "track_artist": track.and_then(|t| t.artist.clone()).unwrap_or_default(),
+                "lyrics_sync_mode": lyrics_sync_mode,
+                "audio_capture_active": beat.active_capture,
+            }))
         }
         IpcRequest::GetBeat => {
             let beat = ctx.beat_rx.borrow().clone();

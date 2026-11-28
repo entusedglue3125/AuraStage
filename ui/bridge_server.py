@@ -76,7 +76,13 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "highlightColor": "#FF5500",
     "secondaryColor": "#B8C4D4",
     "nowPlayingWidget": "minimal_pill",
+    # Phase 5 – Pinned Tray Styles & Per-Song Sync Offset Nudge
+    "pinnedStyles": ["big_words", "ship", "branches", "bubble"],
+    "syncOffsetMs": 0,
+    "syncOffsetTrackKey": "",
 }
+
+_open_preview_callbacks: List[Callable[[], None]] = []
 
 _settings_lock = threading.RLock()
 _daemon_forward_lock = threading.Lock()
@@ -106,6 +112,23 @@ def register_settings_change_callback(cb: Callable[[Dict[str, Any]], None]) -> N
         with _callbacks_lock:
             if cb not in _settings_callbacks:
                 _settings_callbacks.append(cb)
+
+
+def register_open_preview_callback(cb: Callable[[], None]) -> None:
+    if callable(cb):
+        with _callbacks_lock:
+            if cb not in _open_preview_callbacks:
+                _open_preview_callbacks.append(cb)
+
+
+def trigger_open_preview() -> None:
+    with _callbacks_lock:
+        cbs = list(_open_preview_callbacks)
+    for cb in cbs:
+        try:
+            cb()
+        except Exception:
+            pass
 
 
 def set_displays(monitors: List[Dict[str, Any]]) -> None:
@@ -327,6 +350,59 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
             ("none", "minimal_pill", "vinyl_corner", "top_island"),
             DEFAULT_MOTION_SETTINGS["nowPlayingWidget"],
         ),
+        # ── Phase 5 Pinned Favorites & Per-Song Sync Offset ────────────────
+        "pinnedStyles": _norm_pinned_styles(data.get("pinnedStyles")),
+        "syncOffsetMs": _norm_int(data.get("syncOffsetMs"), -2000, 2000, DEFAULT_MOTION_SETTINGS["syncOffsetMs"]),
+        "syncOffsetTrackKey": str(data.get("syncOffsetTrackKey") or ""),
+    }
+
+
+def _norm_pinned_styles(raw: Any) -> List[str]:
+    valid_styles = (
+        "big_words", "lines", "lens", "stars", "terminal",
+        "constellation", "flow", "ship", "visual", "branches", "web", "bubble",
+    )
+    if not isinstance(raw, list):
+        return list(DEFAULT_MOTION_SETTINGS["pinnedStyles"])
+    seen = []
+    for item in raw:
+        s = str(item)
+        if s in valid_styles and s not in seen:
+            seen.append(s)
+    return seen
+
+
+def build_diagnostics_payload(
+    state: Optional[Dict[str, Any]],
+    lyrics_data: Optional[Dict[str, Any]],
+    beat_data: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Assemble live MPRIS, metadata, lyrics precision, and audio capture diagnostics."""
+    state = state or {}
+    lyrics_data = lyrics_data or {}
+    beat_data = beat_data or {}
+    track = state.get("track") if isinstance(state.get("track"), dict) else {}
+    title = str(track.get("title") or "")
+    artist = str(track.get("artist") or "")
+    src = str(track.get("source") or "")
+    player_connected = bool(state.get("player_connected")) or bool(src.startswith("org.mpris.MediaPlayer2."))
+
+    sync_mode = str(lyrics_data.get("lyrics_sync_mode") or "")
+    if sync_mode not in ("word_sync", "line_sync", "plain", "none"):
+        if lyrics_data.get("lyricsfile"):
+            sync_mode = "word_sync"
+        elif lyrics_data.get("raw_lrc"):
+            sync_mode = "line_sync"
+        else:
+            sync_mode = "none"
+
+    return {
+        "playerConnected": player_connected,
+        "mprisPlayerName": src,
+        "trackTitle": title,
+        "trackArtist": artist,
+        "lyricsSyncMode": sync_mode,
+        "audioCaptureActive": bool(beat_data.get("active_capture", False)),
     }
 
 
@@ -363,38 +439,42 @@ def load_motion_settings() -> Dict[str, Any]:
 
 def forward_settings_to_daemon(motion_settings: Dict[str, Any]):
     """Forward compatible settings subset to aurastaged using its snake_case schema."""
-    try:
-        ipc = AuraStageIpcClient()
-        if not ipc.is_daemon_running():
-            return
-        daemon_settings = ipc.get_settings() or {}
-        daemon_style = motion_settings["style"]
-        if daemon_style not in ("big_words", "lines", "lens", "stars", "terminal"):
-            daemon_style = "big_words"
-        daemon_settings.update({
-            "island_shape": motion_settings["islandShape"],
-            "island_look": motion_settings["islandLook"],
-            "lyrics_style": daemon_style,
-            "beat_glow_enabled": motion_settings["beatGlowEnabled"],
-            "edge_glow_enabled": motion_settings["edgeGlowEnabled"],
-            "lyrics_overlay_enabled": motion_settings["lyricsOverlayEnabled"],
-            "stage_mode_enabled": motion_settings["stageModeEnabled"],
-            "keep_screen_awake": motion_settings["keepScreenAwake"],
-            "monitor_selection": motion_settings["monitorSelection"],
-            "enabled_monitors": motion_settings["enabledMonitors"],
-            "font_family": motion_settings["fontFamily"],
-            "text_scale_pct": motion_settings["textScalePct"],
-            "match_album_cover": motion_settings["matchAlbumCover"],
-            "lyric_color": motion_settings["lyricColor"],
-            "highlight_color": motion_settings["highlightColor"],
-            "secondary_color": motion_settings["secondaryColor"],
-            "now_playing_widget": motion_settings["nowPlayingWidget"],
-            "desktop_mode": motion_settings["turntableMode"],
-            "weather_enabled": motion_settings["weatherEnabled"],
-        })
-        ipc.save_settings(daemon_settings)
-    except Exception:
-        pass
+    with _daemon_forward_lock:
+        try:
+            ipc = AuraStageIpcClient()
+            if not ipc.is_daemon_running():
+                return
+            daemon_settings = ipc.get_settings() or {}
+            daemon_style = motion_settings["style"]
+            if daemon_style not in ("big_words", "lines", "lens", "stars", "terminal"):
+                daemon_style = "big_words"
+            daemon_settings.update({
+                "island_shape": motion_settings["islandShape"],
+                "island_look": motion_settings["islandLook"],
+                "lyrics_style": daemon_style,
+                "beat_glow_enabled": motion_settings["beatGlowEnabled"],
+                "edge_glow_enabled": motion_settings["edgeGlowEnabled"],
+                "lyrics_overlay_enabled": motion_settings["lyricsOverlayEnabled"],
+                "stage_mode_enabled": motion_settings["stageModeEnabled"],
+                "keep_screen_awake": motion_settings["keepScreenAwake"],
+                "monitor_selection": motion_settings["monitorSelection"],
+                "enabled_monitors": motion_settings["enabledMonitors"],
+                "font_family": motion_settings["fontFamily"],
+                "text_scale_pct": motion_settings["textScalePct"],
+                "match_album_cover": motion_settings["matchAlbumCover"],
+                "lyric_color": motion_settings["lyricColor"],
+                "highlight_color": motion_settings["highlightColor"],
+                "secondary_color": motion_settings["secondaryColor"],
+                "now_playing_widget": motion_settings["nowPlayingWidget"],
+                "pinned_styles": motion_settings["pinnedStyles"],
+                "sync_offset_ms": motion_settings["syncOffsetMs"],
+                "sync_offset_track_key": motion_settings["syncOffsetTrackKey"],
+                "desktop_mode": motion_settings["turntableMode"],
+                "weather_enabled": motion_settings["weatherEnabled"],
+            })
+            ipc.save_settings(daemon_settings)
+        except Exception:
+            pass
 
 
 def save_motion_settings(raw_settings: Dict[str, Any]) -> Dict[str, Any]:
@@ -1162,6 +1242,32 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, {"status": "ok", "data": ipc.get_lyrics()})
             return
 
+        if parsed.path == "/api/diagnostics":
+            ipc = AuraStageIpcClient()
+            diag = ipc.get_diagnostics()
+            if isinstance(diag, dict) and "player_connected" in diag:
+                payload = {
+                    "playerConnected": bool(diag.get("player_connected", False)),
+                    "mprisPlayerName": str(diag.get("mpris_player_name") or ""),
+                    "trackTitle": str(diag.get("track_title") or ""),
+                    "trackArtist": str(diag.get("track_artist") or ""),
+                    "lyricsSyncMode": str(diag.get("lyrics_sync_mode") or "none"),
+                    "audioCaptureActive": bool(diag.get("audio_capture_active", False)),
+                }
+            else:
+                payload = build_diagnostics_payload(ipc.get_state(), ipc.get_lyrics(), ipc.get_beat())
+            self._send_json(200, {"status": "ok", "diagnostics": payload})
+            return
+
+        if parsed.path == "/api/sync-offset":
+            s = load_motion_settings()
+            self._send_json(200, {
+                "status": "ok",
+                "syncOffsetMs": s["syncOffsetMs"],
+                "syncOffsetTrackKey": s["syncOffsetTrackKey"],
+            })
+            return
+
         if parsed.path == "/api/island_pos":
             self._send_json(200, {"status": "ok", "pos": get_island_pos()})
             return
@@ -1174,6 +1280,20 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
+
+        if parsed.path == "/api/sync-offset":
+            content_length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(content_length)
+            try:
+                data = json.loads(body.decode("utf-8"))
+                updated = save_motion_settings({
+                    "syncOffsetMs": data.get("syncOffsetMs", 0),
+                    "syncOffsetTrackKey": data.get("syncOffsetTrackKey", ""),
+                })
+                self._send_json(200, {"status": "ok", "settings": updated})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
 
         if parsed.path == "/api/settings":
             content_length = int(self.headers.get("Content-Length", 0))
@@ -1232,6 +1352,8 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 elif action == "eval_js" and payload is not None:
                     script = payload if isinstance(payload, str) else payload.get("script", "")
                     eval_island_js(script)
+                elif action == "open_preview":
+                    trigger_open_preview()
                 elif action in ["play_pause", "next", "previous"]:
                     ipc = AuraStageIpcClient()
                     ipc.player_action(action)

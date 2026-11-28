@@ -116,6 +116,9 @@ export interface AuraStageMotionSettings {
   highlightColor?: string;
   secondaryColor?: string;
   nowPlayingWidget?: NowPlayingWidgetStyle;
+  pinnedStyles?: LyricStyle[];
+  syncOffsetMs?: number;
+  syncOffsetTrackKey?: string;
 }
 
 export interface WeatherData {

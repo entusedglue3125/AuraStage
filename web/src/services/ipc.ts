@@ -159,7 +159,15 @@ class AuraStageIPCService {
       const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(1000) });
       if (res.ok) {
         const data = await res.json();
-        if (data.track && (data.track.source === 'spotify_mpris' || data.track.artwork_url || data.track.title)) {
+        const isIdlePlaceholder =
+          data.track?.source === 'mpris' &&
+          data.track?.title === 'AuraStage' &&
+          !data.track?.playing;
+        if (
+          data.track &&
+          !isIdlePlaceholder &&
+          (data.track.source === 'spotify_mpris' || data.track.artwork_url || data.track.title)
+        ) {
           this.isSimulation = false;
 
           const remotePos = Number(data.track.position) || 0;
@@ -288,7 +296,7 @@ class AuraStageIPCService {
         playing: this.currentTrack.playing,
         screenLocked: this.currentPowerState.screenLocked,
         documentHidden,
-        isPreview: this.isPreviewView,
+        isPreview: false,
       });
 
     if (!active) {
@@ -304,7 +312,7 @@ class AuraStageIPCService {
     }
 
     this.playbackClock.setPlaying(true);
-    this.playbackClock.setLoop(this.isSimulation || this.isPreviewView);
+    this.playbackClock.setLoop(this.isSimulation);
 
     if (this.tickRafId !== null) {
       return;
@@ -326,7 +334,7 @@ class AuraStageIPCService {
           playing: this.currentTrack.playing,
           screenLocked: this.currentPowerState.screenLocked,
           documentHidden: hidden,
-          isPreview: this.isPreviewView,
+          isPreview: false,
         })
       ) {
         this.tickRafId = null;
@@ -393,6 +401,35 @@ class AuraStageIPCService {
       }
     } catch {}
     return [];
+  }
+
+  public async getDiagnostics(): Promise<{
+    playerConnected: boolean;
+    mprisPlayerName: string;
+    trackTitle: string;
+    trackArtist: string;
+    lyricsSyncMode: 'word_sync' | 'line_sync' | 'plain' | 'none';
+    audioCaptureActive: boolean;
+  }> {
+    try {
+      const res = await fetch('http://127.0.0.1:8765/api/diagnostics', {
+        signal: AbortSignal.timeout(1000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.diagnostics && typeof data.diagnostics === 'object') {
+          return data.diagnostics;
+        }
+      }
+    } catch {}
+    return {
+      playerConnected: false,
+      mprisPlayerName: '',
+      trackTitle: '',
+      trackArtist: '',
+      lyricsSyncMode: 'none',
+      audioCaptureActive: false,
+    };
   }
 
   public onTrackChange(cb: TrackCallback): () => void {
@@ -539,6 +576,19 @@ class AuraStageIPCService {
 
   public resetIsland(): void {
     this.sendHttpCommand('reset_island');
+  }
+
+  public openPreviewWindow(): void {
+    this.sendHttpCommand('open_preview');
+  }
+
+  public saveSyncOffset(syncOffsetMs: number, syncOffsetTrackKey: string): void {
+    fetch('http://127.0.0.1:8765/api/sync-offset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ syncOffsetMs, syncOffsetTrackKey }),
+      signal: AbortSignal.timeout(1000),
+    }).catch(() => {});
   }
 
   public async getIslandPos(): Promise<{ x: number; y: number } | null> {

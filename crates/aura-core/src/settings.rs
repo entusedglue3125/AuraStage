@@ -75,6 +75,15 @@ fn default_now_playing_widget() -> String {
     "minimal_pill".to_string()
 }
 
+fn default_pinned_styles() -> Vec<String> {
+    vec![
+        "big_words".to_string(),
+        "ship".to_string(),
+        "branches".to_string(),
+        "bubble".to_string(),
+    ]
+}
+
 /// Full settings schema.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -111,6 +120,12 @@ pub struct AuraStageSettings {
     pub secondary_color: String,
     #[serde(default = "default_now_playing_widget")]
     pub now_playing_widget: String,
+    #[serde(default = "default_pinned_styles")]
+    pub pinned_styles: Vec<String>,
+    #[serde(default)]
+    pub sync_offset_ms: i32,
+    #[serde(default)]
+    pub sync_offset_track_key: String,
     pub desktop_mode: DesktopMode,
     pub desktop_widget_visible: bool,
     pub face_unlock_enabled: bool,
@@ -144,6 +159,9 @@ impl Default for AuraStageSettings {
             highlight_color: default_highlight_color(),
             secondary_color: default_secondary_color(),
             now_playing_widget: default_now_playing_widget(),
+            pinned_styles: default_pinned_styles(),
+            sync_offset_ms: 0,
+            sync_offset_track_key: String::new(),
             desktop_mode: DesktopMode::Turntable,
             desktop_widget_visible: false,
             face_unlock_enabled: false,
@@ -227,5 +245,7 @@ mod tests {
         assert_eq!(parsed.text_scale_pct, 100);
         assert!(parsed.match_album_cover);
         assert_eq!(parsed.now_playing_widget, "minimal_pill");
+        assert_eq!(parsed.pinned_styles, default_pinned_styles());
+        assert_eq!(parsed.sync_offset_ms, 0);
     }
 }
