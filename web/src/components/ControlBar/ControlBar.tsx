@@ -5,6 +5,7 @@ import {
   GitBranch,
   Layers,
   MessageCircle,
+  Power,
   Radar,
   Sliders,
   Sparkles,
@@ -189,7 +190,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   return (
     <div
       onClick={handleRequestClose}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-3 bg-black/60 backdrop-blur-sm select-none transition-opacity duration-[300ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-3 bg-black/45 select-none transition-opacity duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
     >
@@ -834,12 +835,22 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           </div>
         </div>
 
-        {/* Footer: Instant-Apply Studio & Done */}
+        {/* Footer: Quit App, Instant-Apply Studio & Done */}
         <div className="px-5 py-2.5 flex items-center justify-between border-t border-white/10 bg-[#0E0E14] shrink-0">
-          <span className="text-[11px] text-white/50">Instant-apply enabled</span>
+          <button
+            onClick={() => ipcService.quitApp()}
+            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-red-300 bg-red-500/15 hover:bg-red-500/30 border border-red-400/25 flex items-center gap-1.5 transition-colors"
+            title="Close & Quit AuraStage"
+          >
+            <Power className="w-3.5 h-3.5" />
+            <span>Quit App</span>
+          </button>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => ipcService.openPreviewWindow()}
+              onClick={() => {
+                ipcService.openPreviewWindow();
+                handleRequestClose();
+              }}
               className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white/85 bg-white/10 hover:bg-white/20 transition-colors"
             >
               Open Studio

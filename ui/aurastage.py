@@ -37,6 +37,7 @@ from ui.bridge_server import (
     load_motion_settings,
     register_eval_callback,
     register_open_preview_callback,
+    register_quit_callback,
     register_resize_callback,
     register_settings_change_callback,
     save_island_pos,
@@ -552,8 +553,11 @@ def run_webkit_gtk_stage() -> None:
                 island_window.set_size_request(w, h)
                 island_window.set_default_size(w, h)
                 isl_web_view.set_size_request(w, h)
+                island_window.queue_resize()
 
                 if isl_xid and disp and x11:
+                    x11.XResizeWindow(disp, isl_xid, int(w), int(h))
+                    x11.XFlush(disp)
                     m_obj = get_x11_manager()
                     live_pos = m_obj.get_window_root_pos(isl_xid) if m_obj else None
                     if live_pos:
@@ -727,6 +731,7 @@ def run_webkit_gtk_stage() -> None:
             return False
 
         register_open_preview_callback(lambda: GLib.idle_add(open_preview_window))
+        register_quit_callback(lambda: GLib.idle_add(lambda: (awake_ctrl.release(), application.quit(), False)[-1]))
 
         def on_tray_action(action: str, payload: Any = None) -> None:
             def _run_action() -> bool:
@@ -909,7 +914,7 @@ def run_webkit_gtk_stage() -> None:
                 if isl_xid:
                     x11.XRaiseWindow(disp, isl_xid)
                 x11.XFlush(disp)
-            if isl_xid and startup_settled[0]:
+            if isl_xid and startup_settled[0] and compact_anchor[0] is None:
                 m_obj = get_x11_manager()
                 if m_obj and not getattr(m_obj, "_is_dragging", False):
                     live_pos = m_obj.get_window_root_pos(isl_xid)
@@ -918,9 +923,6 @@ def run_webkit_gtk_stage() -> None:
             return True
 
         GLib.timeout_add_seconds(3, maintain_layers)
-
-    def _on_shutdown(_app):
-        stop_event.set() if "stop_event" in locals() else None
 
     app.connect("activate", on_activate)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (app.quit(), False)[-1])

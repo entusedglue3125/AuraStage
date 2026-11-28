@@ -191,7 +191,11 @@ export const App: React.FC = () => {
   // Global Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't intercept if typing inside an input
+      if (e.key === 'Escape') {
+        setIslandMode('compact');
+        return;
+      }
+      // Don't intercept other shortcuts if typing/scrubbing inside an input
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
       if (e.code === 'Space') {
@@ -211,8 +215,6 @@ export const App: React.FC = () => {
         } else {
           ipcService.seek(Math.max(0, trackPosRef.current - 5));
         }
-      } else if (e.key === 'Escape') {
-        setIslandMode('compact');
       } else if (e.key === 'e' || e.key === 'E') {
         setIslandMode(prev => (prev === 'expanded' ? 'compact' : 'expanded'));
       } else if (e.key === 's' || e.key === 'S') {

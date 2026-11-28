@@ -9,6 +9,7 @@ import {
   Music2,
   Pause,
   Play,
+  Power,
   RotateCcw,
   RotateCw,
   Settings,
@@ -425,6 +426,14 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                   className="p-1.5 rounded-full hover:bg-white/10 text-white/50 hover:text-white transition-colors"
                 >
                   <Settings className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  onClick={() => ipcService.quitApp()}
+                  title="Quit AuraStage"
+                  className="p-1.5 rounded-full hover:bg-red-500/20 text-white/45 hover:text-red-300 transition-colors"
+                >
+                  <Power className="w-3.5 h-3.5" />
                 </button>
 
                 <button

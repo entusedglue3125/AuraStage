@@ -22,6 +22,7 @@ import {
   Pause,
   Pin,
   Play,
+  Power,
   Radar,
   RotateCcw,
   SlidersHorizontal,
@@ -309,6 +310,14 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
               </button>
             );
           })}
+          <button
+            onClick={() => ipcService.quitApp()}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-500/15 text-red-300 hover:bg-red-500/30 border border-red-400/25 transition-colors"
+            title="Quit AuraStage"
+          >
+            <Power className="w-3.5 h-3.5" />
+            <span>Quit</span>
+          </button>
         </div>
 
         {/* ── Popover Panels ── */}

@@ -83,6 +83,7 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
 }
 
 _open_preview_callbacks: List[Callable[[], None]] = []
+_quit_callbacks: List[Callable[[], None]] = []
 
 _settings_lock = threading.RLock()
 _daemon_forward_lock = threading.Lock()
@@ -124,6 +125,23 @@ def register_open_preview_callback(cb: Callable[[], None]) -> None:
 def trigger_open_preview() -> None:
     with _callbacks_lock:
         cbs = list(_open_preview_callbacks)
+    for cb in cbs:
+        try:
+            cb()
+        except Exception:
+            pass
+
+
+def register_quit_callback(cb: Callable[[], None]) -> None:
+    if callable(cb):
+        with _callbacks_lock:
+            if cb not in _quit_callbacks:
+                _quit_callbacks.append(cb)
+
+
+def trigger_quit() -> None:
+    with _callbacks_lock:
+        cbs = list(_quit_callbacks)
     for cb in cbs:
         try:
             cb()
@@ -1354,6 +1372,8 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     eval_island_js(script)
                 elif action == "open_preview":
                     trigger_open_preview()
+                elif action == "quit":
+                    trigger_quit()
                 elif action in ["play_pause", "next", "previous"]:
                     ipc = AuraStageIpcClient()
                     ipc.player_action(action)

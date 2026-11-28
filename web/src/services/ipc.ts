@@ -582,6 +582,10 @@ class AuraStageIPCService {
     this.sendHttpCommand('open_preview');
   }
 
+  public quitApp(): void {
+    this.sendHttpCommand('quit');
+  }
+
   public saveSyncOffset(syncOffsetMs: number, syncOffsetTrackKey: string): void {
     fetch('http://127.0.0.1:8765/api/sync-offset', {
       method: 'POST',

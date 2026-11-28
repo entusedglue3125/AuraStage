@@ -109,6 +109,33 @@ class Phase5TrayDiagnosticsTests(unittest.TestCase):
         self.assertEqual(parsed["syncOffsetMs"], -150)
         self.assertEqual(parsed["syncOffsetTrackKey"], "Song::Artist")
 
+    def test_post_command_quit_invokes_quit_callback(self):
+        called = []
+        cb = lambda: called.append(True)
+        bridge_server.register_quit_callback(cb)
+
+        class DummyPostHandler(bridge_server.AuraStageBridgeHandler):
+            def __init__(self, body_bytes):
+                self.path = "/api/command"
+                self.headers = {"Content-Length": str(len(body_bytes))}
+                self.rfile = io.BytesIO(body_bytes)
+                self.status_code = None
+                self.body_bytes = b""
+
+            def _send_json(self, status, payload):
+                self.status_code = status
+                self.body_bytes = json.dumps(payload).encode("utf-8")
+
+        try:
+            handler = DummyPostHandler(json.dumps({"action": "quit"}).encode("utf-8"))
+            handler.do_POST()
+            self.assertEqual(handler.status_code, 200)
+            self.assertEqual(called, [True])
+        finally:
+            with bridge_server._callbacks_lock:
+                if cb in bridge_server._quit_callbacks:
+                    bridge_server._quit_callbacks.remove(cb)
+
 
 if __name__ == "__main__":
     unittest.main()
