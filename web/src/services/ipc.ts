@@ -2,6 +2,7 @@ import { AudioSpectrum, ColorPalette, DisplayInfo, LyricLine, AuraStageMotionSet
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './demoData';
 import { parseAndInterpolateLRC } from './interpolator';
 import { shouldTickAnimation } from './overlayMode';
+import { PlaybackClock } from './playbackClock';
 
 /**
  * AuraStage: IPC Client & Simulation Bridge
@@ -39,11 +40,17 @@ class AuraStageIPCService {
   private spectrumListeners: Set<SpectrumCallback> = new Set();
   private settingsListeners: Set<SettingsCallback> = new Set();
   private powerListeners: Set<PowerStateCallback> = new Set();
-  private tickTimerId: number | null = null;
+  private tickRafId: number | null = null;
   private pollTimerId: number | null = null;
   private lastTime = performance.now();
   private lastSpectrumTime = 0;
   private lastBeatFetchTime = 0;
+  private playbackClock = new PlaybackClock({
+    trackKey: `${DEMO_TRACK.title}::${DEMO_TRACK.artist}`,
+    positionMs: 0,
+    durationMs: DEMO_TRACK.duration * 1000,
+    playing: false,
+  });
   private liveBeatFrame: { bass: number; mid: number; treble: number; beat_env: number; amplitude: number; active_capture: boolean } | null = null;
   private beatFetchInFlight = false;
 
@@ -53,6 +60,8 @@ class AuraStageIPCService {
       : null;
   private readonly isPreviewView = this.viewParam === 'preview';
   private readonly isIslandView = this.viewParam === 'island';
+
+  private readonly onVisibilityChange = () => this.syncLoopActivity();
 
   constructor() {
     this.detectEnvironment();
@@ -65,12 +74,12 @@ class AuraStageIPCService {
         });
       };
       if (typeof document !== 'undefined') {
-        document.addEventListener('visibilitychange', () => this.syncLoopActivity());
+        document.addEventListener('visibilitychange', this.onVisibilityChange);
       }
+      // Poll bridge cleanly for MPRIS updates (halts UI timer loops completely when paused/locked)
+      this.pollTimerId = window.setInterval(() => this.pollLocalHttpBridge(), 1000);
     }
     this.syncLoopActivity();
-    // Poll bridge cleanly for MPRIS updates (halts UI timer loops completely when paused/locked)
-    this.pollTimerId = window.setInterval(() => this.pollLocalHttpBridge(), 1000);
   }
 
   private detectEnvironment(): void {
@@ -152,33 +161,34 @@ class AuraStageIPCService {
 
           const remotePos = Number(data.track.position) || 0;
           const remotePlaying = Boolean(data.track.playing);
+          const nextTitle = data.track.title || this.currentTrack.title;
+          const nextArtist = data.track.artist || this.currentTrack.artist;
+          const nextDuration = Number(data.track.duration) || this.currentTrack.duration;
           const metaChanged =
-            this.currentTrack.title !== (data.track.title || this.currentTrack.title) ||
-            this.currentTrack.artist !== (data.track.artist || this.currentTrack.artist) ||
+            this.currentTrack.title !== nextTitle ||
+            this.currentTrack.artist !== nextArtist ||
             this.currentTrack.album !== (data.track.album || this.currentTrack.album) ||
             this.currentTrack.artwork_url !== (data.track.artwork_url || this.currentTrack.artwork_url) ||
             this.currentTrack.playing !== remotePlaying;
 
-          this.currentTrack.title = data.track.title || this.currentTrack.title;
-          this.currentTrack.artist = data.track.artist || this.currentTrack.artist;
+          this.currentTrack.title = nextTitle;
+          this.currentTrack.artist = nextArtist;
           this.currentTrack.album = data.track.album || this.currentTrack.album;
-          this.currentTrack.duration = Number(data.track.duration) || this.currentTrack.duration;
+          this.currentTrack.duration = nextDuration;
           this.currentTrack.artwork_url = data.track.artwork_url || this.currentTrack.artwork_url;
           this.currentTrack.source = data.track.source;
           this.currentTrack.playing = remotePlaying;
 
-          // Phase-locked position tracking:
-          // Snap immediately on pause/seek or when drift exceeds 250ms.
-          // Otherwise gently pull local interpolated position toward Spotify's clock.
-          const drift = Math.abs(this.currentTrack.position - remotePos);
-          let posAdjusted = false;
-          if (!remotePlaying || drift > 0.25) {
-            posAdjusted = drift > 0.05;
-            this.currentTrack.position = remotePos;
-          } else if (drift > 0.03) {
-            this.currentTrack.position += (remotePos - this.currentTrack.position) * 0.35;
-            posAdjusted = true;
-          }
+          // Monotonic VSync clock reconciliation:
+          // Ignores D-Bus jitter <= 80ms, soft-pulls > 80ms, snaps immediately on seek/track change/pause.
+          this.playbackClock.setLoop(false);
+          const posAdjusted = this.playbackClock.reconcileRemote({
+            trackKey: `${nextTitle}::${nextArtist}`,
+            positionMs: remotePos * 1000,
+            durationMs: nextDuration * 1000,
+            playing: remotePlaying,
+          });
+          this.currentTrack.position = this.playbackClock.getPositionMs() / 1000;
 
           if (metaChanged || posAdjusted) {
             this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
@@ -236,6 +246,13 @@ class AuraStageIPCService {
 
   private updateTrackState(track: TrackState): void {
     this.currentTrack = { ...track };
+    this.playbackClock.reconcileRemote({
+      trackKey: `${track.title}::${track.artist}`,
+      positionMs: (track.position || 0) * 1000,
+      durationMs: (track.duration || 0) * 1000,
+      playing: Boolean(track.playing),
+    });
+    this.currentTrack.position = this.playbackClock.getPositionMs() / 1000;
     this.trackListeners.forEach(cb => cb(this.currentTrack));
     this.syncLoopActivity();
   }
@@ -263,45 +280,50 @@ class AuraStageIPCService {
       });
 
     if (!active) {
-      if (this.tickTimerId !== null) {
-        window.clearInterval(this.tickTimerId);
-        this.tickTimerId = null;
+      if (this.tickRafId !== null) {
+        window.cancelAnimationFrame(this.tickRafId);
+        this.tickRafId = null;
       }
+      this.playbackClock.setPlaying(false);
       this.spectrumListeners.forEach(cb =>
         cb({ bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: new Array(16).fill(0.0) })
       );
       return;
     }
 
-    if (this.tickTimerId !== null) {
+    this.playbackClock.setPlaying(true);
+    this.playbackClock.setLoop(this.isSimulation || this.isPreviewView);
+
+    if (this.tickRafId !== null) {
       return;
     }
 
     this.lastTime = performance.now();
     this.lastSpectrumTime = 0;
-    const tickIntervalMs = this.isIslandView ? 66 : 33;
     const spectrumIntervalMs = this.isIslandView ? 80 : 33;
 
-    const tick = () => {
-      const now = performance.now();
-      const deltaSec = Math.min(0.25, (now - this.lastTime) / 1000);
+    const tick = (now: number) => {
+      const deltaMs = Math.max(0, now - this.lastTime);
       this.lastTime = now;
 
       const hidden = typeof document !== 'undefined' && document.hidden;
-      if (!shouldTickAnimation({
-        playing: this.currentTrack.playing,
-        screenLocked: this.currentPowerState.screenLocked,
-        documentHidden: hidden,
-        isPreview: this.isPreviewView,
-      })) {
+      const muted = this.viewParam === 'lyrics' && !this.lyricsOverlayActive;
+      if (
+        muted ||
+        !shouldTickAnimation({
+          playing: this.currentTrack.playing,
+          screenLocked: this.currentPowerState.screenLocked,
+          documentHidden: hidden,
+          isPreview: this.isPreviewView,
+        })
+      ) {
+        this.tickRafId = null;
         this.syncLoopActivity();
         return;
       }
 
-      this.currentTrack.position += deltaSec;
-      if (this.currentTrack.duration > 0 && this.currentTrack.position > this.currentTrack.duration) {
-        this.currentTrack.position = this.isSimulation ? 0 : this.currentTrack.duration;
-      }
+      const nextPosMs = this.playbackClock.tick(deltaMs);
+      this.currentTrack.position = nextPosMs / 1000;
       const snapshot = { ...this.currentTrack };
       this.trackListeners.forEach(cb => cb(snapshot));
 
@@ -335,9 +357,11 @@ class AuraStageIPCService {
         }
         this.spectrumListeners.forEach(cb => cb(spectrum));
       }
+
+      this.tickRafId = window.requestAnimationFrame(tick);
     };
 
-    this.tickTimerId = window.setInterval(tick, tickIntervalMs);
+    this.tickRafId = window.requestAnimationFrame(tick);
   }
 
   public onPowerStateChange(cb: PowerStateCallback): () => void {
@@ -389,6 +413,7 @@ class AuraStageIPCService {
       window.auraBridge.sendCommand('play_pause');
     } else {
       this.currentTrack.playing = !this.currentTrack.playing;
+      this.playbackClock.setPlaying(this.currentTrack.playing);
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
       this.syncLoopActivity();
     }
@@ -399,6 +424,7 @@ class AuraStageIPCService {
     if (window.auraBridge) {
       window.auraBridge.sendCommand('next');
     } else {
+      this.playbackClock.seek(0);
       this.currentTrack.position = 0;
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
     }
@@ -409,6 +435,7 @@ class AuraStageIPCService {
     if (window.auraBridge) {
       window.auraBridge.sendCommand('previous');
     } else {
+      this.playbackClock.seek(0);
       this.currentTrack.position = 0;
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
     }
@@ -417,11 +444,11 @@ class AuraStageIPCService {
 
   public seek(positionSeconds: number): void {
     const clamped = Math.max(0, Math.min(positionSeconds, this.currentTrack.duration));
+    this.playbackClock.seek(clamped * 1000);
+    this.currentTrack.position = clamped;
+    this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
     if (window.auraBridge) {
       window.auraBridge.sendCommand('seek', clamped.toString());
-    } else {
-      this.currentTrack.position = clamped;
-      this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
     }
     this.sendHttpCommand('seek', clamped);
   }
@@ -509,9 +536,12 @@ class AuraStageIPCService {
   }
 
   public destroy(): void {
-    if (this.tickTimerId !== null) {
-      clearInterval(this.tickTimerId);
-      this.tickTimerId = null;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
+    if (this.tickRafId !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(this.tickRafId);
+      this.tickRafId = null;
     }
     if (this.pollTimerId !== null) {
       clearInterval(this.pollTimerId);

@@ -1,13 +1,15 @@
 /**
- * ShipMode — Verci-inspired "Ship" kinetic 3D wall.
+ * ShipMode — Verci-inspired "Ship" kinetic 3D wall with Morphing Highlight Pill.
  *
- * Uses clean merged words (`cleanWords`), stable keys per word index (preserving
- * smooth CSS transform/opacity transitions instead of unmounting), crisp high-contrast
- * Verci cutout box (#F3F7FB / #09101A), and continuous 3D wall drift.
+ * Uses uniform GPU base glyph sizing (zero font-size layout thrashing),
+ * smooth Past -> Active -> Future depth transitions, and a spring-morphed
+ * floating highlight cutout box that glides smoothly from word to word.
  */
-import React, { useMemo } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { resolveActiveLine } from '../../services/lyricMatch';
+import { useMorphingRect } from '../../services/motionRuntime';
+import { computeWordTransitionTargets, type RectBounds } from '../../services/springEngine';
 
 interface ShipModeProps {
   lines: LyricLine[];
@@ -27,6 +29,49 @@ export const ShipMode: React.FC<ShipModeProps> = ({
     [lines, currentTimeMs]
   );
 
+  const wallRef = useRef<HTMLDivElement | null>(null);
+  const activeWordRef = useRef<HTMLSpanElement | null>(null);
+  const [targetPillRect, setTargetPillRect] = useState<RectBounds | null>(null);
+
+  const activeLineIdx = activeInfo?.lineIdx ?? -1;
+  const activeWordIdx = activeInfo?.cleanActiveIdx ?? -1;
+  const activeWordText = activeInfo?.cleanWords[activeWordIdx]?.text ?? '';
+  const activeWordIndent = ((Math.max(0, activeWordIdx) % 3) - 1) * 22;
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = activeWordRef.current;
+      const container = wallRef.current;
+      if (!el || !container || activeWordIdx < 0) {
+        setTargetPillRect(null);
+        return;
+      }
+      let x = 0;
+      let y = 0;
+      let cur: HTMLElement | null = el;
+      while (cur && cur !== container) {
+        x += cur.offsetLeft;
+        y += cur.offsetTop;
+        cur = cur.offsetParent as HTMLElement | null;
+      }
+      setTargetPillRect({
+        x: x + activeWordIndent,
+        y,
+        width: el.offsetWidth,
+        height: el.offsetHeight,
+      });
+    };
+
+    measure();
+    const container = wallRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [activeLineIdx, activeWordIdx, activeWordText, activeWordIndent]);
+
+  const morphedPill = useMorphingRect(targetPillRect);
+
   if (!activeInfo) {
     return (
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -36,9 +81,9 @@ export const ShipMode: React.FC<ShipModeProps> = ({
   }
 
   const { cleanWords, cleanActiveIdx, lineIdx, wordProgress } = activeInfo;
-  const maxVisible = 5;
-  const startIdx = Math.max(0, cleanActiveIdx - (maxVisible - 1));
-  const landedWords = cleanWords.slice(startIdx, cleanActiveIdx + 1);
+  const startIdx = Math.max(0, cleanActiveIdx - 3);
+  const endIdx = Math.min(cleanWords.length - 1, cleanActiveIdx + 1);
+  const visibleWords = cleanWords.slice(startIdx, endIdx + 1);
 
   // Smooth continuous 3D wall drift driven by playback clock
   const t = currentTimeMs * 0.00055;
@@ -47,9 +92,10 @@ export const ShipMode: React.FC<ShipModeProps> = ({
   const driftX = Math.sin(t * 0.5) * 20;
   const driftY = Math.cos(t * 0.65) * 10;
 
-  // Ease-out entrance scale on newly landed active word
-  const popEase = 1 + Math.sin(Math.min(1, wordProgress * 1.4) * Math.PI) * 0.035;
   const accent = palette.accent || '#FF6B2B';
+  const activeTargets = computeWordTransitionTargets('active', wordProgress, 0);
+  const activeScale = activeTargets.scale + (spectrum.bass || 0) * 0.015;
+  const activeTilt = -1.4;
 
   return (
     <div
@@ -57,57 +103,76 @@ export const ShipMode: React.FC<ShipModeProps> = ({
       style={{ zIndex: 10, perspective: '1050px' }}
     >
       <div
-        className="flex flex-col items-center justify-center space-y-2.5"
+        ref={wallRef}
+        className="relative flex flex-col items-center justify-center gap-2.5"
         style={{
           transform: `translate3d(${driftX.toFixed(1)}px, ${driftY.toFixed(1)}px, 0) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg)`,
           transformStyle: 'preserve-3d',
-          transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+          willChange: 'transform',
         }}
       >
-        {landedWords.map((word, offset) => {
+        {/* Spring-morphed highlight cutout box gliding cleanly across words */}
+        {morphedPill && (
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              width: `${morphedPill.width.toFixed(1)}px`,
+              height: `${morphedPill.height.toFixed(1)}px`,
+              transform: `translate3d(${morphedPill.x.toFixed(1)}px, ${morphedPill.y.toFixed(1)}px, 0) rotate(${activeTilt}deg) scale(${activeScale.toFixed(3)})`,
+              backgroundColor: '#F4F7FB',
+              borderRadius: '6px',
+              boxShadow: `0 18px 42px -8px rgba(0,0,0,0.65), 0 0 28px ${accent}48`,
+              pointerEvents: 'none',
+              zIndex: 0,
+              willChange: 'transform, width, height',
+            }}
+          />
+        )}
+
+        {visibleWords.map((word, offset) => {
           const globalIdx = startIdx + offset;
           const isCurrent = globalIdx === cleanActiveIdx;
-          const distFromCurrent = cleanActiveIdx - globalIdx;
+          const isFuture = globalIdx > cleanActiveIdx;
+          const dist = Math.abs(cleanActiveIdx - globalIdx);
+          const role = isCurrent ? 'active' : isFuture ? 'future' : 'past';
+          const targets = computeWordTransitionTargets(role, wordProgress, dist);
+
           const indentPx = ((globalIdx % 3) - 1) * 22;
-          const tiltDeg = isCurrent ? -1.4 : ((globalIdx % 2 === 0 ? -1 : 1) * 1.0);
-          const scale = isCurrent ? popEase + (spectrum.bass || 0) * 0.015 : 1 - distFromCurrent * 0.03;
+          const tiltDeg = isCurrent ? activeTilt : ((globalIdx % 2 === 0 ? -1 : 1) * 1.0);
+          const scale = isCurrent
+            ? activeScale
+            : isFuture
+            ? 0.78
+            : Math.max(0.76, 0.88 - dist * 0.045);
 
           return (
             <div
               key={`${lineIdx}-w-${globalIdx}`}
               className="flex items-center justify-center"
               style={{
-                transform: `translate3d(${indentPx}px, 0, 0) rotate(${tiltDeg}deg) scale(${scale.toFixed(3)})`,
-                opacity: isCurrent ? 1 : Math.max(0.68, 0.94 - distFromCurrent * 0.08),
-                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
+                zIndex: 10,
+                transform: `translate3d(${indentPx}px, ${isFuture ? 8 : isCurrent ? 0 : -4}px, 0) rotate(${tiltDeg}deg) scale(${scale.toFixed(3)})`,
+                opacity: isCurrent ? 1 : isFuture ? 0.5 : Math.max(0.62, targets.opacity + 0.18),
+                filter: targets.blurPx > 0.25 ? `blur(${targets.blurPx.toFixed(1)}px)` : 'none',
+                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out, filter 240ms ease-out',
+                willChange: 'transform, opacity',
               }}
             >
-              {isCurrent ? (
-                <span
-                  className="inline-block font-extrabold tracking-[-0.028em] leading-[1.02] px-4 py-1"
-                  style={{
-                    fontSize: 'clamp(2.8rem, 6.2vw, 5.4rem)',
-                    backgroundColor: '#F4F7FB',
-                    color: '#08101A',
-                    borderRadius: '5px',
-                    boxShadow: `0 18px 42px -8px rgba(0,0,0,0.65), 0 0 28px ${accent}48`,
-                    transition: 'background-color 240ms ease, color 240ms ease',
-                  }}
-                >
-                  {word.text}
-                </span>
-              ) : (
-                <span
-                  className="inline-block font-bold tracking-[-0.022em] leading-[1.05] px-2"
-                  style={{
-                    fontSize: 'clamp(2.3rem, 5.0vw, 4.3rem)',
-                    color: offset === 0 ? '#DCE8F6' : '#F1F6FC',
-                    textShadow: '0 4px 22px rgba(0,0,0,0.75)',
-                  }}
-                >
-                  {word.text}
-                </span>
-              )}
+              <span
+                ref={isCurrent ? activeWordRef : undefined}
+                className="inline-block font-extrabold tracking-[-0.028em] leading-[1.02] px-4 py-1"
+                style={{
+                  fontSize: 'clamp(2.8rem, 6.0vw, 5.2rem)',
+                  color: isCurrent ? '#08101A' : isFuture ? 'rgba(220, 232, 246, 0.72)' : '#F1F6FC',
+                  textShadow: isCurrent ? 'none' : '0 4px 22px rgba(0,0,0,0.75)',
+                  transition: 'color 85ms ease-out',
+                }}
+              >
+                {word.text}
+              </span>
             </div>
           );
         })}

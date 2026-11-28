@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
+import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
+import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
 
 interface LinesModeProps {
   lines: LyricLine[];
@@ -19,20 +20,21 @@ export const LinesMode: React.FC<LinesModeProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const prevLineIdxRef = useRef(-1);
 
-  // Find active line index
+  // Find active line index with subtle visual lead-in
+  const visualTimeMs = currentTimeMs + VISUAL_LEAD_IN_MS;
   const activeLineIdx = useMemo(() => {
     if (!lines || lines.length === 0) return -1;
-    if (currentTimeMs < lines[0].timestamp_ms) return -1;
+    if (visualTimeMs < lines[0].timestamp_ms) return -1;
     let idx = 0;
     for (let i = 0; i < lines.length; i++) {
-      if (currentTimeMs >= lines[i].timestamp_ms) {
+      if (visualTimeMs >= lines[i].timestamp_ms) {
         idx = i;
       } else {
         break;
       }
     }
     return idx;
-  }, [lines, currentTimeMs]);
+  }, [lines, visualTimeMs]);
 
   // Smooth auto-scroll: only scroll when activeLineIdx changes.
   // Uses direct scrollTo with a one-shot lerp to avoid scrollIntoView
@@ -79,11 +81,10 @@ export const LinesMode: React.FC<LinesModeProps> = ({
           const isActive = lIdx === activeLineIdx;
           const distFromActive = Math.abs(lIdx - activeLineIdx);
 
-          // Depth-of-field: sharper active line, progressive blur/fade for others
-          const blurPx = isActive ? 0 : Math.min(8, distFromActive * 2.5);
-          const opacity = isActive ? 1.0 : Math.max(0.15, 0.55 - distFromActive * 0.17);
-          const scale = isActive ? 1.05 : 0.94;
-          const fontSize = isActive ? 'clamp(2.4rem, 5vw, 4.8rem)' : 'clamp(1.8rem, 4vw, 3.8rem)';
+          // Depth-of-field: uniform fixed base glyph size scaled strictly via GPU transforms
+          const blurPx = isActive ? 0 : Math.min(7, distFromActive * 2.2);
+          const opacity = isActive ? 1.0 : Math.max(0.16, 0.56 - distFromActive * 0.16);
+          const scale = isActive ? 1.05 : 0.82;
 
           return (
             <div
@@ -95,26 +96,25 @@ export const LinesMode: React.FC<LinesModeProps> = ({
                 opacity,
                 filter: blurPx > 0 ? `blur(${blurPx}px)` : 'none',
                 transform: `scale(${scale}) translateZ(0)`,
-                // Targeted transitions — not `transition-all` (avoids layout recalcs)
                 transition:
-                  'opacity 350ms cubic-bezier(0.16,1,0.3,1), transform 350ms cubic-bezier(0.16,1,0.3,1), filter 350ms ease',
+                  'opacity 340ms cubic-bezier(0.22,1,0.36,1), transform 340ms cubic-bezier(0.22,1,0.36,1), filter 340ms ease',
               }}
             >
               <div
                 className="font-bold tracking-tight leading-snug"
                 style={{
-                  fontSize,
+                  fontSize: 'clamp(2.3rem, 4.8vw, 4.5rem)',
                   color: isActive ? palette.text : 'rgba(255,255,255,0.65)',
                   textShadow: isActive
                     ? `0 0 40px ${palette.accent}66, 0 0 80px ${palette.accent}22`
                     : 'none',
-                  transition: 'color 300ms ease, font-size 350ms cubic-bezier(0.16,1,0.3,1)',
+                  transition: 'color 260ms ease',
                 }}
               >
                 {line.words.map((w, wIdx) => {
                   const isWordActive =
-                    isActive && currentTimeMs >= w.start_ms && currentTimeMs < w.end_ms;
-                  const isWordPast = isActive && currentTimeMs >= w.end_ms;
+                    isActive && visualTimeMs >= w.start_ms && visualTimeMs < w.end_ms;
+                  const isWordPast = isActive && visualTimeMs >= w.end_ms;
 
                   return (
                     <span
@@ -126,11 +126,11 @@ export const LinesMode: React.FC<LinesModeProps> = ({
                           : isWordPast
                           ? palette.text
                           : isActive
-                          ? 'rgba(255,255,255,0.4)'
+                          ? 'rgba(255,255,255,0.42)'
                           : undefined,
-                        transition: 'color 70ms ease',
-                        transform: isWordActive ? 'scale(1.07)' : 'none',
-                        transformOrigin: 'left center',
+                        transition: 'color 150ms ease, transform 200ms cubic-bezier(0.22,1,0.36,1)',
+                        transform: isWordActive ? 'scale(1.07) translateY(-1px)' : 'scale(1) translateY(0)',
+                        transformOrigin: 'center center',
                         textShadow: isWordActive
                           ? `0 0 ${Math.round(18 + (spectrum.bass || 0) * 10)}px ${palette.accent}bb`
                           : 'none',

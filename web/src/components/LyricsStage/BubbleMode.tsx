@@ -6,7 +6,8 @@
  * (`0.64 -> 1.0` opacity progression), and safe screen clearance.
  */
 import React, { useMemo } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine, TrackState } from '../../types/aurastage';
+import type { AudioSpectrum, ColorPalette, LyricLine, TrackState } from '../../types/aurastage';
+import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
 
 interface BubbleModeProps {
   lines: LyricLine[];
@@ -31,7 +32,7 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
     const lastLine = lines[lines.length - 1];
     const lastWord = lastLine.words[lastLine.words.length - 1];
     const lastEndMs = lastWord ? lastWord.end_ms : lastLine.timestamp_ms + 4000;
-    let tMs = Math.max(0, currentTimeMs);
+    let tMs = Math.max(0, currentTimeMs) + VISUAL_LEAD_IN_MS;
     if (lastEndMs < 20000 && tMs > lastEndMs + 1500) {
       tMs = tMs % (lastEndMs + 1200);
     }

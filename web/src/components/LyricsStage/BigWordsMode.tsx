@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine, AuraStageMotionSettings } from '../../types/aurastage';
+import type { AudioSpectrum, ColorPalette, LyricLine, AuraStageMotionSettings } from '../../types/aurastage';
+import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
 
 interface BigWordsModeProps {
   lines: LyricLine[];
@@ -24,12 +25,13 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
   palette,
   spectrum,
 }) => {
-  // Find current line and active word state
+  // Find current line and active word state with subtle visual lead-in
+  const visualTimeMs = Math.max(0, currentTimeMs) + VISUAL_LEAD_IN_MS;
   const activeInfo = useMemo(() => {
     if (!lines || lines.length === 0) return null;
 
     const firstLine = lines[0];
-    if (currentTimeMs < firstLine.timestamp_ms - 800) {
+    if (visualTimeMs < firstLine.timestamp_ms - 800) {
       return { status: 'intro' as const, nextLine: firstLine };
     }
 
@@ -38,14 +40,14 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
       const nextLine = lines[lIdx + 1];
       const lineEnd = nextLine ? nextLine.timestamp_ms : line.timestamp_ms + 7000;
 
-      if (currentTimeMs >= line.timestamp_ms && currentTimeMs < lineEnd) {
+      if (visualTimeMs >= line.timestamp_ms && visualTimeMs < lineEnd) {
         const lastWord = line.words[line.words.length - 1];
         const lineVocalsEnd = lastWord ? lastWord.end_ms : line.timestamp_ms + 4000;
-        const gapToNext = nextLine ? nextLine.timestamp_ms - currentTimeMs : 99999;
+        const gapToNext = nextLine ? nextLine.timestamp_ms - visualTimeMs : 99999;
 
         // Instrumental interlude ONLY for actual breaks (>= 3.8s gap),
         // not for ordinary 1-2s vocal breath pauses between lines!
-        if (currentTimeMs > lineVocalsEnd + 1500 && gapToNext > 3800) {
+        if (visualTimeMs > lineVocalsEnd + 1500 && gapToNext > 3800) {
           return {
             status: 'interlude' as const,
             line,
@@ -56,7 +58,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
 
         let activeWordIdx = 0;
         for (let wIdx = 0; wIdx < line.words.length; wIdx++) {
-          if (currentTimeMs >= line.words[wIdx].start_ms) {
+          if (visualTimeMs >= line.words[wIdx].start_ms) {
             activeWordIdx = wIdx;
           }
         }
@@ -71,7 +73,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
       activeWordIdx: Math.max(0, lastLine.words.length - 1),
       lineIdx: lines.length - 1,
     };
-  }, [lines, currentTimeMs]);
+  }, [lines, visualTimeMs]);
 
   if (!activeInfo) {
     return (
@@ -152,7 +154,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
 
   // Within-word progress for subtle fluid spring pop at onset
   const wordDuration = Math.max(140, activeWord.end_ms - activeWord.start_ms);
-  const timeSinceStart = currentTimeMs - activeWord.start_ms;
+  const timeSinceStart = visualTimeMs - activeWord.start_ms;
   const progressInWord = Math.max(0, Math.min(1, timeSinceStart / wordDuration));
 
   // Gentle spring curve (1.0 -> 1.05 -> 1.0) — never abrupt

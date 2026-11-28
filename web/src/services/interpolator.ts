@@ -1,4 +1,4 @@
-import { LyricLine, LyricWord } from '../types/aurastage';
+import type { LyricLine, LyricWord } from '../types/aurastage';
 
 /**
  * Approximate syllable counting for smooth word-timing interpolation.
@@ -15,8 +15,15 @@ function estimateSyllables(word: string): number {
  */
 const SHORT_PARTICLES = new Set([
   'a', 'an', 'the', 'in', 'on', 'at', 'to', 'for', 'of', 'and', 'or', 'but',
-  'is', 'it', 'my', 'me', 'we', 'so', 'if', 'up', 'no', 'oh',
+  'is', 'it', 'my', 'me', 'we', 'so', 'if', 'up', 'no', 'oh', 'i',
 ]);
+
+function getPunctuationPauseMs(token: string, isLast: boolean): number {
+  if (isLast) return 0;
+  if (/[.!?…]["')]*$/.test(token)) return 95;
+  if (/[,;:—–-]["')]*$/.test(token)) return 50;
+  return 0;
+}
 
 /**
  * Parse raw LRC string (standard or enhanced word-level LRC), or utilize
@@ -133,19 +140,30 @@ export function parseAndInterpolateLRC(
       if (rawTokens.length === 0) continue;
 
       // Authentic vocal phrasing:
-      // A vocal line is typically sung in 250-450ms per word, not stretched over huge instrumental gaps
-      const naturalVocalTime = Math.max(1200, Math.min(lineGapMs * 0.88, rawTokens.length * 360));
+      // Distribute line duration by syllable/character weight + short punctuation pauses.
+      const naturalVocalTime = Math.max(1100, Math.min(lineGapMs * 0.88, rawTokens.length * 380));
+
+      const rawPauses = rawTokens.map((tok, idx) => getPunctuationPauseMs(tok, idx === rawTokens.length - 1));
+      const desiredPauseSum = rawPauses.reduce((sum, p) => sum + p, 0);
+      const maxPauseBudget = naturalVocalTime * 0.18;
+      const pauseScale = desiredPauseSum > maxPauseBudget && desiredPauseSum > 0
+        ? maxPauseBudget / desiredPauseSum
+        : 1.0;
+      const pauses = rawPauses.map(p => Math.round(p * pauseScale));
+      const totalPauseMs = pauses.reduce((sum, p) => sum + p, 0);
+      const singingBudgetMs = Math.max(rawTokens.length * 140, naturalVocalTime - totalPauseMs);
 
       const weights = rawTokens.map((tok, idx) => {
         const clean = tok.toLowerCase().replace(/[^a-z]/g, '');
-        let syl = estimateSyllables(tok);
-        let weight = syl * 1.4 + tok.length * 0.4;
+        const syl = estimateSyllables(tok);
+        const charCount = Math.max(1, clean.length || tok.length);
+        let weight = syl * 1.45 + charCount * 0.42;
 
         if (SHORT_PARTICLES.has(clean)) {
           weight *= 0.65; // Short transition words
         }
         if (/[.,!?;:"'…)]$/.test(tok) || idx === rawTokens.length - 1) {
-          weight *= 1.6; // Phrase cadence / final word held longer
+          weight *= 1.35; // Final/cadence emphasis while pause follows separately
         }
         return Math.max(0.5, weight);
       });
@@ -155,14 +173,14 @@ export function parseAndInterpolateLRC(
 
       words = rawTokens.map((tok, idx) => {
         const share = weights[idx] / totalWeight;
-        const wordDuration = Math.max(180, naturalVocalTime * share);
-        const start_ms = accumulatedTime;
-        const end_ms = start_ms + wordDuration;
-        accumulatedTime = end_ms;
+        const wordDuration = Math.max(140, singingBudgetMs * share);
+        const start_ms = Math.round(accumulatedTime);
+        const end_ms = Math.round(accumulatedTime + wordDuration);
+        accumulatedTime = end_ms + pauses[idx];
         return {
           text: tok,
-          start_ms: Math.round(start_ms),
-          end_ms: Math.round(end_ms),
+          start_ms,
+          end_ms,
         };
       });
     }

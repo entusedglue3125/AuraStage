@@ -215,6 +215,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
           const isActive = i === localActiveIdx;
           const isPast = i < localActiveIdx;
           const labelYOffset = pt.above ? '-140%' : '38%';
+          const scale = isActive ? bassGlow * 1.05 : isPast ? 0.58 : 0.54;
 
           return (
             <div
@@ -223,15 +224,18 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
                 position: 'absolute',
                 left: `${(pt.tipX / 1000) * 100}%`,
                 top: `${(pt.tipY / 520) * 100}%`,
-                transform: `translate(-50%, ${labelYOffset}) scale(${isActive ? bassGlow * 1.1 : 1})`,
-                fontSize: isActive ? 'clamp(1.5rem, 2.8vw, 2.35rem)' : 'clamp(1.0rem, 1.55vw, 1.3rem)',
-                fontWeight: isActive ? 800 : 600,
-                color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.52)',
+                transform: `translate(-50%, ${labelYOffset}) scale(${scale.toFixed(3)})`,
+                fontSize: 'clamp(1.55rem, 2.8vw, 2.35rem)',
+                fontWeight: 800,
+                opacity: isActive ? 1 : isPast ? 0.88 : 0.54,
+                filter: isActive || isPast ? 'none' : 'blur(0.6px)',
+                color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
                 textShadow: isActive
                   ? `0 0 24px ${branchAccent}, 0 2px 14px rgba(0,0,0,0.85)`
                   : '0 2px 12px rgba(0,0,0,0.75)',
                 whiteSpace: 'nowrap',
-                transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, font-size 220ms ease',
+                transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, opacity 220ms ease, filter 220ms ease',
+                willChange: 'transform, opacity',
               }}
             >
               {w.text}

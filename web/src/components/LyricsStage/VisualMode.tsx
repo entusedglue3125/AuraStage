@@ -1,12 +1,11 @@
 /**
- * VisualMode — Verci-inspired "Visual" style.
+ * VisualMode — Verci-inspired "Visual" style with Morphing Highlight Pill.
  *
- * "A centred stack, with an icon for every word that has one."
- * Uses wide stem-based keyword matching so rich lyrical imagery (Harleys/bike,
- * Hawaii/island, hair/wind, fingers/hand, love/heart, stars, ocean, fire, etc.)
- * consistently pairs words with crisp high-contrast icons and Verci's tilted card.
+ * Uses uniform GPU base glyph sizing, keyed word continuity (Past -> Active -> Future),
+ * matched crisp lucide imagery, and a spring-morphed tilted highlight card that
+ * smoothly travels from word to word.
  */
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Bike,
   Building2,
@@ -45,8 +44,10 @@ import {
   Wind,
   Zap,
 } from 'lucide-react';
-import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
+import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { resolveActiveLine } from '../../services/lyricMatch';
+import { useMorphingRect } from '../../services/motionRuntime';
+import { computeWordTransitionTargets, type RectBounds } from '../../services/springEngine';
 
 interface VisualModeProps {
   lines: LyricLine[];
@@ -122,6 +123,48 @@ export const VisualMode: React.FC<VisualModeProps> = ({
     [lines, currentTimeMs]
   );
 
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  const activeWordRef = useRef<HTMLSpanElement | null>(null);
+  const [targetPillRect, setTargetPillRect] = useState<RectBounds | null>(null);
+
+  const activeLineIdx = activeInfo?.lineIdx ?? -1;
+  const activeWordIdx = activeInfo?.cleanActiveIdx ?? -1;
+  const activeWordText = activeInfo?.cleanWords[activeWordIdx]?.text ?? '';
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = activeWordRef.current;
+      const container = stackRef.current;
+      if (!el || !container || activeWordIdx < 0) {
+        setTargetPillRect(null);
+        return;
+      }
+      let x = 0;
+      let y = 0;
+      let cur: HTMLElement | null = el;
+      while (cur && cur !== container) {
+        x += cur.offsetLeft;
+        y += cur.offsetTop;
+        cur = cur.offsetParent as HTMLElement | null;
+      }
+      setTargetPillRect({
+        x,
+        y,
+        width: el.offsetWidth,
+        height: el.offsetHeight,
+      });
+    };
+
+    measure();
+    const container = stackRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [activeLineIdx, activeWordIdx, activeWordText]);
+
+  const morphedPill = useMorphingRect(targetPillRect);
+
   if (!activeInfo) {
     return (
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -130,67 +173,89 @@ export const VisualMode: React.FC<VisualModeProps> = ({
     );
   }
 
-  const { cleanWords, cleanActiveIdx, wordProgress } = activeInfo;
-  const slots = [
-    cleanActiveIdx >= 2 ? { word: cleanWords[cleanActiveIdx - 2], role: 'far' as const, idx: cleanActiveIdx - 2 } : null,
-    cleanActiveIdx >= 1 ? { word: cleanWords[cleanActiveIdx - 1], role: 'near' as const, idx: cleanActiveIdx - 1 } : null,
-    { word: cleanWords[cleanActiveIdx], role: 'current' as const, idx: cleanActiveIdx },
-  ].filter(Boolean) as { word: LyricLine['words'][number]; role: 'far' | 'near' | 'current'; idx: number }[];
+  const { cleanWords, cleanActiveIdx, lineIdx, wordProgress } = activeInfo;
+  const startIdx = Math.max(0, cleanActiveIdx - 2);
+  const endIdx = Math.min(cleanWords.length - 1, cleanActiveIdx + 1);
+  const visibleWords = cleanWords.slice(startIdx, endIdx + 1);
 
   const accent = palette.accent || '#FF6B2B';
   const secondary = palette.secondary || '#FFD0B0';
-  const popScale = 1 + Math.sin(Math.min(1, wordProgress * 1.4) * Math.PI) * 0.03 + (spectrum.bass || 0) * 0.015;
+  const activeTargets = computeWordTransitionTargets('active', wordProgress, 0);
+  const popScale = activeTargets.scale + (spectrum.bass || 0) * 0.015;
+  const activeTilt = -1.4;
 
   return (
     <div
       className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none px-6"
       style={{ zIndex: 10 }}
     >
-      <div className="flex flex-col items-center justify-center space-y-2">
-        {slots.map(({ word, role, idx }) => {
-          const isCurrent = role === 'current';
-          const tiltDeg = isCurrent ? -1.4 : idx % 2 === 0 ? -0.9 : 0.8;
-          const iconSize = isCurrent ? 52 : role === 'near' ? 40 : 34;
+      <div ref={stackRef} className="relative flex flex-col items-center justify-center gap-2">
+        {/* Morphing tilted highlight pill gliding across stacked words */}
+        {morphedPill && (
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              width: `${morphedPill.width.toFixed(1)}px`,
+              height: `${morphedPill.height.toFixed(1)}px`,
+              transform: `translate3d(${morphedPill.x.toFixed(1)}px, ${morphedPill.y.toFixed(1)}px, 0) rotate(${activeTilt}deg) scale(${popScale.toFixed(3)})`,
+              backgroundColor: accent,
+              borderRadius: '6px',
+              boxShadow: `0 18px 40px -8px ${accent}88, 0 2px 16px rgba(0,0,0,0.45)`,
+              pointerEvents: 'none',
+              zIndex: 0,
+              willChange: 'transform, width, height',
+            }}
+          />
+        )}
+
+        {visibleWords.map((word, offset) => {
+          const idx = startIdx + offset;
+          const isCurrent = idx === cleanActiveIdx;
+          const isFuture = idx > cleanActiveIdx;
+          const dist = Math.abs(cleanActiveIdx - idx);
+          const role = isCurrent ? 'active' : isFuture ? 'future' : 'past';
+          const targets = computeWordTransitionTargets(role, wordProgress, dist);
+
+          const tiltDeg = isCurrent ? activeTilt : idx % 2 === 0 ? -0.9 : 0.8;
+          const scale = isCurrent
+            ? popScale
+            : isFuture
+            ? 0.72
+            : dist === 1
+            ? 0.88
+            : 0.72;
+          const iconSize = isCurrent ? 50 : dist === 1 ? 40 : 34;
           const iconColor = isCurrent ? '#FFFFFF' : secondary;
           const icon = getWordIcon(word.text, iconColor, iconSize);
 
           return (
             <div
-              key={role}
+              key={`${lineIdx}-w-${idx}`}
               className="flex items-center justify-center gap-4"
               style={{
-                transform: `rotate(${tiltDeg}deg) scale(${isCurrent ? popScale.toFixed(3) : 1})`,
-                opacity: isCurrent ? 1 : role === 'near' ? 0.92 : 0.78,
-                transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
+                zIndex: 10,
+                transform: `translate3d(0, ${isFuture ? 10 : 0}px, 0) rotate(${tiltDeg}deg) scale(${scale.toFixed(3)})`,
+                opacity: isCurrent ? 1 : isFuture ? 0.48 : dist === 1 ? 0.9 : 0.72,
+                filter: targets.blurPx > 0.3 ? `blur(${(targets.blurPx * 0.7).toFixed(1)}px)` : 'none',
+                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out, filter 240ms ease-out',
+                willChange: 'transform, opacity',
               }}
             >
-              {isCurrent ? (
-                <span
-                  className="inline-block font-extrabold tracking-[-0.03em] leading-[1.02] px-5 py-1.5"
-                  style={{
-                    fontSize: 'clamp(3.2rem, 7.5vw, 6.2rem)',
-                    backgroundColor: accent,
-                    color: '#FFFFFF',
-                    borderRadius: '6px',
-                    boxShadow: `0 18px 40px -8px ${accent}88, 0 2px 16px rgba(0,0,0,0.45)`,
-                    transition: 'background-color 240ms ease',
-                  }}
-                >
-                  {word.text}
-                </span>
-              ) : (
-                <span
-                  className="inline-block font-extrabold tracking-[-0.03em] leading-[1.04]"
-                  style={{
-                    fontSize: role === 'near' ? 'clamp(3.0rem, 6.8vw, 5.4rem)' : 'clamp(2.4rem, 5.2vw, 4.2rem)',
-                    color: secondary,
-                    textShadow: '0 4px 20px rgba(0,0,0,0.6)',
-                    transition: 'color 240ms ease',
-                  }}
-                >
-                  {word.text}
-                </span>
-              )}
+              <span
+                ref={isCurrent ? activeWordRef : undefined}
+                className="inline-block font-extrabold tracking-[-0.03em] leading-[1.02] px-5 py-1.5"
+                style={{
+                  fontSize: 'clamp(3.0rem, 6.8vw, 5.8rem)',
+                  color: isCurrent ? '#FFFFFF' : isFuture ? 'rgba(255,255,255,0.68)' : secondary,
+                  textShadow: isCurrent ? 'none' : '0 4px 20px rgba(0,0,0,0.6)',
+                  transition: 'color 200ms ease-out',
+                }}
+              >
+                {word.text}
+              </span>
 
               {icon && (
                 <div

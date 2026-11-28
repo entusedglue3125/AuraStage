@@ -13,6 +13,7 @@ node_modules/
 dist/
 build/
 .vite/
+.playwright-cli/
 
 # IDE & OS
 .DS_Store

@@ -179,6 +179,7 @@ export const WebMode: React.FC<WebModeProps> = ({
         {wordNodes.map(n => {
           const isActive = n.idx === localActiveIdx;
           const isPast = n.idx < localActiveIdx;
+          const scale = isActive ? bassBoost * 1.06 : isPast ? 0.56 : 0.52;
           return (
             <div
               key={`${phrase.windowIndex}-${n.idx}`}
@@ -186,13 +187,16 @@ export const WebMode: React.FC<WebModeProps> = ({
                 position: 'absolute',
                 left: `${(n.outerX / 1000) * 100}%`,
                 top: `${(n.outerY / 580) * 100}%`,
-                transform: `translate(-50%, -50%) scale(${isActive ? bassBoost * 1.12 : 1})`,
-                fontSize: isActive ? 'clamp(1.55rem, 2.9vw, 2.4rem)' : 'clamp(1.0rem, 1.5vw, 1.28rem)',
-                fontWeight: isActive ? 800 : 600,
-                color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.52)',
+                transform: `translate(-50%, -50%) scale(${scale.toFixed(3)})`,
+                fontSize: 'clamp(1.55rem, 2.9vw, 2.4rem)',
+                fontWeight: 800,
+                opacity: isActive ? 1 : isPast ? 0.88 : 0.52,
+                filter: isActive || isPast ? 'none' : 'blur(0.6px)',
+                color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
                 textShadow: isActive ? `0 0 22px ${accent}, 0 2px 14px rgba(0,0,0,0.85)` : '0 2px 10px rgba(0,0,0,0.75)',
                 whiteSpace: 'nowrap',
-                transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, font-size 220ms ease',
+                transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, opacity 220ms ease, filter 220ms ease',
+                willChange: 'transform, opacity',
               }}
             >
               {n.word.text}

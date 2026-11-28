@@ -1,4 +1,7 @@
-import { LyricLine, LyricWord } from '../types/aurastage';
+import type { LyricLine, LyricWord } from '../types/aurastage';
+
+/** Subtle visual anticipation lead-in (~70ms) so visual transitions meet the ear cleanly. */
+export const VISUAL_LEAD_IN_MS = 70;
 
 export interface ActiveLyricState {
   line: LyricLine;
@@ -57,11 +60,12 @@ function mergeSyllableWords(words: LyricWord[]): { merged: LyricWord[]; indexMap
 
 /**
  * Resolve currently active line, clean merged words, and smooth continuous
- * wordProgress / lineProgress (0..1) so animations interpolate smoothly between beats.
+ * wordProgress / lineProgress (0..1) with subtle visual lead-in.
  */
 export function resolveActiveLine(
   lines: LyricLine[],
-  currentTimeMs: number
+  currentTimeMs: number,
+  leadInMs: number = VISUAL_LEAD_IN_MS,
 ): ActiveLyricState | null {
   if (!lines || lines.length === 0) return null;
 
@@ -69,7 +73,7 @@ export function resolveActiveLine(
   const lastWord = lastLine.words[lastLine.words.length - 1];
   const lastEndMs = lastWord ? lastWord.end_ms : lastLine.timestamp_ms + 4000;
 
-  let tMs = Math.max(0, currentTimeMs);
+  let tMs = Math.max(0, currentTimeMs) + Math.max(0, leadInMs);
   if (lastEndMs < 20000 && tMs > lastEndMs + 1500) {
     tMs = tMs % (lastEndMs + 1200);
   }

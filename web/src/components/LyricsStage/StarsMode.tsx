@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
+import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
+import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
 
 interface StarsModeProps {
   lines: LyricLine[];
@@ -124,21 +125,22 @@ export const StarsMode: React.FC<StarsModeProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Find active line & words
+  // Find active line & words with subtle visual lead-in
+  const visualTimeMs = Math.max(0, currentTimeMs) + VISUAL_LEAD_IN_MS;
   const activeInfo = useMemo(() => {
     if (!lines || lines.length === 0) return null;
-    if (currentTimeMs < lines[0].timestamp_ms - 400) return null;
+    if (visualTimeMs < lines[0].timestamp_ms - 400) return null;
 
     for (let lIdx = 0; lIdx < lines.length; lIdx++) {
       const line = lines[lIdx];
       const nextLine = lines[lIdx + 1];
       const lineEnd = nextLine ? nextLine.timestamp_ms : line.timestamp_ms + 6000;
 
-      if (currentTimeMs >= line.timestamp_ms && currentTimeMs < lineEnd) {
+      if (visualTimeMs >= line.timestamp_ms && visualTimeMs < lineEnd) {
         let activeWordIdx = 0;
         for (let wIdx = 0; wIdx < line.words.length; wIdx++) {
           const w = line.words[wIdx];
-          if (currentTimeMs >= w.start_ms) {
+          if (visualTimeMs >= w.start_ms) {
             activeWordIdx = wIdx;
           }
         }
@@ -146,7 +148,7 @@ export const StarsMode: React.FC<StarsModeProps> = ({
       }
     }
     return lines.length > 0 ? { line: lines[lines.length - 1], activeWordIdx: lines[lines.length - 1].words.length - 1 } : null;
-  }, [lines, currentTimeMs]);
+  }, [lines, visualTimeMs]);
 
   if (!activeInfo) return null;
   const { line, activeWordIdx } = activeInfo;
@@ -159,7 +161,7 @@ export const StarsMode: React.FC<StarsModeProps> = ({
       {/* Floating 3D Constellation Words */}
       <div className="relative z-10 flex flex-col items-center text-center px-6">
         <div
-          className="font-black tracking-tight leading-none transition-all duration-100 ease-out"
+          className="font-black tracking-tight leading-none"
           style={{
             fontSize: 'clamp(4rem, 11vw, 10rem)',
             color: palette.text,
@@ -168,7 +170,9 @@ export const StarsMode: React.FC<StarsModeProps> = ({
               0 0 50px ${palette.dominant},
               0 0 90px rgba(255,255,255,0.8)
             `,
-            transform: `scale(${1.0 + spectrum.bass * 0.1})`,
+            transform: `scale(${(1.0 + spectrum.bass * 0.08).toFixed(3)}) translateZ(0)`,
+            transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'transform',
           }}
         >
           {activeWord.text}
@@ -178,14 +182,17 @@ export const StarsMode: React.FC<StarsModeProps> = ({
         <div className="mt-8 flex flex-wrap justify-center gap-3 max-w-3xl">
           {line.words.map((w, idx) => {
             const isCurrent = idx === activeWordIdx;
+            const isPast = idx < activeWordIdx;
             return (
               <span
                 key={idx}
-                className="text-2xl font-light tracking-wider transition-all duration-200"
+                className="text-2xl font-light tracking-wider"
                 style={{
-                  color: isCurrent ? palette.accent : 'rgba(255,255,255,0.4)',
-                  transform: isCurrent ? 'scale(1.15)' : 'none',
+                  color: isCurrent ? palette.accent : isPast ? 'rgba(255,255,255,0.62)' : 'rgba(255,255,255,0.4)',
+                  transform: `scale(${isCurrent ? 1.14 : 1}) translateZ(0)`,
                   textShadow: isCurrent ? `0 0 15px ${palette.accent}` : 'none',
+                  transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease',
+                  willChange: 'transform',
                 }}
               >
                 {w.text}

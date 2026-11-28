@@ -10,7 +10,8 @@ use tokio::{sync::watch, time::{self, Duration}};
 use tracing::{debug, warn};
 use zbus::Connection;
 
-const POLL_INTERVAL_MS: u64 = 500;
+const POLL_INTERVAL_PLAYING_MS: u64 = 220;
+const POLL_INTERVAL_IDLE_MS: u64 = 500;
 const MPRIS_PREFIX: &str = "org.mpris.MediaPlayer2.";
 
 pub struct MprisPoller {
@@ -64,27 +65,33 @@ impl MprisPoller {
         Ok((Self { conn, tx }, rx))
     }
 
-    /// Run the polling loop forever. Cancel via task handle.
+    /// Run the adaptive polling loop forever. Cancel via task handle.
     pub async fn run(self) {
-        let mut interval = time::interval(Duration::from_millis(POLL_INTERVAL_MS));
-        interval.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
         let mut last_active: Option<String> = None;
         loop {
-            interval.tick().await;
-            match self.poll_once(last_active.as_deref()).await {
+            let is_playing = match self.poll_once(last_active.as_deref()).await {
                 Ok(state) => {
+                    let playing = state.track.as_ref().is_some_and(|t| t.playing);
                     if let Some(t) = &state.track {
                         if t.source.starts_with(MPRIS_PREFIX) {
                             last_active = Some(t.source.clone());
                         }
                     }
                     let _ = self.tx.send(state);
+                    playing
                 }
                 Err(e) => {
                     warn!("MPRIS poll error: {e}");
                     let _ = self.tx.send(NowPlayingState::default());
+                    false
                 }
-            }
+            };
+            let sleep_ms = if is_playing {
+                POLL_INTERVAL_PLAYING_MS
+            } else {
+                POLL_INTERVAL_IDLE_MS
+            };
+            time::sleep(Duration::from_millis(sleep_ms)).await;
         }
     }
 
