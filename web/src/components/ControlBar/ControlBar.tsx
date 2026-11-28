@@ -79,18 +79,13 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
     if (isOpen) {
       setIsRendered(true);
-      // Double-rAF ensures clean layout registration before animating opacity and scale
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setIsVisible(true);
-        });
-      });
+      setIsVisible(true);
     } else {
       setIsVisible(false);
       exitTimer.current = window.setTimeout(() => {
         setIsRendered(false);
         onExited?.();
-      }, 310);
+      }, 180);
     }
 
     return () => {
@@ -190,7 +185,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   return (
     <div
       onClick={handleRequestClose}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-3 bg-black/45 select-none transition-opacity duration-[220ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-3 bg-transparent select-none transition-opacity duration-[160ms] ease-out ${
         isVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
     >

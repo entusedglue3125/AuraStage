@@ -309,16 +309,7 @@ export const App: React.FC = () => {
     const isSettingsOpen = islandMode === 'settings';
     return (
       <main className="relative w-screen h-screen overflow-hidden select-none bg-transparent flex items-start justify-center pt-3 px-2 pb-2">
-        {/* Always mounted — cross-fade via CSS opacity/scale/pointer-events for buttery transition */}
-        <div
-          className="transition-[opacity,transform] duration-[280ms] ease-[cubic-bezier(0.16,1,0.3,1)] origin-top"
-          style={{
-            opacity: isSettingsOpen ? 0 : 1,
-            transform: isSettingsOpen ? 'scale(0.92) translateY(-8px)' : 'scale(1) translateY(0)',
-            pointerEvents: isSettingsOpen ? 'none' : 'auto',
-            willChange: 'opacity, transform',
-          }}
-        >
+        {!isSettingsOpen && (
           <FloatingIsland
             track={track}
             palette={palette}
@@ -336,7 +327,7 @@ export const App: React.FC = () => {
             onSeekDelta={delta => ipcService.seekDelta(delta)}
             onVolumeChange={vol => ipcService.setVolume(vol)}
           />
-        </div>
+        )}
         <ControlBar
           settings={settings}
           palette={palette}
