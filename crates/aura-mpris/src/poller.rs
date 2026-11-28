@@ -18,6 +18,44 @@ pub struct MprisPoller {
     tx: watch::Sender<NowPlayingState>,
 }
 
+/// Pick the active MPRIS player name & proxy:
+/// 1. Any player currently in `"Playing"` status
+/// 2. `preferred_dest` if still present on D-Bus
+/// 3. First available MPRIS player on D-Bus
+async fn pick_active_player<'a>(
+    conn: &'a Connection,
+    preferred_dest: Option<&str>,
+) -> anyhow::Result<Option<(String, MediaPlayer2PlayerProxy<'a>)>> {
+    let proxy = zbus::fdo::DBusProxy::new(conn).await?;
+    let names = proxy.list_names().await?;
+
+    let players: Vec<String> = names
+        .iter()
+        .filter(|n| n.starts_with(MPRIS_PREFIX))
+        .map(|n| n.to_string())
+        .collect();
+
+    let mut preferred_match: Option<(String, MediaPlayer2PlayerProxy<'a>)> = None;
+    let mut fallback: Option<(String, MediaPlayer2PlayerProxy<'a>)> = None;
+    for name in players {
+        if let Ok(builder) = MediaPlayer2PlayerProxy::builder(conn).destination(name.clone()) {
+            if let Ok(p) = builder.build().await {
+                if let Ok(status) = p.playback_status().await {
+                    if status == "Playing" {
+                        return Ok(Some((name, p)));
+                    }
+                    if preferred_dest == Some(name.as_str()) {
+                        preferred_match = Some((name, p));
+                    } else if fallback.is_none() {
+                        fallback = Some((name, p));
+                    }
+                }
+            }
+        }
+    }
+    Ok(preferred_match.or(fallback))
+}
+
 impl MprisPoller {
     /// Connect to the session D-Bus and return the poller + state receiver.
     pub async fn connect() -> anyhow::Result<(Self, watch::Receiver<NowPlayingState>)> {
@@ -30,10 +68,18 @@ impl MprisPoller {
     pub async fn run(self) {
         let mut interval = time::interval(Duration::from_millis(POLL_INTERVAL_MS));
         interval.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+        let mut last_active: Option<String> = None;
         loop {
             interval.tick().await;
-            match self.poll_once().await {
-                Ok(state) => { let _ = self.tx.send(state); }
+            match self.poll_once(last_active.as_deref()).await {
+                Ok(state) => {
+                    if let Some(t) = &state.track {
+                        if t.source.starts_with(MPRIS_PREFIX) {
+                            last_active = Some(t.source.clone());
+                        }
+                    }
+                    let _ = self.tx.send(state);
+                }
                 Err(e) => {
                     warn!("MPRIS poll error: {e}");
                     let _ = self.tx.send(NowPlayingState::default());
@@ -42,40 +88,8 @@ impl MprisPoller {
         }
     }
 
-    async fn poll_once(&self) -> anyhow::Result<NowPlayingState> {
-        let proxy = zbus::fdo::DBusProxy::new(&self.conn).await?;
-        let names = proxy.list_names().await?;
-
-        // Pick the first MPRIS player that is playing; fallback to any MPRIS player.
-        let players: Vec<String> = names
-            .iter()
-            .filter(|n| n.starts_with(MPRIS_PREFIX))
-            .map(|n| n.to_string())
-            .collect();
-
-        if players.is_empty() {
-            return Ok(NowPlayingState::default());
-        }
-
-        // Prefer a playing player.
-        let mut chosen = None;
-        for name in &players {
-            let p = MediaPlayer2PlayerProxy::builder(&self.conn)
-                .destination(name.as_str())?
-                .build()
-                .await?;
-            if let Ok(status) = p.playback_status().await {
-                if status == "Playing" {
-                    chosen = Some(p);
-                    break;
-                }
-                if chosen.is_none() {
-                    chosen = Some(p);
-                }
-            }
-        }
-
-        let Some(player) = chosen else {
+    async fn poll_once(&self, preferred_dest: Option<&str>) -> anyhow::Result<NowPlayingState> {
+        let Some((player_name, player)) = pick_active_player(&self.conn, preferred_dest).await? else {
             return Ok(NowPlayingState::default());
         };
 
@@ -103,7 +117,7 @@ impl MprisPoller {
             duration: (length_us as f64) / 1_000_000.0,
             playing,
             artwork_url: art,
-            source: "mpris".to_string(),
+            source: player_name,
             captured_at: now,
         };
 
@@ -116,51 +130,38 @@ impl MprisPoller {
     }
 }
 
-/// Send a playback action to active MPRIS player(s) (PlayPause, Next, Previous, etc.)
+/// Send a playback action to the currently active MPRIS player (preferring Playing).
 pub async fn send_player_action(conn: &Connection, action: &str) -> anyhow::Result<()> {
-    let proxy = zbus::fdo::DBusProxy::new(conn).await?;
-    let names = proxy.list_names().await?;
+    send_player_action_to(conn, action, None).await
+}
 
-    let players: Vec<String> = names
-        .iter()
-        .filter(|n| n.starts_with(MPRIS_PREFIX))
-        .map(|n| n.to_string())
-        .collect();
-
-    for player_name in players {
-        if let Ok(player) = MediaPlayer2PlayerProxy::builder(conn)
-            .destination(player_name.as_str())
-            .map(|b| b.build())
-        {
-            if let Ok(p) = player.await {
-                match action {
-                    "play_pause" | "toggle" => {
-                        let _ = p.play_pause().await;
-                        return Ok(());
-                    }
-                    "play" => {
-                        let _ = p.play().await;
-                        return Ok(());
-                    }
-                    "pause" => {
-                        let _ = p.pause().await;
-                        return Ok(());
-                    }
-                    "previous" => {
-                        let _ = p.previous().await;
-                        return Ok(());
-                    }
-                    "next" => {
-                        let _ = p.next().await;
-                        return Ok(());
-                    }
-                    "stop" => {
-                        let _ = p.stop().await;
-                        return Ok(());
-                    }
-                    _ => {}
-                }
+/// Send a playback action preferring `preferred_dest` if no other player is Playing.
+pub async fn send_player_action_to(
+    conn: &Connection,
+    action: &str,
+    preferred_dest: Option<&str>,
+) -> anyhow::Result<()> {
+    if let Some((_name, p)) = pick_active_player(conn, preferred_dest).await? {
+        match action {
+            "play_pause" | "toggle" => {
+                let _ = p.play_pause().await;
             }
+            "play" => {
+                let _ = p.play().await;
+            }
+            "pause" => {
+                let _ = p.pause().await;
+            }
+            "previous" => {
+                let _ = p.previous().await;
+            }
+            "next" => {
+                let _ = p.next().await;
+            }
+            "stop" => {
+                let _ = p.stop().await;
+            }
+            _ => {}
         }
     }
     Ok(())

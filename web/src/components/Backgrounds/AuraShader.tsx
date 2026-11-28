@@ -4,6 +4,7 @@ import { AudioSpectrum, ColorPalette } from '../../types/aurastage';
 interface AuraShaderProps {
   palette: ColorPalette;
   spectrum: AudioSpectrum;
+  active?: boolean;
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -105,16 +106,25 @@ void main() {
 }
 `;
 
-export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => {
+export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum, active = true }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const animRef = useRef<number | null>(null);
   const timeRef = useRef<number>(0);
   const paletteRef = useRef<ColorPalette>(palette);
   const spectrumRef = useRef<AudioSpectrum>(spectrum);
+  const activeRef = useRef<boolean>(active);
+  const wakeRenderRef = useRef<(() => void) | null>(null);
 
   // Keep refs updated without triggering WebGL context re-initialization
   paletteRef.current = palette;
   spectrumRef.current = spectrum;
+  activeRef.current = active;
+
+  useEffect(() => {
+    if (active) {
+      wakeRenderRef.current?.();
+    }
+  }, [active]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -122,7 +132,11 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
 
     let gl: WebGLRenderingContext | null = null;
     let program: WebGLProgram | null = null;
+    let vertShader: WebGLShader | null = null;
+    let fragShader: WebGLShader | null = null;
+    let quadBuffer: WebGLBuffer | null = null;
     let running = true;
+    let renderedIdleFrame = false;
 
     const initGL = () => {
       gl = canvas.getContext('webgl', {
@@ -149,6 +163,8 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
 
       const vert = createShader(gl.VERTEX_SHADER, VERTEX_SHADER);
       const frag = createShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+      vertShader = vert;
+      fragShader = frag;
       if (!vert || !frag) return;
 
       program = gl.createProgram();
@@ -166,6 +182,7 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
 
       // Quad geometry
       const buffer = gl.createBuffer();
+      quadBuffer = buffer;
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(
         gl.ARRAY_BUFFER,
@@ -195,9 +212,20 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
 
       const render = (now: number) => {
         if (!running || !gl) return;
-        animRef.current = requestAnimationFrame(render);
+        animRef.current = null;
+        const hidden = typeof document !== 'undefined' && document.hidden;
+        const shouldContinue = activeRef.current && !hidden;
+
+        if (!shouldContinue && renderedIdleFrame) {
+          return;
+        }
+        if (shouldContinue) {
+          animRef.current = requestAnimationFrame(render);
+        } else {
+          renderedIdleFrame = true;
+        }
         // Cap ambient fluid shader to ~30fps to cut GPU/CPU usage by 75% on 120-144Hz monitors
-        if (now - lastDraw < 32) return;
+        if (shouldContinue && now - lastDraw < 32) return;
         lastDraw = now;
         const dt = Math.min(0.05, (now - lastT) * 0.001);
         lastT = now;
@@ -246,8 +274,28 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       };
 
+      const scheduleWake = () => {
+        if (!running || !gl) return;
+        renderedIdleFrame = false;
+        const hidden = typeof document !== 'undefined' && document.hidden;
+        if (activeRef.current && !hidden && animRef.current === null) {
+          lastT = performance.now();
+          animRef.current = requestAnimationFrame(render);
+        }
+      };
+      wakeRenderRef.current = scheduleWake;
+
       animRef.current = requestAnimationFrame(render);
     };
+
+    const handleVisibility = () => {
+      if (!document.hidden && activeRef.current) {
+        wakeRenderRef.current?.();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
 
     // Context loss & restoration handlers for Linux desktop compositor switching
     const handleContextLost = (e: Event) => {
@@ -269,11 +317,18 @@ export const AuraShader: React.FC<AuraShaderProps> = ({ palette, spectrum }) => 
 
     return () => {
       running = false;
+      wakeRenderRef.current = null;
       if (animRef.current) cancelAnimationFrame(animRef.current);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       canvas.removeEventListener('webglcontextrestored', handleContextRestored);
-      if (gl && program) {
-        gl.deleteProgram(program);
+      if (gl) {
+        if (quadBuffer) gl.deleteBuffer(quadBuffer);
+        if (vertShader) gl.deleteShader(vertShader);
+        if (fragShader) gl.deleteShader(fragShader);
+        if (program) gl.deleteProgram(program);
       }
     };
   }, []); // Run ONCE on mount — colors are updated via paletteRef without context destruction!

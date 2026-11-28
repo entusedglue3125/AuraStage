@@ -79,6 +79,20 @@ class AuraStageIpcClient:
             return resp.get("data", {})
         return {}
 
+    def get_beat(self) -> Dict[str, Any]:
+        """Fetch real-time PipeWire audio beat telemetry."""
+        resp = self.send_request("get_beat")
+        if resp.get("status") == "ok" and isinstance(resp.get("data"), dict):
+            return resp["data"]
+        return {
+            "amplitude": 0.0,
+            "bass": 0.0,
+            "mid": 0.0,
+            "treble": 0.0,
+            "beat_env": 0.0,
+            "active_capture": False,
+        }
+
     def get_weather(self) -> Optional[Dict[str, Any]]:
         """Fetch cached weather forecast."""
         resp = self.send_request("get_weather")
@@ -132,28 +146,39 @@ class AuraStageIpcClient:
         }
         method = action_map.get(action)
         if method:
-            import subprocess
-            try:
-                subprocess.run(
-                    [
-                        "dbus-send",
-                        "--session",
-                        "--type=method_call",
-                        "--dest=org.mpris.MediaPlayer2.spotify",
-                        "/org/mpris/MediaPlayer2",
-                        f"org.mpris.MediaPlayer2.Player.{method}",
-                    ],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=0.3,
-                )
-                return True
-            except Exception:
-                pass
+            dest = self._resolve_active_mpris_dest()
+            if dest:
+                import subprocess
+                try:
+                    subprocess.run(
+                        [
+                            "dbus-send",
+                            "--session",
+                            "--type=method_call",
+                            f"--dest={dest}",
+                            "/org/mpris/MediaPlayer2",
+                            f"org.mpris.MediaPlayer2.Player.{method}",
+                        ],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=0.3,
+                    )
+                    return True
+                except Exception:
+                    pass
         return False
+
+    def _resolve_active_mpris_dest(self) -> Optional[str]:
+        state = self.get_state()
+        if state and isinstance(state.get("track"), dict):
+            src = state["track"].get("source", "")
+            if isinstance(src, str) and src.startswith("org.mpris.MediaPlayer2."):
+                return src
+        return "org.mpris.MediaPlayer2.spotify"
 
     def seek(self, offset_us: int) -> bool:
         """Seek player by offset microseconds."""
+        dest = self._resolve_active_mpris_dest() or "org.mpris.MediaPlayer2.spotify"
         import subprocess
         try:
             subprocess.run(
@@ -161,7 +186,7 @@ class AuraStageIpcClient:
                     "dbus-send",
                     "--session",
                     "--type=method_call",
-                    "--dest=org.mpris.MediaPlayer2.spotify",
+                    f"--dest={dest}",
                     "/org/mpris/MediaPlayer2",
                     "org.mpris.MediaPlayer2.Player.Seek",
                     f"int64:{offset_us}",

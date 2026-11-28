@@ -61,6 +61,26 @@ export interface AudioSpectrum {
   bands: number[]; // 16 frequency bands
 }
 
+export type MonitorSelectionMode = 'all' | 'primary' | 'custom';
+
+export interface DisplayInfo {
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  primary: boolean;
+}
+
+export interface PowerState {
+  playing: boolean;
+  screenLocked: boolean;
+  awakeInhibited: boolean;
+}
+
+export type EdgeGlowMode = 'music_sync' | 'default' | 'idle' | 'off';
+export type EdgeGradientMode = '1_color' | '2_colors';
+
 export interface AuraStageMotionSettings {
   style: LyricStyle;
   background: BackgroundMode;
@@ -68,6 +88,21 @@ export interface AuraStageMotionSettings {
   scatter: number; // 0 - 100
   lean: number;    // 0 - 100
   beatGlowEnabled: boolean;
+  edgeGlowEnabled: boolean;
+  edgeGlowMode?: EdgeGlowMode;
+  edgeGradientMode?: EdgeGradientMode;
+  edgeThickness?: number;
+  edgeBlur?: number;
+  edgeBrightness?: number;
+  edgeOverrideColors?: boolean;
+  edgeColor1?: string;
+  edgeColor2?: string;
+  edgeShowOverFullscreen?: boolean;
+  lyricsOverlayEnabled: boolean;
+  stageModeEnabled: boolean;
+  keepScreenAwake: boolean;
+  monitorSelection: MonitorSelectionMode;
+  enabledMonitors: string[];
   turntableMode: TurntableMode;
   islandShape: IslandShape;
   islandLook: IslandLook;

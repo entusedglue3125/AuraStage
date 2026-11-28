@@ -43,6 +43,14 @@ pub enum DesktopMode {
     Aura,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn default_monitor_selection() -> String {
+    "all".to_string()
+}
+
 /// Full settings schema.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -53,6 +61,18 @@ pub struct AuraStageSettings {
     pub lyrics_enabled: bool,
     pub lyrics_style: LyricsStyle,
     pub beat_glow_enabled: bool,
+    #[serde(default = "default_true")]
+    pub lyrics_overlay_enabled: bool,
+    #[serde(default = "default_true")]
+    pub edge_glow_enabled: bool,
+    #[serde(default)]
+    pub stage_mode_enabled: bool,
+    #[serde(default = "default_true")]
+    pub keep_screen_awake: bool,
+    #[serde(default = "default_monitor_selection")]
+    pub monitor_selection: String,
+    #[serde(default)]
+    pub enabled_monitors: Vec<String>,
     pub desktop_mode: DesktopMode,
     pub desktop_widget_visible: bool,
     pub face_unlock_enabled: bool,
@@ -73,6 +93,12 @@ impl Default for AuraStageSettings {
             lyrics_enabled: true,
             lyrics_style: LyricsStyle::BigWords,
             beat_glow_enabled: true,
+            lyrics_overlay_enabled: true,
+            edge_glow_enabled: true,
+            stage_mode_enabled: false,
+            keep_screen_awake: true,
+            monitor_selection: "all".to_string(),
+            enabled_monitors: Vec::new(),
             desktop_mode: DesktopMode::Turntable,
             desktop_widget_visible: false,
             face_unlock_enabled: false,
@@ -141,5 +167,16 @@ mod tests {
         let parsed: AuraStageSettings = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(parsed.island_shape, s.island_shape);
         assert_eq!(parsed.island_look, s.island_look);
+    }
+
+    #[test]
+    fn test_phase1_overlay_migration_defaults_from_legacy_json() {
+        let legacy = r#"{"island_shape":"floating","lyrics_enabled":true}"#;
+        let parsed: AuraStageSettings = serde_json::from_str(legacy).expect("migrate legacy json");
+        assert!(parsed.lyrics_overlay_enabled);
+        assert!(!parsed.stage_mode_enabled);
+        assert!(parsed.keep_screen_awake);
+        assert_eq!(parsed.monitor_selection, "all");
+        assert!(parsed.enabled_monitors.is_empty());
     }
 }

@@ -47,15 +47,43 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "scatter": 45,
     "lean": 30,
     "beatGlowEnabled": True,
+    "edgeGlowEnabled": True,
+    "lyricsOverlayEnabled": True,
+    "stageModeEnabled": False,
+    "keepScreenAwake": True,
+    "monitorSelection": "all",
+    "enabledMonitors": [],
     "turntableMode": "turntable",
     "islandShape": "floating",
     "islandLook": "glass",
     "weatherEnabled": True,
+    # Phase 2 – Lumn Edge Glow granular controls
+    "edgeGlowMode": "music_sync",
+    "edgeGradientMode": "2_colors",
+    "edgeThickness": 40,
+    "edgeBlur": 65,
+    "edgeBrightness": 100,
+    "edgeOverrideColors": False,
+    "edgeColor1": "#FF5500",
+    "edgeColor2": "#00F0FF",
+    "edgeShowOverFullscreen": False,
+    "edgeAnimationMode": "perimeter",
 }
 
-_settings_lock = threading.Lock()
+_settings_lock = threading.RLock()
+_daemon_forward_lock = threading.Lock()
 _cached_motion_settings: Optional[Dict[str, Any]] = None
 _palette_lock = threading.Lock()
+_palette_version: int = 0
+_displays_lock = threading.Lock()
+_power_lock = threading.Lock()
+_displays_list: List[Dict[str, Any]] = []
+_power_state: Dict[str, Any] = {
+    "playing": False,
+    "screenLocked": False,
+    "awakeInhibited": False,
+}
+_settings_callbacks: List[Callable[[Dict[str, Any]], None]] = []
 _current_palette: Dict[str, str] = {
     "dominant": "#7B2CBF",
     "accent": "#FF5500",
@@ -65,14 +93,48 @@ _current_palette: Dict[str, str] = {
 }
 
 
+def register_settings_change_callback(cb: Callable[[Dict[str, Any]], None]) -> None:
+    if callable(cb):
+        with _callbacks_lock:
+            if cb not in _settings_callbacks:
+                _settings_callbacks.append(cb)
+
+
+def set_displays(monitors: List[Dict[str, Any]]) -> None:
+    with _displays_lock:
+        _displays_list[:] = [dict(m) for m in (monitors or [])]
+
+
+def get_displays() -> List[Dict[str, Any]]:
+    with _displays_lock:
+        return [dict(m) for m in _displays_list]
+
+
+def set_power_state(playing: bool, screen_locked: bool, awake_inhibited: bool) -> None:
+    with _power_lock:
+        _power_state["playing"] = bool(playing)
+        _power_state["screenLocked"] = bool(screen_locked)
+        _power_state["awakeInhibited"] = bool(awake_inhibited)
+
+
+def get_power_state() -> Dict[str, Any]:
+    with _power_lock:
+        return dict(_power_state)
+
+
 def set_current_palette(palette: Dict[str, Any]) -> None:
+    global _palette_version
     if not isinstance(palette, dict):
         return
     with _palette_lock:
+        changed = False
         for k in ("dominant", "accent", "secondary", "background", "text"):
             v = palette.get(k)
-            if isinstance(v, str) and v.startswith("#"):
+            if isinstance(v, str) and v.startswith("#") and _current_palette.get(k) != v:
                 _current_palette[k] = v
+                changed = True
+        if changed:
+            _palette_version += 1
 
 
 def get_current_palette() -> Dict[str, str]:
@@ -80,8 +142,45 @@ def get_current_palette() -> Dict[str, str]:
         return dict(_current_palette)
 
 
+def get_palette_version() -> int:
+    with _palette_lock:
+        return _palette_version
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Small normalization helpers used by normalize_motion_settings
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _norm_choice(value: Any, valid: tuple, default: str) -> str:
+    """Return `value` if it is a valid string in `valid`, else `default`."""
+    if isinstance(value, str) and value in valid:
+        return value
+    return default
+
+
+def _norm_int(value: Any, lo: int, hi: int, default: int) -> int:
+    """Clamp `value` to [lo, hi]. Returns `default` on parse error."""
+    try:
+        return max(lo, min(hi, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _norm_hex_color(value: Any, default: str) -> str:
+    """Return `value` if it looks like a valid #RRGGBB hex color, else `default`."""
+    if isinstance(value, str):
+        clean = value.strip()
+        if clean.startswith("#") and len(clean) in (4, 7):
+            try:
+                int(clean[1:], 16)
+                return clean
+            except ValueError:
+                pass
+    return default
+
+
 def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
-    """Strictly normalize and validate all 10 motion settings."""
+    """Strictly normalize and validate all motion settings."""
     style = data.get("style") or data.get("lyrics_style") or DEFAULT_MOTION_SETTINGS["style"]
     valid_styles = (
         "big_words", "lines", "lens", "stars", "terminal",
@@ -108,10 +207,46 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
     except (ValueError, TypeError):
         lean = DEFAULT_MOTION_SETTINGS["lean"]
 
-    beat_glow = data.get("beatGlowEnabled")
+    beat_glow = data.get("edgeGlowEnabled")
     if beat_glow is None:
-        beat_glow = data.get("beat_glow_enabled", DEFAULT_MOTION_SETTINGS["beatGlowEnabled"])
+        beat_glow = data.get("beatGlowEnabled")
+    if beat_glow is None:
+        beat_glow = data.get("edge_glow_enabled", data.get("beat_glow_enabled", DEFAULT_MOTION_SETTINGS["beatGlowEnabled"]))
     beat_glow = bool(beat_glow)
+
+    edge_glow_mode = _norm_choice(
+        data.get("edgeGlowMode"),
+        ("off", "idle", "default", "music_sync"),
+        DEFAULT_MOTION_SETTINGS["edgeGlowMode"],
+    )
+    if not beat_glow:
+        edge_glow_mode = "off"
+    elif edge_glow_mode == "off" and data.get("edgeGlowMode") == "off":
+        beat_glow = False
+
+    lyrics_overlay = data.get("lyricsOverlayEnabled")
+    if lyrics_overlay is None:
+        lyrics_overlay = data.get("lyrics_overlay_enabled", DEFAULT_MOTION_SETTINGS["lyricsOverlayEnabled"])
+    lyrics_overlay = bool(lyrics_overlay)
+
+    stage_mode = data.get("stageModeEnabled")
+    if stage_mode is None:
+        stage_mode = data.get("stage_mode_enabled", DEFAULT_MOTION_SETTINGS["stageModeEnabled"])
+    stage_mode = bool(stage_mode)
+
+    keep_awake = data.get("keepScreenAwake")
+    if keep_awake is None:
+        keep_awake = data.get("keep_screen_awake", DEFAULT_MOTION_SETTINGS["keepScreenAwake"])
+    keep_awake = bool(keep_awake)
+
+    mon_sel = str(data.get("monitorSelection") or data.get("monitor_selection") or DEFAULT_MOTION_SETTINGS["monitorSelection"]).lower()
+    if mon_sel not in ("all", "primary", "custom"):
+        mon_sel = "all"
+
+    raw_mons = data.get("enabledMonitors")
+    if raw_mons is None:
+        raw_mons = data.get("enabled_monitors", DEFAULT_MOTION_SETTINGS["enabledMonitors"])
+    enabled_mons = [str(m) for m in raw_mons] if isinstance(raw_mons, list) else []
 
     turntable_mode = data.get("turntableMode") or data.get("desktop_mode") or DEFAULT_MOTION_SETTINGS["turntableMode"]
     if turntable_mode not in ("turntable", "sleeve", "aura"):
@@ -137,10 +272,33 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
         "scatter": scatter,
         "lean": lean,
         "beatGlowEnabled": beat_glow,
+        "edgeGlowEnabled": beat_glow,
+        "lyricsOverlayEnabled": lyrics_overlay,
+        "stageModeEnabled": stage_mode,
+        "keepScreenAwake": keep_awake,
+        "monitorSelection": mon_sel,
+        "enabledMonitors": enabled_mons,
         "turntableMode": turntable_mode,
         "islandShape": island_shape,
         "islandLook": island_look,
         "weatherEnabled": weather,
+        # ── Phase 2 Lumn Edge Glow ──────────────────────────────────────────
+        "edgeGlowMode": edge_glow_mode,
+        "edgeGradientMode": _norm_choice(
+            data.get("edgeGradientMode"), ("1_color", "2_colors", "album_gradient"),
+            DEFAULT_MOTION_SETTINGS["edgeGradientMode"],
+        ),
+        "edgeThickness": _norm_int(data.get("edgeThickness"), 8, 96, DEFAULT_MOTION_SETTINGS["edgeThickness"]),
+        "edgeBlur":       _norm_int(data.get("edgeBlur"),    0, 100, DEFAULT_MOTION_SETTINGS["edgeBlur"]),
+        "edgeBrightness": _norm_int(data.get("edgeBrightness"), 0, 150, DEFAULT_MOTION_SETTINGS["edgeBrightness"]),
+        "edgeOverrideColors": bool(data.get("edgeOverrideColors", DEFAULT_MOTION_SETTINGS["edgeOverrideColors"])),
+        "edgeColor1": _norm_hex_color(data.get("edgeColor1"), DEFAULT_MOTION_SETTINGS["edgeColor1"]),
+        "edgeColor2": _norm_hex_color(data.get("edgeColor2"), DEFAULT_MOTION_SETTINGS["edgeColor2"]),
+        "edgeShowOverFullscreen": bool(data.get("edgeShowOverFullscreen", DEFAULT_MOTION_SETTINGS["edgeShowOverFullscreen"])),
+        "edgeAnimationMode": _norm_choice(
+            data.get("edgeAnimationMode"), ("perimeter", "pulse", "wave"),
+            DEFAULT_MOTION_SETTINGS["edgeAnimationMode"],
+        ),
     }
 
 
@@ -190,6 +348,12 @@ def forward_settings_to_daemon(motion_settings: Dict[str, Any]):
             "island_look": motion_settings["islandLook"],
             "lyrics_style": daemon_style,
             "beat_glow_enabled": motion_settings["beatGlowEnabled"],
+            "edge_glow_enabled": motion_settings["edgeGlowEnabled"],
+            "lyrics_overlay_enabled": motion_settings["lyricsOverlayEnabled"],
+            "stage_mode_enabled": motion_settings["stageModeEnabled"],
+            "keep_screen_awake": motion_settings["keepScreenAwake"],
+            "monitor_selection": motion_settings["monitorSelection"],
+            "enabled_monitors": motion_settings["enabledMonitors"],
             "desktop_mode": motion_settings["turntableMode"],
             "weather_enabled": motion_settings["weatherEnabled"],
         })
@@ -204,6 +368,12 @@ def save_motion_settings(raw_settings: Dict[str, Any]) -> Dict[str, Any]:
     with _settings_lock:
         current = _cached_motion_settings or load_motion_settings()
         merged = dict(current)
+        if "beatGlowEnabled" in raw_settings and "edgeGlowEnabled" not in raw_settings:
+            raw_settings = dict(raw_settings)
+            raw_settings["edgeGlowEnabled"] = bool(raw_settings["beatGlowEnabled"])
+        elif "edgeGlowEnabled" in raw_settings and "beatGlowEnabled" not in raw_settings:
+            raw_settings = dict(raw_settings)
+            raw_settings["beatGlowEnabled"] = bool(raw_settings["edgeGlowEnabled"])
         merged.update(raw_settings)
         normalized = normalize_motion_settings(merged)
         _cached_motion_settings = normalized
@@ -221,6 +391,13 @@ def save_motion_settings(raw_settings: Dict[str, Any]) -> Dict[str, Any]:
                     pass
 
     forward_settings_to_daemon(normalized)
+    with _callbacks_lock:
+        callbacks = list(_settings_callbacks)
+    for cb in callbacks:
+        try:
+            cb(dict(normalized))
+        except Exception:
+            pass
     return normalized
 
 
@@ -595,8 +772,11 @@ _primary_monitor_geo: Dict[str, int] = {"x": 1920, "y": 0, "w": 1920, "h": 1080}
 
 def set_primary_display_geometry(x: int, y: int, w: int, h: int):
     """Register primary display bounds so reset and centering stay anchored correctly."""
-    global _primary_monitor_geo
+    global _primary_monitor_geo, _island_pos
     _primary_monitor_geo = {"x": int(x), "y": int(y), "w": int(w), "h": int(h)}
+    if not os.path.exists(ISLAND_CONFIG):
+        with _pos_lock:
+            _island_pos = load_island_pos()
 
 
 def load_island_pos():
@@ -743,8 +923,6 @@ def move_island_window_delta(dx: int, dy: int):
 def resize_island_window(w: int, h: int):
     global _island_xid, _x11_worker, _resize_callbacks
     with _pos_lock:
-        if not _island_xid:
-            return
         xid = _island_xid
 
     target_w = max(120, int(w))
@@ -759,7 +937,7 @@ def resize_island_window(w: int, h: int):
                 cb(target_w, target_h)
             except Exception:
                 pass
-    else:
+    elif xid:
         _x11_worker.post(("resize", xid, target_w, target_h))
 
 
@@ -903,13 +1081,36 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     "source": "spotify_mpris",
                 }
 
-            # Return state WITH the full persisted motion settings
+            # Return state WITH the full persisted motion settings and power state
             self._send_json(200, {
                 "status": "ok",
                 "track": track_dict,
                 "lrc": raw_lrc,
                 "wordsync_lines": wordsync_lines,
                 "settings": load_motion_settings(),
+                "powerState": get_power_state(),
+            })
+            return
+
+        if parsed.path == "/api/displays":
+            self._send_json(200, {
+                "status": "ok",
+                "displays": get_displays(),
+            })
+            return
+
+        if parsed.path == "/api/power-state":
+            self._send_json(200, {
+                "status": "ok",
+                "powerState": get_power_state(),
+            })
+            return
+
+        if parsed.path == "/api/beat":
+            ipc = AuraStageIpcClient()
+            self._send_json(200, {
+                "status": "ok",
+                "beat": ipc.get_beat(),
             })
             return
 

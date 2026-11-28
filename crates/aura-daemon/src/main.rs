@@ -4,6 +4,7 @@
 //! listening diary, inotify watcher, and local Unix Domain Socket IPC.
 
 use anyhow::Result;
+use aura_beat::{BeatCapture, BeatFrame};
 use aura_core::{
     diary::Diary,
     settings::AuraStageSettings,
@@ -41,6 +42,7 @@ use tracing_subscriber::EnvFilter;
 pub enum IpcRequest {
     GetState,
     GetLyrics,
+    GetBeat,
     GetWeather,
     GetDiary,
     GetSettings,
@@ -112,6 +114,7 @@ impl AssetWatcher {
 /// Shared daemon application state.
 pub struct DaemonContext {
     pub state_rx: watch::Receiver<NowPlayingState>,
+    pub beat_rx: watch::Receiver<BeatFrame>,
     pub settings: Arc<RwLock<AuraStageSettings>>,
     pub lyrics: Arc<LyricsEngine>,
     pub weather: Arc<RwLock<Option<WeatherForecast>>>,
@@ -138,8 +141,9 @@ async fn main() -> Result<()> {
 
     let (state_tx, state_rx) = channel();
     let state_tx_clone = state_tx.clone();
+    let (play_tx, play_rx) = watch::channel(false);
 
-    // Forward MPRIS state to main channel
+    // Forward MPRIS state to main channel and gate PipeWire beat capture on playback
     let mut rx_listener = mpris_rx.clone();
     tokio::spawn(async move {
         loop {
@@ -147,9 +151,21 @@ async fn main() -> Result<()> {
                 break;
             }
             let s = rx_listener.borrow().clone();
+            let is_playing = s.track.as_ref().map(|t| t.playing).unwrap_or(false);
+            let _ = play_tx.send_if_modified(|cur| {
+                if *cur != is_playing {
+                    *cur = is_playing;
+                    true
+                } else {
+                    false
+                }
+            });
             let _ = state_tx_clone.send(s);
         }
     });
+
+    let (beat_capture, beat_rx) = BeatCapture::new();
+    beat_capture.start_with_watch(play_rx).await?;
 
     let lyrics = Arc::new(LyricsEngine::new());
     let weather = Arc::new(RwLock::new(None));
@@ -162,6 +178,7 @@ async fn main() -> Result<()> {
 
     let ctx = Arc::new(DaemonContext {
         state_rx: state_rx.clone(),
+        beat_rx: beat_rx.clone(),
         settings: settings.clone(),
         lyrics: lyrics.clone(),
         weather: weather.clone(),
@@ -259,10 +276,23 @@ async fn main() -> Result<()> {
         }
     });
 
-    // Wait for termination signal
+    // Wait for SIGINT or SIGTERM so systemd stops & kills exit cleanly with child cleanup
     info!("aurastaged daemon initialized and running");
-    signal::ctrl_c().await?;
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut sigterm = signal(SignalKind::terminate())?;
+        tokio::select! {
+            _ = signal::ctrl_c() => {},
+            _ = sigterm.recv() => {},
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        signal::ctrl_c().await?;
+    }
     info!("Shutting down aurastaged daemon cleanly");
+    drop(ctx);
     let _ = std::fs::remove_file(&socket_path);
     Ok(())
 }
@@ -321,6 +351,10 @@ async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> R
                 }))
             }
         }
+        IpcRequest::GetBeat => {
+            let beat = ctx.beat_rx.borrow().clone();
+            IpcResponse::Ok(serde_json::to_value(&beat)?)
+        }
         IpcRequest::GetWeather => {
             let w = ctx.weather.read().await;
             IpcResponse::Ok(serde_json::to_value(&*w)?)
@@ -339,17 +373,24 @@ async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> R
             IpcResponse::Ok(serde_json::to_value(&*s)?)
         }
         IpcRequest::SaveSettings(new_settings) => {
-            new_settings.save()?;
+            {
+                let mut s = ctx.settings.write().await;
+                new_settings.save()?;
+                *s = new_settings.clone();
+            }
             let mut snd = ctx.sounds.lock().await;
             *snd = SoundPlayer::new(&new_settings.michael_sounds).ok();
-            drop(snd);
-            let mut s = ctx.settings.write().await;
-            *s = new_settings;
             IpcResponse::Ok(serde_json::json!({"status": "saved"}))
         }
         IpcRequest::PlayerAction(action) => {
             debug!(action = %action, "Dispatching player action via D-Bus");
-            let _ = aura_mpris::send_player_action(&ctx.mpris_conn, &action).await;
+            let preferred = ctx
+                .state_rx
+                .borrow()
+                .track
+                .as_ref()
+                .map(|t| t.source.clone());
+            let _ = aura_mpris::send_player_action_to(&ctx.mpris_conn, &action, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"action": action, "status": "dispatched"}))
         }
         IpcRequest::PlaySound { key_type } => {

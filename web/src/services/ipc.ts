@@ -1,6 +1,7 @@
-import { AudioSpectrum, ColorPalette, LyricLine, AuraStageMotionSettings, TrackState } from '../types/aurastage';
+import { AudioSpectrum, ColorPalette, DisplayInfo, LyricLine, AuraStageMotionSettings, PowerState, TrackState } from '../types/aurastage';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './demoData';
 import { parseAndInterpolateLRC } from './interpolator';
+import { shouldTickAnimation } from './overlayMode';
 
 /**
  * AuraStage: IPC Client & Simulation Bridge
@@ -25,24 +26,50 @@ export type TrackCallback = (track: TrackState) => void;
 export type LyricsCallback = (lyrics: LyricLine[]) => void;
 export type SpectrumCallback = (spectrum: AudioSpectrum) => void;
 export type SettingsCallback = (settings: AuraStageMotionSettings) => void;
+export type PowerStateCallback = (power: PowerState) => void;
 
 class AuraStageIPCService {
-  private currentTrack: TrackState = { ...DEMO_TRACK };
+  private currentTrack: TrackState = { ...DEMO_TRACK, playing: false };
   private currentLyrics: LyricLine[] = DEMO_LYRICS;
   private currentPalette: ColorPalette = DEMO_PALETTE;
-  private isSimulation = true;
+  private currentPowerState: PowerState = { playing: false, screenLocked: false, awakeInhibited: false };
+  private isSimulation = false;
   private trackListeners: Set<TrackCallback> = new Set();
   private lyricsListeners: Set<LyricsCallback> = new Set();
   private spectrumListeners: Set<SpectrumCallback> = new Set();
   private settingsListeners: Set<SettingsCallback> = new Set();
+  private powerListeners: Set<PowerStateCallback> = new Set();
   private tickTimerId: number | null = null;
   private pollTimerId: number | null = null;
   private lastTime = performance.now();
+  private lastSpectrumTime = 0;
+  private lastBeatFetchTime = 0;
+  private liveBeatFrame: { bass: number; mid: number; treble: number; beat_env: number; amplitude: number; active_capture: boolean } | null = null;
+  private beatFetchInFlight = false;
+
+  private readonly viewParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('view')
+      : null;
+  private readonly isPreviewView = this.viewParam === 'preview';
+  private readonly isIslandView = this.viewParam === 'island';
 
   constructor() {
     this.detectEnvironment();
-    this.startLoop();
-    // Poll bridge every 1000ms for live Spotify updates
+    if (typeof window !== 'undefined') {
+      (window as any).setPowerState = (next: Partial<PowerState>) => {
+        this.applyPowerState({
+          playing: next.playing ?? this.currentPowerState.playing,
+          screenLocked: next.screenLocked ?? this.currentPowerState.screenLocked,
+          awakeInhibited: next.awakeInhibited ?? this.currentPowerState.awakeInhibited,
+        });
+      };
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => this.syncLoopActivity());
+      }
+    }
+    this.syncLoopActivity();
+    // Poll bridge cleanly for MPRIS updates (halts UI timer loops completely when paused/locked)
     this.pollTimerId = window.setInterval(() => this.pollLocalHttpBridge(), 1000);
   }
 
@@ -86,13 +113,35 @@ class AuraStageIPCService {
   private lastLrcText = '';
   private lastWordsyncCount = 0;
   private lastSettingsJson = '';
-  private readonly isIslandView =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('view') === 'island';
+  private lyricsOverlayActive = true;
+
+  public setLyricsOverlayActive(active: boolean): void {
+    this.lyricsOverlayActive = active;
+    this.syncLoopActivity();
+  }
+
+  private applyPowerState(next: PowerState): void {
+    const changed =
+      this.currentPowerState.playing !== next.playing ||
+      this.currentPowerState.screenLocked !== next.screenLocked ||
+      this.currentPowerState.awakeInhibited !== next.awakeInhibited;
+    this.currentPowerState = next;
+    if (!next.playing && this.currentTrack.playing) {
+      this.currentTrack.playing = false;
+      this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+    }
+    if (changed) {
+      this.powerListeners.forEach(cb => cb({ ...next }));
+    }
+    this.syncLoopActivity();
+  }
 
   private async pollLocalHttpBridge(): Promise<void> {
     try {
-      const url = this.isIslandView
+      const pausedOrDisabledLyrics =
+        this.viewParam === 'lyrics' &&
+        (!this.lyricsOverlayActive || this.currentPowerState.screenLocked || (!this.currentTrack.playing && !this.currentPowerState.playing));
+      const url = this.isIslandView || pausedOrDisabledLyrics
         ? 'http://127.0.0.1:8765/api/state?lite=1'
         : 'http://127.0.0.1:8765/api/state';
       const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(1000) });
@@ -151,6 +200,20 @@ class AuraStageIPCService {
             }
           }
 
+          if (data.powerState && typeof data.powerState === 'object') {
+            this.applyPowerState({
+              playing: Boolean(data.powerState.playing ?? remotePlaying),
+              screenLocked: Boolean(data.powerState.screenLocked),
+              awakeInhibited: Boolean(data.powerState.awakeInhibited),
+            });
+          } else {
+            this.applyPowerState({
+              playing: remotePlaying,
+              screenLocked: this.currentPowerState.screenLocked,
+              awakeInhibited: this.currentPowerState.awakeInhibited,
+            });
+          }
+
           if (data.settings && typeof data.settings === 'object') {
             const serialized = JSON.stringify(data.settings);
             if (serialized !== this.lastSettingsJson) {
@@ -161,13 +224,20 @@ class AuraStageIPCService {
         }
       }
     } catch {
-      // Daemon HTTP bridge not running; remain in graceful simulation mode
+      // Daemon HTTP bridge unavailable (e.g. standalone browser): enable preview simulation only in preview/root view
+      if (this.isPreviewView && !this.isSimulation) {
+        this.isSimulation = true;
+        this.currentTrack = { ...DEMO_TRACK, playing: true };
+        this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+        this.syncLoopActivity();
+      }
     }
   }
 
   private updateTrackState(track: TrackState): void {
     this.currentTrack = { ...track };
     this.trackListeners.forEach(cb => cb(this.currentTrack));
+    this.syncLoopActivity();
   }
 
   public updateLyrics(lrcText: string, wordsyncLines?: LyricLine[]): void {
@@ -180,52 +250,113 @@ class AuraStageIPCService {
     this.updateLyrics(lrcText);
   }
 
-  private startLoop(): void {
-    let lastSpectrumTime = 0;
-    let wasPlaying = this.currentTrack.playing;
+  private syncLoopActivity(): void {
+    const documentHidden = typeof document !== 'undefined' && document.hidden;
+    const lyricsMuted = this.viewParam === 'lyrics' && !this.lyricsOverlayActive;
+    const active =
+      !lyricsMuted &&
+      shouldTickAnimation({
+        playing: this.currentTrack.playing,
+        screenLocked: this.currentPowerState.screenLocked,
+        documentHidden,
+        isPreview: this.isPreviewView,
+      });
 
-    // Drive playback clock with a bounded interval (~15fps island, ~20fps stage) instead of
-    // an uncapped 144Hz requestAnimationFrame loop so idle/paused WebKitGTK views sleep at ~0% CPU.
-    const tickIntervalMs = this.isIslandView ? 66 : 50;
-    const spectrumIntervalMs = this.isIslandView ? 80 : 50;
+    if (!active) {
+      if (this.tickTimerId !== null) {
+        window.clearInterval(this.tickTimerId);
+        this.tickTimerId = null;
+      }
+      this.spectrumListeners.forEach(cb =>
+        cb({ bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: new Array(16).fill(0.0) })
+      );
+      return;
+    }
+
+    if (this.tickTimerId !== null) {
+      return;
+    }
+
+    this.lastTime = performance.now();
+    this.lastSpectrumTime = 0;
+    const tickIntervalMs = this.isIslandView ? 66 : 33;
+    const spectrumIntervalMs = this.isIslandView ? 80 : 33;
 
     const tick = () => {
       const now = performance.now();
       const deltaSec = Math.min(0.25, (now - this.lastTime) / 1000);
       this.lastTime = now;
 
-      if (typeof document !== 'undefined' && document.hidden) {
+      const hidden = typeof document !== 'undefined' && document.hidden;
+      if (!shouldTickAnimation({
+        playing: this.currentTrack.playing,
+        screenLocked: this.currentPowerState.screenLocked,
+        documentHidden: hidden,
+        isPreview: this.isPreviewView,
+      })) {
+        this.syncLoopActivity();
         return;
       }
 
-      if (this.currentTrack.playing) {
-        wasPlaying = true;
-        this.currentTrack.position += deltaSec;
-        if (this.currentTrack.duration > 0 && this.currentTrack.position > this.currentTrack.duration) {
-          if (this.isSimulation) {
-            this.currentTrack.position = 0;
-          } else {
-            this.currentTrack.position = this.currentTrack.duration;
-          }
-        }
-        const snapshot = { ...this.currentTrack };
-        this.trackListeners.forEach(cb => cb(snapshot));
+      this.currentTrack.position += deltaSec;
+      if (this.currentTrack.duration > 0 && this.currentTrack.position > this.currentTrack.duration) {
+        this.currentTrack.position = this.isSimulation ? 0 : this.currentTrack.duration;
+      }
+      const snapshot = { ...this.currentTrack };
+      this.trackListeners.forEach(cb => cb(snapshot));
 
-        if (now - lastSpectrumTime >= spectrumIntervalMs) {
-          lastSpectrumTime = now;
-          const spectrum = generateSyntheticSpectrum(this.currentTrack.position);
-          this.spectrumListeners.forEach(cb => cb(spectrum));
+      if (now - this.lastSpectrumTime >= spectrumIntervalMs) {
+        this.lastSpectrumTime = now;
+        if (!this.isIslandView && !this.isSimulation && !this.beatFetchInFlight && now - this.lastBeatFetchTime >= 66) {
+          this.lastBeatFetchTime = now;
+          this.beatFetchInFlight = true;
+          fetch('http://127.0.0.1:8765/api/beat', { method: 'GET', signal: AbortSignal.timeout(400) })
+            .then(r => (r.ok ? r.json() : null))
+            .then(res => {
+              if (res && res.beat && typeof res.beat === 'object') {
+                this.liveBeatFrame = res.beat;
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              this.beatFetchInFlight = false;
+            });
         }
-      } else if (wasPlaying) {
-        // Emit one settled idle spectrum when transitioning to paused
-        wasPlaying = false;
-        this.spectrumListeners.forEach(cb =>
-          cb({ bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: new Array(16).fill(0.08) })
-        );
+
+        const spectrum = generateSyntheticSpectrum(this.currentTrack.position);
+        const lb = this.liveBeatFrame;
+        if (lb && lb.active_capture) {
+          const bassVal = Math.max(lb.beat_env || 0, lb.bass || 0);
+          spectrum.bass = bassVal;
+          spectrum.mid = lb.mid || spectrum.mid;
+          spectrum.treble = lb.treble || spectrum.treble;
+          spectrum.energy = lb.amplitude || bassVal;
+          spectrum.beat = (lb.beat_env || 0) > 0.45;
+        }
+        this.spectrumListeners.forEach(cb => cb(spectrum));
       }
     };
 
     this.tickTimerId = window.setInterval(tick, tickIntervalMs);
+  }
+
+  public onPowerStateChange(cb: PowerStateCallback): () => void {
+    this.powerListeners.add(cb);
+    cb({ ...this.currentPowerState });
+    return () => this.powerListeners.delete(cb);
+  }
+
+  public async getDisplays(): Promise<DisplayInfo[]> {
+    try {
+      const res = await fetch('http://127.0.0.1:8765/api/displays', {
+        signal: AbortSignal.timeout(1000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.displays)) return data.displays;
+      }
+    } catch {}
+    return [];
   }
 
   public onTrackChange(cb: TrackCallback): () => void {
@@ -259,6 +390,7 @@ class AuraStageIPCService {
     } else {
       this.currentTrack.playing = !this.currentTrack.playing;
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+      this.syncLoopActivity();
     }
     this.sendHttpCommand('play_pause');
   }
@@ -389,6 +521,7 @@ class AuraStageIPCService {
     this.lyricsListeners.clear();
     this.spectrumListeners.clear();
     this.settingsListeners.clear();
+    this.powerListeners.clear();
   }
 }
 

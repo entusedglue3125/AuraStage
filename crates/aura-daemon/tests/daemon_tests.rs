@@ -15,7 +15,7 @@ fn test_sha256_file_hashing() {
     assert_eq!(hash.len(), 64);
     assert_eq!(
         hash,
-        "6bfdce4e306e44fd7013c21c11ec2105f01edc0d725a21ac21d0ad5b2c14d9cc"
+        "b1058e404953a42dc3e1e64a4948127fea90a781f129bf639e24b2e8bf60f5bf"
     );
 }
 

@@ -6,4 +6,4 @@
 pub mod poller;
 pub mod proxy;
 
-pub use poller::{MprisPoller, send_player_action};
+pub use poller::{MprisPoller, send_player_action, send_player_action_to};

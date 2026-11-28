@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
 """
-AuraStage: Native GPU-Accelerated Desktop Stage.
-Runs the 1:1 motion graphics lyrics & turntable engine inside a dual-window
-GTK4 + WebKitGTK 6.0 native architecture:
-1. Low-level override_redirect background wallpaper window (layer 0, 100% click-through, true ARGB).
-2. Floating Dynamic Island window (utility, always-on-top, movable, zero-latency resizing).
+AuraStage: Native GPU-Accelerated Desktop Overlay Suite.
+
+Decouples rendering into three independent, zero-focus, power-efficient layers:
+1. Desktop Lyrics Overlay (?view=lyrics) — transparent click-through overlay above apps.
+2. Edge Glow Overlay (Lumn Cairo strips) — click-through ambient perimeter lighting.
+3. Optional Stage Mode (?view=stage) — behind-windows ambient Fluid/Album wallpaper.
+4. Floating Dynamic Island HUD (?view=island) — interactive compact pill & settings.
 """
+
+from __future__ import annotations
 
 import atexit
 import ctypes
 import os
+import re
 import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
+from typing import Any, Dict, List, Optional
 
-# Ensure project root is on PYTHONPATH
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
@@ -24,17 +30,36 @@ if PROJECT_ROOT not in sys.path:
 from ui.bridge_server import (
     PORT,
     get_current_palette,
+    get_palette_version,
     get_x11_manager,
     load_island_pos,
     load_motion_settings,
     register_eval_callback,
     register_resize_callback,
+    register_settings_change_callback,
     save_island_pos,
+    set_displays,
     set_island_pos,
     set_island_xid,
+    set_power_state,
     set_primary_display_geometry,
     start_bridge_server,
 )
+from ui.compositor import (
+    GioScreenSaverBackend,
+    ScreenAwakeController,
+    apply_empty_gdk_input_region,
+    apply_ewmh_skip_taskbar,
+    configure_no_focus_window,
+    configure_x11_overlay_window,
+    detect_session_type,
+    ensure_x11_signatures,
+    filter_enabled_monitors,
+    is_monitor_fullscreen,
+    should_render_overlay,
+    try_init_wayland_layer_shell,
+)
+from ui.ipc_client import AuraStageIpcClient
 from ui.lumn_edge import create_lumn_edge_overlay
 
 
@@ -97,7 +122,6 @@ def _ensure_single_instance(port: int) -> None:
             except Exception:
                 pass
 
-    # Wait briefly for loopback port release after terminating old instance
     for _ in range(15):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             if s.connect_ex(("127.0.0.1", port)) != 0:
@@ -118,26 +142,6 @@ def _ensure_single_instance(port: int) -> None:
             pass
 
     atexit.register(_cleanup_pid)
-
-
-class XSetWindowAttributes(ctypes.Structure):
-    _fields_ = [
-        ("background_pixmap", ctypes.c_ulong),
-        ("background_pixel", ctypes.c_ulong),
-        ("border_pixmap", ctypes.c_ulong),
-        ("border_pixel", ctypes.c_ulong),
-        ("bit_gravity", ctypes.c_int),
-        ("win_gravity", ctypes.c_int),
-        ("backing_store", ctypes.c_int),
-        ("backing_planes", ctypes.c_ulong),
-        ("backing_pixel", ctypes.c_ulong),
-        ("save_under", ctypes.c_int),
-        ("event_mask", ctypes.c_long),
-        ("do_not_propagate_mask", ctypes.c_long),
-        ("override_redirect", ctypes.c_int),
-        ("colormap", ctypes.c_ulong),
-        ("cursor", ctypes.c_ulong),
-    ]
 
 
 class XClientMessageEvent(ctypes.Structure):
@@ -168,42 +172,34 @@ class XEvent(ctypes.Union):
     ]
 
 
-def detect_all_monitors(gdk_disp=None):
-    """
-    Detect all active connected monitors across multi-monitor setups.
-    Returns list of dicts:
-    [{'name': 'eDP-1', 'x': 0, 'y': 0, 'w': 1920, 'h': 1080, 'primary': False},
-     {'name': 'HDMI-1-0', 'x': 1920, 'y': 0, 'w': 1920, 'h': 1080, 'primary': True}]
-    """
-    import re
-    monitors = []
+def detect_all_monitors(gdk_disp=None) -> List[Dict[str, Any]]:
+    """Detect all connected monitors across Wayland and X11 setups."""
+    monitors: List[Dict[str, Any]] = []
 
-    # 1. Query xrandr for active connected monitors
-    try:
-        out = subprocess.check_output(["xrandr", "--current"], text=True, timeout=1.5)
-        for line in out.splitlines():
-            if " connected" in line:
-                m = re.search(r"(\d+)x(\d+)\+(\d+)\+(\d+)", line)
-                if m:
-                    w, h, x, y = map(int, m.groups())
-                    if w > 0 and h > 0:
-                        name = line.split()[0]
-                        is_primary = "primary" in line
-                        monitors.append({
-                            "name": name,
-                            "x": x,
-                            "y": y,
-                            "w": w,
-                            "h": h,
-                            "primary": is_primary,
-                        })
-        if monitors:
-            monitors.sort(key=lambda m: (m["x"], m["y"]))
-            return monitors
-    except Exception:
-        pass
+    if detect_session_type() != "wayland":
+        try:
+            out = subprocess.check_output(["xrandr", "--current"], text=True, timeout=1.5)
+            for line in out.splitlines():
+                if " connected" in line:
+                    m = re.search(r"(\d+)x(\d+)\+(\d+)\+(\d+)", line)
+                    if m:
+                        w, h, x, y = map(int, m.groups())
+                        if w > 0 and h > 0:
+                            name = line.split()[0]
+                            monitors.append({
+                                "name": name,
+                                "x": x,
+                                "y": y,
+                                "w": w,
+                                "h": h,
+                                "primary": ("primary" in line),
+                            })
+            if monitors:
+                monitors.sort(key=lambda mon: (mon["x"], mon["y"]))
+                return monitors
+        except Exception:
+            pass
 
-    # 2. Fallback: GDK Display monitors
     try:
         if gdk_disp:
             mon_list = gdk_disp.get_monitors()
@@ -219,52 +215,47 @@ def detect_all_monitors(gdk_disp=None):
                             "y": geo.y,
                             "w": geo.width,
                             "h": geo.height,
-                            "primary": (geo.x == 1920),
+                            "primary": (i == 0),
                         })
             if monitors:
-                monitors.sort(key=lambda m: (m["x"], m["y"]))
+                monitors.sort(key=lambda mon: (mon["x"], mon["y"]))
                 return monitors
     except Exception:
         pass
 
-    # 3. Default single root fallback
-    return [{"name": "default", "x": 1920, "y": 0, "w": 1920, "h": 1080, "primary": True}]
+    return [{"name": "default", "x": 0, "y": 0, "w": 1920, "h": 1080, "primary": True}]
 
 
-def get_primary_monitor(monitors):
+def get_primary_monitor(monitors: List[Dict[str, Any]]) -> Dict[str, Any]:
     for m in monitors:
         if m.get("primary"):
             return m
-    for m in monitors:
-        if m.get("x") == 1920:
-            return m
-    return monitors[0] if monitors else {"name": "default", "x": 1920, "y": 0, "w": 1920, "h": 1080, "primary": True}
+    return monitors[0] if monitors else {"name": "default", "x": 0, "y": 0, "w": 1920, "h": 1080, "primary": True}
 
 
-def run_webkit_gtk_stage():
-    x11 = ctypes.CDLL("libX11.so.6")
-    x11.XInitThreads()
-    x11.XOpenDisplay.restype = ctypes.c_void_p
-    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
-    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
-    x11.XFlush.argtypes = [ctypes.c_void_p]
-    x11.XMoveWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int]
-    x11.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
-    x11.XMoveResizeWindow.argtypes = [
-        ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint
-    ]
-    x11.XLowerWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
-    x11.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+def run_webkit_gtk_stage() -> None:
+    session_type = detect_session_type()
+    x11 = None
+    xfixes = None
+    if session_type != "wayland":
+        try:
+            x11 = ctypes.CDLL("libX11.so.6")
+            x11.XInitThreads()
+            ensure_x11_signatures(x11)
 
-    # Explicit 64-bit signatures for libXfixes to eliminate truncation/crashes
-    xfixes = ctypes.CDLL("libXfixes.so.3")
-    xfixes.XFixesCreateRegion.restype = ctypes.c_ulong
-    xfixes.XFixesCreateRegion.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
-    xfixes.XFixesDestroyRegion.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
-    xfixes.XFixesSetWindowShapeRegion.argtypes = [
-        ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong
-    ]
+            xfixes = ctypes.CDLL("libXfixes.so.3")
+            xfixes.XFixesCreateRegion.restype = ctypes.c_ulong
+            xfixes.XFixesCreateRegion.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
+            xfixes.XFixesDestroyRegion.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            xfixes.XFixesSetWindowShapeRegion.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong
+            ]
+        except Exception as err:
+            print(f"[AuraStage] X11 libraries unavailable ({err}), using Wayland/GDK path")
+            x11 = None
+            xfixes = None
 
+    import cairo
     import gi
 
     gi.require_version("Gtk", "4.0")
@@ -277,10 +268,10 @@ def run_webkit_gtk_stage():
     GLib.set_application_name("AuraStage")
     GLib.set_prgname("aurastage")
 
-    # Start local REST & static bridge server
     start_bridge_server(PORT)
     launch_tag = int(time.time())
-    bg_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=background&v={launch_tag}"
+    lyrics_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=lyrics&v={launch_tag}"
+    stage_bg_url = f"http://127.0.0.1:{PORT}/index.html?view=stage&v={launch_tag}"
     island_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=island&v={launch_tag}"
 
     app = Gtk.Application(
@@ -288,7 +279,6 @@ def run_webkit_gtk_stage():
         flags=Gio.ApplicationFlags.NON_UNIQUE,
     )
 
-    # Global CSS for ARGB transparent window support across GTK4 layers
     css_provider = Gtk.CssProvider()
     css_data = (
         b"window, window.background, .background, .transparent, contents, webview, widget {"
@@ -305,15 +295,40 @@ def run_webkit_gtk_stage():
         Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
     )
 
+    def _create_webview(url: str, label: str, transparent_rgba) -> WebKit.WebView:
+        wv_settings = WebKit.Settings()
+        wv_settings.set_enable_webgl(True)
+        wv_settings.set_enable_developer_extras(False)
+        wv_settings.set_enable_smooth_scrolling(True)
+        wv_settings.set_hardware_acceleration_policy(WebKit.HardwareAccelerationPolicy.ALWAYS)
+
+        view = WebKit.WebView(settings=wv_settings)
+        view.set_background_color(transparent_rgba)
+        view.load_uri(url)
+
+        crash_times: List[float] = []
+
+        def on_terminated(v, reason):
+            now = time.time()
+            crash_times[:] = [t for t in crash_times if now - t < 60.0]
+            if len(crash_times) >= 5:
+                print(f"[AuraStage] {label} WebProcess crashed repeatedly ({reason}), pausing reload.")
+                return True
+            crash_times.append(now)
+            print(f"[AuraStage] {label} WebProcess terminated ({reason}), reloading...")
+            GLib.timeout_add_seconds(1, lambda: (v.reload(), False)[-1])
+            return True
+
+        view.connect("web-process-terminated", on_terminated)
+        return view
+
     def on_activate(application):
-        disp = x11.XOpenDisplay(None)
-        if not disp:
-            print("[AuraStage] Failed to open X11 display")
-            return
-        root = x11.XDefaultRootWindow(disp)
+        disp = x11.XOpenDisplay(None) if (x11 is not None) else None
+        root = x11.XDefaultRootWindow(disp) if (disp and x11 is not None) else 0
 
         gdk_disp = Gdk.Display.get_default()
         monitors = detect_all_monitors(gdk_disp)
+        set_displays(monitors)
         primary_mon = get_primary_monitor(monitors)
         gx, gy, gw, gh = primary_mon["x"], primary_mon["y"], primary_mon["w"], primary_mon["h"]
 
@@ -325,159 +340,180 @@ def run_webkit_gtk_stage():
             mgr.set_desktop_geometry(total_w, total_h)
         set_primary_display_geometry(gx, gy, gw, gh)
 
-        print(f"[AuraStage] Detected {len(monitors)} monitor(s): {monitors}")
-        print(f"[AuraStage] Virtual desktop bounds: {total_w}x{total_h}, Primary at x={gx}, y={gy}, w={gw}, h={gh}")
+        print(f"[AuraStage] Session={session_type} Monitors={monitors}")
 
-        # Shared transparent RGBA color object
         transparent_rgba = Gdk.RGBA()
         transparent_rgba.parse("rgba(0,0,0,0)")
 
-        # ── 1. BACKGROUND WALLPAPER WINDOWS (One per connected monitor) ───────
-        bg_windows = []
-        bg_xids = []
+        gdk_mon_list = gdk_disp.get_monitors() if gdk_disp else None
+        gdk_mon_map: Dict[str, Any] = {}
+        gdk_mon_seq: List[Any] = []
+        if gdk_mon_list:
+            for i in range(gdk_mon_list.get_n_items()):
+                m_obj = gdk_mon_list.get_item(i)
+                gdk_mon_seq.append(m_obj)
+                cname = m_obj.get_connector() if hasattr(m_obj, "get_connector") else None
+                if cname:
+                    gdk_mon_map[cname] = m_obj
 
-        def apply_click_through(w_xid):
-            """Apply 100% click-through using empty XFixes input shape region."""
+        def apply_click_through(w_xid: int) -> None:
+            if not (x11 and xfixes and disp and w_xid):
+                return
             ShapeInput = 2
             empty_region = xfixes.XFixesCreateRegion(disp, None, 0)
             xfixes.XFixesSetWindowShapeRegion(disp, w_xid, ShapeInput, 0, 0, empty_region)
             xfixes.XFixesDestroyRegion(disp, empty_region)
             x11.XFlush(disp)
 
-        net_wm_state = x11.XInternAtom(disp, b"_NET_WM_STATE", False)
-        below_atom = x11.XInternAtom(disp, b"_NET_WM_STATE_BELOW", False)
+        # ── 1. DESKTOP LYRICS OVERLAYS (Transparent, Click-Through, Above Apps) ──
+        lyrics_overlays: Dict[str, Dict[str, Any]] = {}
+        for mon in monitors:
+            mon_name = str(mon["name"])
+            mx, my, mw, mh = int(mon["x"]), int(mon["y"]), int(mon["w"]), int(mon["h"])
+            top_offset = 28 if (mon.get("primary") and mh >= 720) else 0
+            oh = max(120, mh - top_offset)
+            oy = my + top_offset
 
-        gdk_mon_list = gdk_disp.get_monitors()
-        n_mons = gdk_mon_list.get_n_items() if gdk_mon_list else len(monitors)
+            win = Gtk.Window(application=application)
+            win.set_title(f"AuraStage Lyrics Overlay ({mon_name})")
+            configure_no_focus_window(win)
+            win.set_default_size(mw, oh)
+            win.set_size_request(mw, oh)
+            win.set_resizable(False)
+            win.add_css_class("transparent")
 
-        for idx in range(n_mons):
-            m = gdk_mon_list.get_item(idx) if gdk_mon_list else None
-            mon_name = m.get_connector() if m and hasattr(m, "get_connector") else f"Display-{idx}"
-            geo = m.get_geometry() if m else None
-            mw = geo.width if geo else 1920
-            mh = geo.height if geo else 1080
-            mx = geo.x if geo else (idx * 1920)
-            my = geo.y if geo else 0
+            if session_type == "wayland":
+                try_init_wayland_layer_shell(win, layer="overlay", monitor=gdk_mon_map.get(mon_name))
 
-            bg_win = Gtk.Window(application=application)
-            bg_win.set_title(f"AuraStage Desktop Background ({mon_name})")
-            bg_win.set_decorated(False)
-            bg_win.set_default_size(mw, mh)
-            bg_win.set_size_request(mw, mh)
-            bg_win.add_css_class("background")
-            bg_win.add_css_class("transparent")
+            web_view = _create_webview(lyrics_stage_url, f"Lyrics({mon_name})", transparent_rgba)
+            win.set_child(web_view)
+            win.realize()
+            apply_empty_gdk_input_region(win, cairo)
 
-            bg_settings = WebKit.Settings()
-            bg_settings.set_enable_webgl(True)
-            bg_settings.set_enable_developer_extras(False)
-            bg_settings.set_enable_smooth_scrolling(True)
-            bg_settings.set_hardware_acceleration_policy(
-                WebKit.HardwareAccelerationPolicy.ALWAYS
-            )
+            surf = win.get_surface()
+            xid = surf.get_xid() if (surf and hasattr(surf, "get_xid")) else 0
+            if xid and disp and x11:
+                configure_x11_overlay_window(
+                    x11=x11,
+                    xfixes=xfixes,
+                    disp=disp,
+                    xid=xid,
+                    apply_click_through_fn=apply_click_through,
+                    x=mx,
+                    y=oy,
+                    w=mw,
+                    h=oh,
+                    override_redirect=True,
+                )
 
-            bg_web_view = WebKit.WebView(settings=bg_settings)
-            bg_web_view.set_background_color(transparent_rgba)
-            bg_web_view.load_uri(bg_stage_url)
+            win.set_visible(False)
+            lyrics_overlays[mon_name] = {
+                "win": win,
+                "view": web_view,
+                "xid": xid,
+                "x": mx,
+                "y": oy,
+                "w": mw,
+                "h": oh,
+                "visible": False,
+            }
 
-            def make_recovery_handler(name):
-                crash_times = []
+        # ── 2. LUMN EDGE GLOW OVERLAY (4-Edge GPU Perimeter Strips) ──────────────
+        edge_controller = create_lumn_edge_overlay(
+            application=application,
+            Gtk=Gtk,
+            GLib=GLib,
+            cairo=cairo,
+            disp=disp,
+            root=root,
+            x11=x11,
+            xfixes=xfixes,
+            _ctypes_mod=ctypes,
+            apply_click_through=apply_click_through,
+            monitors=monitors,
+            get_palette_fn=get_current_palette,
+            get_settings_fn=load_motion_settings,
+            gdk_monitors_by_name=gdk_mon_map,
+        )
 
-                def on_bg_webprocess_terminated(view, reason):
-                    now = time.time()
-                    crash_times[:] = [t for t in crash_times if now - t < 60.0]
-                    if len(crash_times) >= 5:
-                        print(f"[AuraStage] Background WebProcess on {name} crashed too often ({reason}), pausing reload.")
-                        return True
-                    crash_times.append(now)
-                    print(f"[AuraStage] Background WebProcess on {name} terminated ({reason}), reloading...")
-                    GLib.timeout_add_seconds(1, lambda: (view.reload(), False)[-1])
-                    return True
+        # ── 3. OPTIONAL STAGE MODE WALLPAPER LAYER (Lazy spawn / destroy) ──────────
+        stage_overlays: Dict[str, Dict[str, Any]] = {}
+        stage_lock = threading.Lock()
 
-                return on_bg_webprocess_terminated
+        def _ensure_stage_windows(enabled_names: set) -> None:
+            with stage_lock:
+                for mon_name in list(stage_overlays.keys()):
+                    if mon_name not in enabled_names:
+                        entry = stage_overlays.pop(mon_name)
+                        try:
+                            entry["win"].destroy()
+                        except Exception:
+                            pass
 
-            bg_web_view.connect("web-process-terminated", make_recovery_handler(mon_name))
-            bg_win.set_child(bg_web_view)
+            for mon in monitors:
+                mon_name = str(mon["name"])
+                with stage_lock:
+                    already_exists = mon_name in stage_overlays
+                if mon_name not in enabled_names or already_exists:
+                    continue
+                mx, my, mw, mh = int(mon["x"]), int(mon["y"]), int(mon["w"]), int(mon["h"])
+                win = Gtk.Window(application=application)
+                win.set_title(f"AuraStage Stage ({mon_name})")
+                configure_no_focus_window(win)
+                win.set_default_size(mw, mh)
+                win.set_size_request(mw, mh)
+                win.set_resizable(False)
+                win.add_css_class("background")
+                win.add_css_class("transparent")
 
-            bg_win.present()
-            bg_surf = bg_win.get_surface()
-            cur_xid = bg_surf.get_xid() if bg_surf else 0
+                if session_type == "wayland":
+                    try_init_wayland_layer_shell(win, layer="background", monitor=gdk_mon_map.get(mon_name))
 
-            if cur_xid:
-                # 1. Apply click-through and position cleanly over target monitor without _NET_WM_STATE_FULLSCREEN
-                apply_click_through(cur_xid)
-                x11.XMoveResizeWindow(disp, cur_xid, mx, my, mw, mh)
-                x11.XFlush(disp)
+                view = _create_webview(stage_bg_url, f"Stage({mon_name})", transparent_rgba)
+                win.set_child(view)
+                win.realize()
+                apply_empty_gdk_input_region(win, cairo)
 
-                skip_tb = x11.XInternAtom(disp, b"_NET_WM_STATE_SKIP_TASKBAR", False)
-                skip_pg = x11.XInternAtom(disp, b"_NET_WM_STATE_SKIP_PAGER", False)
-                sticky_atom = x11.XInternAtom(disp, b"_NET_WM_STATE_STICKY", False)
-
-                # 2. Add _NET_WM_STATE_BELOW / SKIP_TASKBAR / STICKY and lower window to bottom of desktop stack
-                def set_desktop_layer(target_xid=cur_xid, tx=mx, ty=my, tw=mw, th=mh):
-                    for a1, a2 in [(below_atom, sticky_atom), (skip_tb, skip_pg)]:
-                        ev = XClientMessageEvent()
-                        ev.type = 33
-                        ev.send_event = 1
-                        ev.display = disp
-                        ev.window = target_xid
-                        ev.message_type = net_wm_state
-                        ev.format = 32
-                        ev.data.l[0] = 1  # _NET_WM_STATE_ADD
-                        ev.data.l[1] = a1
-                        ev.data.l[2] = a2
-                        ev.data.l[3] = 1
-                        ev.data.l[4] = 0
-                        x11.XSendEvent(disp, root, False, (1 << 19) | (1 << 20), ctypes.byref(ev))
-                    subprocess.run(
-                        [
-                            "xprop",
-                            "-id",
-                            hex(target_xid),
-                            "-f",
-                            "_NET_WM_WINDOW_TYPE",
-                            "32a",
-                            "-set",
-                            "_NET_WM_WINDOW_TYPE",
-                            "_NET_WM_WINDOW_TYPE_DESKTOP",
-                        ],
-                        check=False,
-                        timeout=1.0,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
-                    x11.XMoveResizeWindow(disp, target_xid, tx, ty, tw, th)
-                    x11.XLowerWindow(disp, target_xid)
+                surf = win.get_surface()
+                xid = surf.get_xid() if (surf and hasattr(surf, "get_xid")) else 0
+                if xid and disp and x11:
+                    apply_click_through(xid)
+                    x11.XMoveResizeWindow(disp, xid, mx, my, mw, mh)
                     x11.XFlush(disp)
-                    return False
 
-                GLib.timeout_add(150, set_desktop_layer)
-                bg_xids.append(cur_xid)
-                bg_windows.append(bg_win)
-                print(f"[AuraStage] Spawned background wallpaper window {hex(cur_xid)} on {mon_name} ({mw}x{mh}+{mx}+{my})")
+                win.present()
 
-        # ── 1b. NATIVE LUMN AMBIENT PERIMETER EDGE GLOW (Click-through, Above) ─
-        try:
-            import cairo
-            create_lumn_edge_overlay(
-                application=application,
-                Gtk=Gtk,
-                GLib=GLib,
-                cairo=cairo,
-                disp=disp,
-                root=root,
-                x11=x11,
-                XEvent=XEvent,
-                _ctypes_mod=ctypes,
-                apply_click_through=apply_click_through,
-                monitors=monitors,
-                get_palette_fn=get_current_palette,
-                get_settings_fn=load_motion_settings,
-            )
-            print(f"[AuraStage] Spawned Lumn perimeter ambient edge glow across {len(monitors)} monitor(s)")
-        except Exception as edge_err:
-            print(f"[AuraStage] Lumn edge glow skipped: {edge_err}")
+                if xid and disp and x11:
+                    def _reassert_stage(txid=xid, tx=mx, ty=my, tw=mw, th=mh):
+                        apply_click_through(txid)
+                        apply_ewmh_skip_taskbar(x11, disp, root, txid, below=True)
+                        subprocess.run(
+                            [
+                                "xprop", "-id", hex(txid), "-f", "_NET_WM_WINDOW_TYPE", "32a",
+                                "-set", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DESKTOP",
+                            ],
+                            check=False, timeout=1.0, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        )
+                        x11.XMoveResizeWindow(disp, txid, tx, ty, tw, th)
+                        x11.XLowerWindow(disp, txid)
+                        x11.XFlush(disp)
+                        return False
 
-        # ── 2. FLOATING DYNAMIC ISLAND WINDOW (Always On Top, Movable, Resizable)
+                    _reassert_stage()
+                    GLib.timeout_add(150, _reassert_stage)
+
+                with stage_lock:
+                    stage_overlays[mon_name] = {
+                        "win": win,
+                        "view": view,
+                        "xid": xid,
+                        "x": mx,
+                        "y": my,
+                        "w": mw,
+                        "h": mh,
+                    }
+
+        # ── 4. FLOATING DYNAMIC ISLAND WINDOW (Interactive HUD) ──────────────────
         island_window = Gtk.Window(application=application)
         island_window.set_title("AuraStage Dynamic Island")
         island_window.set_decorated(False)
@@ -486,39 +522,12 @@ def run_webkit_gtk_stage():
         island_window.set_resizable(True)
         island_window.add_css_class("transparent")
 
-        isl_settings = WebKit.Settings()
-        isl_settings.set_enable_webgl(True)
-        isl_settings.set_enable_developer_extras(False)
-        isl_settings.set_enable_smooth_scrolling(True)
-        isl_settings.set_hardware_acceleration_policy(
-            WebKit.HardwareAccelerationPolicy.ALWAYS
-        )
-
-        isl_web_view = WebKit.WebView(settings=isl_settings)
-        isl_web_view.set_background_color(transparent_rgba)
-        isl_web_view.load_uri(island_stage_url)
-
-        isl_crash_times = []
-
-        def on_isl_webprocess_terminated(view, reason):
-            now = time.time()
-            isl_crash_times[:] = [t for t in isl_crash_times if now - t < 60.0]
-            if len(isl_crash_times) >= 5:
-                print(f"[AuraStage] Island WebProcess crashed too often ({reason}), pausing reload.")
-                return True
-            isl_crash_times.append(now)
-            print(f"[AuraStage] Island WebProcess terminated ({reason}), reloading island...")
-            GLib.timeout_add_seconds(1, lambda: (view.reload(), False)[-1])
-            return True
-
-        isl_web_view.connect("web-process-terminated", on_isl_webprocess_terminated)
+        isl_web_view = _create_webview(island_stage_url, "Island", transparent_rgba)
         island_window.set_child(isl_web_view)
-
         island_window.realize()
         isl_surf = island_window.get_surface()
-        isl_xid = isl_surf.get_xid() if isl_surf else 0
+        isl_xid = isl_surf.get_xid() if (isl_surf and hasattr(isl_surf, "get_xid")) else 0
 
-        # Resolve target coordinates BEFORE presenting so initial WM placement never overwrites saved pos
         saved_pos = load_island_pos()
         raw_x = int(saved_pos.get("x", -1))
         raw_y = int(saved_pos.get("y", -1))
@@ -530,20 +539,18 @@ def run_webkit_gtk_stage():
 
         island_window.present()
 
-        if isl_xid:
-            set_island_xid(isl_xid)
+        # Always register GTK resize & JS eval callbacks cleanly (works identically on Wayland & X11)
+        compact_anchor = [None]
 
-            # Resize exclusively via GTK4 sizing APIs and keep expanded Settings within monitor bounds
-            compact_anchor = [None]
+        def on_island_resize_gtk(w: int, h: int):
+            def _do_resize():
+                island_window.set_size_request(w, h)
+                island_window.set_default_size(w, h)
+                isl_web_view.set_size_request(w, h)
 
-            def on_island_resize_gtk(w: int, h: int):
-                def _do_resize():
-                    island_window.set_size_request(w, h)
-                    island_window.set_default_size(w, h)
-                    isl_web_view.set_size_request(w, h)
-
-                    mgr = get_x11_manager()
-                    live_pos = mgr.get_window_root_pos(isl_xid) if mgr else None
+                if isl_xid and disp and x11:
+                    m_obj = get_x11_manager()
+                    live_pos = m_obj.get_window_root_pos(isl_xid) if m_obj else None
                     if live_pos:
                         cx, cy = live_pos
                         if w > 350 and compact_anchor[0] is None:
@@ -554,7 +561,6 @@ def run_webkit_gtk_stage():
                             set_island_pos(ax, ay)
                             return False
 
-                        # Find containing monitor and keep window fully onscreen
                         mon = primary_mon
                         for m in monitors:
                             if m["x"] <= cx < m["x"] + m["w"]:
@@ -566,93 +572,253 @@ def run_webkit_gtk_stage():
                         clamped_y = max(mon["y"] + pad_top, min(mon["y"] + mon["h"] - h - 12, cy))
                         if clamped_x != cx or clamped_y != cy:
                             set_island_pos(clamped_x, clamped_y)
-                    return False
-                GLib.idle_add(_do_resize)
-            register_resize_callback(on_island_resize_gtk)
+                return False
 
-            def on_eval_js_gtk(script: str):
-                def _do_eval():
-                    try:
-                        isl_web_view.evaluate_javascript(script, -1, None, None, None, None, None)
-                    except Exception as err:
-                        print(f"[AuraStage] JS eval error: {err}")
-                    return False
-                GLib.idle_add(_do_eval)
+            GLib.idle_add(_do_resize)
 
-            register_eval_callback(on_eval_js_gtk)
+        register_resize_callback(on_island_resize_gtk)
 
-            # EWMH ClientMessage to set Always-On-Top, Sticky, Skip Taskbar & Pager
-            def get_atom(name):
-                return x11.XInternAtom(disp, name.encode(), False)
+        def on_eval_js_gtk(script: str):
+            def _do_eval():
+                try:
+                    isl_web_view.evaluate_javascript(script, -1, None, None, None, None, None)
+                except Exception as err:
+                    print(f"[AuraStage] JS eval error: {err}")
+                return False
 
-            net_wm_state = get_atom("_NET_WM_STATE")
-            above = get_atom("_NET_WM_STATE_ABOVE")
-            sticky = get_atom("_NET_WM_STATE_STICKY")
-            skip_tb = get_atom("_NET_WM_STATE_SKIP_TASKBAR")
-            skip_pg = get_atom("_NET_WM_STATE_SKIP_PAGER")
+            GLib.idle_add(_do_eval)
 
-            def send_state(atom1, atom2):
-                ev = XEvent()
-                ev.type = 33
-                ev.xclient.type = 33
-                ev.xclient.serial = 0
-                ev.xclient.send_event = 1
-                ev.xclient.display = disp
-                ev.xclient.window = isl_xid
-                ev.xclient.message_type = net_wm_state
-                ev.xclient.format = 32
-                ev.xclient.data.l[0] = 1  # _NET_WM_STATE_ADD
-                ev.xclient.data.l[1] = atom1
-                ev.xclient.data.l[2] = atom2
-                ev.xclient.data.l[3] = 1
-                ev.xclient.data.l[4] = 0
-                x11.XSendEvent(
-                    disp,
-                    root,
-                    False,
-                    (1 << 19) | (1 << 20),
-                    ctypes.byref(ev),
-                )
-                x11.XFlush(disp)
+        register_eval_callback(on_eval_js_gtk)
 
-            send_state(above, sticky)
-            send_state(skip_tb, skip_pg)
-
-            subprocess.run(
-                [
-                    "xprop",
-                    "-id",
-                    hex(isl_xid),
-                    "-f",
-                    "_NET_WM_WINDOW_TYPE",
-                    "32a",
-                    "-set",
-                    "_NET_WM_WINDOW_TYPE",
-                    "_NET_WM_WINDOW_TYPE_UTILITY",
-                ],
-                check=False,
-                timeout=1.0,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-
+        if isl_xid and disp and x11:
+            set_island_xid(isl_xid)
+            apply_ewmh_skip_taskbar(x11, disp, root, isl_xid, below=False)
             set_island_pos(init_x, init_y)
             x11.XRaiseWindow(disp, isl_xid)
             x11.XFlush(disp)
 
+        # ── 5. POWER-EFFICIENT OVERLAY COORDINATOR & SCREEN AWAKE INHIBITOR ────
+        ss_backend = None
+        try:
+            ss_backend = GioScreenSaverBackend()
+        except Exception:
+            ss_backend = None
+
+        awake_ctrl = ScreenAwakeController(backend=ss_backend)
+        atexit.register(awake_ctrl.release)
+
+        state_lock = threading.Lock()
+        runtime_state = {
+            "playing": False,
+            "screen_locked": ss_backend.query_locked() if ss_backend else False,
+        }
+
+        def sync_overlays() -> bool:
+            settings = load_motion_settings()
+            with state_lock:
+                playing = bool(runtime_state["playing"])
+                locked = bool(runtime_state["screen_locked"])
+
+            enabled_mons = filter_enabled_monitors(
+                monitors,
+                settings.get("monitorSelection", "all"),
+                settings.get("enabledMonitors"),
+            )
+            enabled_names = {str(m["name"]) for m in enabled_mons}
+
+            # Layer 1: Desktop Lyrics Overlay (transparent above windows when playing & unlocked)
+            want_lyrics = should_render_overlay(
+                bool(settings.get("lyricsOverlayEnabled", True)),
+                playing,
+                locked,
+            )
+            power_js = (
+                f"window.setPowerState && window.setPowerState("
+                f"{{playing: {'true' if playing else 'false'}, screenLocked: {'true' if locked else 'false'}}});"
+            )
+            for mon_name, entry in lyrics_overlays.items():
+                show_this = want_lyrics and (mon_name in enabled_names)
+                if show_this != entry["visible"]:
+                    entry["visible"] = show_this
+                    entry["win"].set_visible(show_this)
+                    if show_this:
+                        apply_empty_gdk_input_region(entry["win"], cairo)
+                        if entry["xid"] and disp and x11:
+                            apply_click_through(entry["xid"])
+                            x11.XMoveResizeWindow(disp, entry["xid"], entry["x"], entry["y"], entry["w"], entry["h"])
+                            x11.XRaiseWindow(disp, entry["xid"])
+                try:
+                    entry["view"].evaluate_javascript(power_js, -1, None, None, None, None, None)
+                except Exception:
+                    pass
+
+            # Layer 2: Edge Glow Overlay
+            edge_controller.update_state(playing, locked, settings, monitors)
+
+            # Layer 3: Optional Stage Mode Wallpaper (behind windows when enabled)
+            want_stage = bool(settings.get("stageModeEnabled", False)) and not locked
+            _ensure_stage_windows(enabled_names if want_stage else set())
+            for entry in stage_overlays.values():
+                try:
+                    entry["view"].evaluate_javascript(power_js, -1, None, None, None, None, None)
+                except Exception:
+                    pass
+
+            if disp and x11:
+                if isl_xid:
+                    x11.XRaiseWindow(disp, isl_xid)
+                x11.XFlush(disp)
+
+            return False
+
+        def _reconcile_power_state(playing_override: Optional[bool] = None, locked_override: Optional[bool] = None):
+            settings = load_motion_settings()
+            with state_lock:
+                if playing_override is not None:
+                    runtime_state["playing"] = bool(playing_override)
+                if locked_override is not None:
+                    runtime_state["screen_locked"] = bool(locked_override)
+                playing = bool(runtime_state["playing"])
+                locked = bool(runtime_state["screen_locked"])
+            inhibited = awake_ctrl.update(
+                bool(settings.get("keepScreenAwake", True)),
+                playing,
+                locked,
+            )
+            set_power_state(playing, locked, inhibited)
+            return playing, locked, settings
+
+        if ss_backend is not None:
+            def on_lock_signal(is_locked: bool) -> None:
+                _reconcile_power_state(locked_override=is_locked)
+                GLib.idle_add(sync_overlays)
+
+            try:
+                ss_backend.subscribe_lock_changes(on_lock_signal)
+            except Exception:
+                pass
+
+        register_settings_change_callback(lambda _s: GLib.idle_add(sync_overlays))
+
+        stop_event = threading.Event()
+        atexit.register(stop_event.set)
+
+        def _watch_playback_power() -> None:
+            ipc = AuraStageIpcClient()
+            last_key = None
+            last_state_ts = 0.0
+            last_fs_ts = 0.0
+            cached_playing = False
+            cached_fs: Dict[str, bool] = {}
+            is_wayland = detect_session_type() == "wayland"
+
+            def _collect_own_xids() -> List[int]:
+                xids: List[int] = []
+                if isl_xid:
+                    xids.append(int(isl_xid))
+                for entry in lyrics_overlays.values():
+                    if entry.get("xid"):
+                        xids.append(int(entry["xid"]))
+                with stage_lock:
+                    for entry in stage_overlays.values():
+                        if entry.get("xid"):
+                            xids.append(int(entry["xid"]))
+                for item in edge_controller.strips:
+                    if item.get("xid"):
+                        xids.append(int(item["xid"]))
+                return xids
+
+            while not stop_event.is_set():
+                now = time.monotonic()
+                settings = load_motion_settings()
+
+                if now - last_state_ts >= 0.35:
+                    last_state_ts = now
+                    try:
+                        st = ipc.get_state()
+                        if st and isinstance(st.get("track"), dict):
+                            cached_playing = bool(st["track"].get("playing", False))
+                        else:
+                            cached_playing = False
+                    except Exception:
+                        cached_playing = False
+
+                cur_playing, cur_locked, settings = _reconcile_power_state(playing_override=cached_playing)
+
+                edge_mode = str(settings.get("edgeGlowMode", "music_sync")).lower()
+                edge_on = bool(settings.get("edgeGlowEnabled", True)) and edge_mode != "off"
+
+                if cur_playing and not cur_locked and edge_on and edge_mode == "music_sync":
+                    try:
+                        beat = ipc.get_beat()
+                        edge_controller.set_beat(float(beat.get("beat_env", 0.0)))
+                    except Exception:
+                        pass
+                else:
+                    edge_controller.set_beat(0.0)
+
+                if cur_playing and not cur_locked and edge_on and not is_wayland and not bool(settings.get("edgeShowOverFullscreen", False)):
+                    if now - last_fs_ts >= 1.0:
+                        last_fs_ts = now
+                        try:
+                            cached_fs = is_monitor_fullscreen(monitors, _collect_own_xids())
+                        except Exception:
+                            cached_fs = {}
+                elif cached_fs:
+                    cached_fs = {}
+
+                cur_key = (
+                    cur_playing,
+                    cur_locked,
+                    get_palette_version(),
+                    bool(settings.get("lyricsOverlayEnabled", True)),
+                    bool(settings.get("edgeGlowEnabled", True)),
+                    edge_mode,
+                    str(settings.get("edgeGradientMode", "2_colors")),
+                    int(settings.get("edgeThickness", 40)),
+                    int(settings.get("edgeBlur", 65)),
+                    int(settings.get("edgeBrightness", 100)),
+                    bool(settings.get("edgeOverrideColors", False)),
+                    str(settings.get("edgeColor1", "#FF5500")),
+                    str(settings.get("edgeColor2", "#00F0FF")),
+                    bool(settings.get("edgeShowOverFullscreen", False)),
+                    tuple(sorted(cached_fs.items())),
+                    bool(settings.get("stageModeEnabled", False)),
+                    settings.get("monitorSelection", "all"),
+                    tuple(settings.get("enabledMonitors") or []),
+                )
+                if cur_key != last_key:
+                    last_key = cur_key
+                    fs_snapshot = dict(cached_fs)
+                    GLib.idle_add(lambda fs=fs_snapshot: (edge_controller.update_fullscreen(fs), sync_overlays(), False)[-1])
+
+                wait_sec = 0.04 if (cur_playing and not cur_locked and edge_on and edge_mode == "music_sync") else 0.35
+                stop_event.wait(wait_sec)
+
+        threading.Thread(target=_watch_playback_power, daemon=True, name="AuraStagePowerWatch").start()
+        GLib.idle_add(sync_overlays)
+
         startup_settled = [False]
         GLib.timeout_add_seconds(3, lambda: (startup_settled.__setitem__(0, True), False)[-1])
 
-        # Periodic check to ensure all background windows stay lowered and island pos is persisted
         def maintain_layers():
-            for xid in bg_xids:
-                x11.XLowerWindow(disp, xid)
-            if bg_xids:
+            if disp and x11:
+                for entry in stage_overlays.values():
+                    if entry.get("xid"):
+                        apply_click_through(entry["xid"])
+                        x11.XLowerWindow(disp, entry["xid"])
+                for entry in lyrics_overlays.values():
+                    if entry["visible"] and entry.get("xid"):
+                        apply_click_through(entry["xid"])
+                        x11.XRaiseWindow(disp, entry["xid"])
+                edge_controller.raise_strips()
+                if isl_xid:
+                    x11.XRaiseWindow(disp, isl_xid)
                 x11.XFlush(disp)
             if isl_xid and startup_settled[0]:
-                mgr = get_x11_manager()
-                if mgr and not getattr(mgr, "_is_dragging", False):
-                    live_pos = mgr.get_window_root_pos(isl_xid)
+                m_obj = get_x11_manager()
+                if m_obj and not getattr(m_obj, "_is_dragging", False):
+                    live_pos = m_obj.get_window_root_pos(isl_xid)
                     if live_pos and live_pos[0] >= 0 and live_pos[1] >= 0:
                         save_island_pos({"x": live_pos[0], "y": live_pos[1]})
             return True
@@ -660,12 +826,11 @@ def run_webkit_gtk_stage():
         GLib.timeout_add_seconds(3, maintain_layers)
 
     app.connect("activate", on_activate)
-    # Handle Ctrl+C gracefully
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: app.quit())
     app.run(sys.argv)
 
 
-def run_browser_fallback():
+def run_browser_fallback() -> None:
     import webbrowser
 
     start_bridge_server(PORT)

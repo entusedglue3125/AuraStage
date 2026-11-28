@@ -14,11 +14,14 @@ import {
   Type,
 } from 'lucide-react';
 import { motionSync } from '../../services/motionSync';
+import { ipcService } from '../../services/ipc';
 import {
   BackgroundMode,
   ColorPalette,
   ColorPreset,
+  DisplayInfo,
   LyricStyle,
+  MonitorSelectionMode,
   AuraStageMotionSettings,
   TurntableMode,
 } from '../../types/aurastage';
@@ -41,14 +44,31 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onExited,
 }) => {
   const [localSettings, setLocalSettings] = useState<AuraStageMotionSettings>({ ...settings });
+  const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [isRendered, setIsRendered] = useState(isOpen);
   const [isVisible, setIsVisible] = useState(isOpen);
   const [applied, setApplied] = useState(false);
   const throttleTimer = useRef<number | null>(null);
   const exitTimer = useRef<number | null>(null);
+  const applyCloseTimer = useRef<number | null>(null);
+  const lastDragTsRef = useRef<number>(0);
 
-  // Sync incoming external settings to local state
   useEffect(() => {
+    if (isOpen) {
+      ipcService.getDisplays().then(setDisplays).catch(() => {});
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (throttleTimer.current !== null) window.clearTimeout(throttleTimer.current);
+      if (applyCloseTimer.current !== null) window.clearTimeout(applyCloseTimer.current);
+    };
+  }, []);
+
+  // Sync incoming external settings to local state (skip during active slider drag)
+  useEffect(() => {
+    if (Date.now() - lastDragTsRef.current < 320) return;
     setLocalSettings(settings);
   }, [settings]);
 
@@ -83,6 +103,10 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   }, [isOpen, onExited]);
 
   const handleRequestClose = () => {
+    if (applyCloseTimer.current !== null) {
+      window.clearTimeout(applyCloseTimer.current);
+      applyCloseTimer.current = null;
+    }
     onClose();
   };
 
@@ -90,7 +114,11 @@ export const ControlBar: React.FC<ControlBarProps> = ({
     onUpdateSettings(localSettings);
     motionSync.broadcastSettings(localSettings);
     setApplied(true);
-    setTimeout(() => {
+    if (applyCloseTimer.current !== null) {
+      window.clearTimeout(applyCloseTimer.current);
+    }
+    applyCloseTimer.current = window.setTimeout(() => {
+      applyCloseTimer.current = null;
       setApplied(false);
       onClose();
     }, 380);
@@ -103,15 +131,26 @@ export const ControlBar: React.FC<ControlBarProps> = ({
     // Broadcast instantaneously to view=background via BroadcastChannel (< 1ms)
     motionSync.broadcastSettings(updated);
 
-    // Throttle continuous physics sliders to lock 60fps and prevent layout thrashing
-    if (key === 'scatter' || key === 'lean') {
+    // Throttle continuous physics/lighting sliders & color pickers to prevent
+    // concurrent disk write races and slider thumb snap-back mid-drag.
+    const throttledKeys: ReadonlyArray<keyof AuraStageMotionSettings> = [
+      'scatter',
+      'lean',
+      'edgeThickness',
+      'edgeBlur',
+      'edgeBrightness',
+      'edgeColor1',
+      'edgeColor2',
+    ];
+    if (throttledKeys.includes(key)) {
+      lastDragTsRef.current = Date.now();
       if (throttleTimer.current !== null) {
         window.clearTimeout(throttleTimer.current);
       }
       throttleTimer.current = window.setTimeout(() => {
         onUpdateSettings(updated);
         throttleTimer.current = null;
-      }, 25);
+      }, 45);
     } else {
       onUpdateSettings(updated);
     }
@@ -203,7 +242,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                     onClick={() => update('style', s.id)}
                     className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-medium transition-all ${
                       active
-                        ? 'bg-white/20 text-white font-bold border border-white/30 scale-102'
+                        ? 'bg-white/20 text-white font-bold border border-white/30 scale-[1.02]'
                         : 'bg-white/5 text-white/50 hover:bg-white/10 hover:text-white/80'
                     }`}
                     style={active ? { color: palette.accent } : undefined}
@@ -306,24 +345,300 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             </div>
           </div>
 
-          {/* Section 5: Beat Glow Rim & Turntable Mode & Wallpaper Mode */}
-          <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-            {/* Beat Glow Rim */}
-            <div className="flex items-center justify-between p-2.5 rounded-2xl bg-white/5 border border-white/10">
-              <span className="text-xs font-medium text-white/75">Lumn Edge Glow</span>
-              <button
-                onClick={() => update('beatGlowEnabled', !localSettings.beatGlowEnabled)}
-                className={`w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
-                  localSettings.beatGlowEnabled ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
-                }`}
-              >
-                <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
-              </button>
+          {/* Section 5: Decoupled Overlays, Monitors & Power */}
+          <div className="flex flex-col space-y-2 p-2.5 rounded-2xl bg-white/5 border border-white/10">
+            <label className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">
+              Desktop Overlays &amp; Power
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/10">
+                <span className="text-xs font-medium text-white/80 truncate">Desktop Lyrics</span>
+                <button
+                  onClick={() => update('lyricsOverlayEnabled', !localSettings.lyricsOverlayEnabled)}
+                  className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                    localSettings.lyricsOverlayEnabled ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                  }`}
+                >
+                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/10">
+                <span className="text-xs font-medium text-white/80 truncate">Lumn Edge Glow</span>
+                <button
+                  onClick={() => {
+                    const next = !localSettings.edgeGlowEnabled;
+                    const nextMode = next
+                      ? (localSettings.edgeGlowMode && localSettings.edgeGlowMode !== 'off' ? localSettings.edgeGlowMode : 'music_sync')
+                      : 'off';
+                    const updated: AuraStageMotionSettings = {
+                      ...localSettings,
+                      edgeGlowEnabled: next,
+                      beatGlowEnabled: next,
+                      edgeGlowMode: nextMode,
+                    };
+                    setLocalSettings(updated);
+                    motionSync.broadcastSettings(updated);
+                    onUpdateSettings(updated);
+                  }}
+                  className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                    localSettings.edgeGlowEnabled && localSettings.edgeGlowMode !== 'off'
+                      ? 'bg-[#FF5500] justify-end'
+                      : 'bg-white/20 justify-start'
+                  }`}
+                >
+                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/10">
+                <span className="text-xs font-medium text-white/80 truncate">Stage Wallpaper</span>
+                <button
+                  onClick={() => update('stageModeEnabled', !localSettings.stageModeEnabled)}
+                  className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                    localSettings.stageModeEnabled ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                  }`}
+                >
+                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/10">
+                <span className="text-xs font-medium text-white/80 truncate">Keep Screen Awake</span>
+                <button
+                  onClick={() => update('keepScreenAwake', !localSettings.keepScreenAwake)}
+                  className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                    localSettings.keepScreenAwake ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                  }`}
+                >
+                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+                </button>
+              </div>
             </div>
 
-            {/* Desktop Turntable Mode */}
+            <div className="flex flex-col space-y-1.5 pt-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">Monitors</span>
+                <div className="flex space-x-1">
+                  {(['all', 'primary', 'custom'] as MonitorSelectionMode[]).map(mode => (
+                    <button
+                      key={mode}
+                      onClick={() => {
+                        const updated: AuraStageMotionSettings = {
+                          ...localSettings,
+                          monitorSelection: mode,
+                          enabledMonitors:
+                            mode === 'custom' && localSettings.enabledMonitors.length === 0
+                              ? displays.map(d => d.name)
+                              : localSettings.enabledMonitors,
+                        };
+                        setLocalSettings(updated);
+                        motionSync.broadcastSettings(updated);
+                        onUpdateSettings(updated);
+                      }}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold capitalize ${
+                        localSettings.monitorSelection === mode
+                          ? 'bg-white/20 text-white border border-white/30'
+                          : 'bg-white/5 text-white/50 hover:text-white'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {localSettings.monitorSelection === 'custom' && (
+                displays.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {displays.map(d => {
+                      const checked = localSettings.enabledMonitors.includes(d.name);
+                      return (
+                        <button
+                          key={d.name}
+                          onClick={() => {
+                            const next = checked
+                              ? localSettings.enabledMonitors.filter(n => n !== d.name)
+                              : [...localSettings.enabledMonitors, d.name];
+                            update('enabledMonitors', next);
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                            checked
+                              ? 'bg-white/20 text-white border-white/35'
+                              : 'bg-white/5 text-white/45 border-white/10'
+                          }`}
+                        >
+                          {d.name}{d.primary ? ' (Primary)' : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[10px] text-white/45">
+                    No display list reported in browser mode. Use All or Primary, or open via native AuraStage host.
+                  </p>
+                )
+              )}
+            </div>
+          </div>
+
+          {/* Section 5b: Lumn Edge Glow Controls (Phase 2) */}
+          <div className="flex flex-col space-y-2.5 p-2.5 rounded-2xl bg-white/5 border border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">
+                Lumn Edge Lighting
+              </label>
+              <div className="flex space-x-1">
+                {(['1_color', '2_colors'] as const).map(gm => (
+                  <button
+                    key={gm}
+                    onClick={() => update('edgeGradientMode', gm)}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-semibold ${
+                      (localSettings.edgeGradientMode ?? '2_colors') === gm
+                        ? 'bg-white/20 text-white border border-white/30'
+                        : 'bg-white/5 text-white/50 hover:text-white'
+                    }`}
+                  >
+                    {gm === '1_color' ? '1 Color' : '2 Colors'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Animation Mode */}
+            <div className="grid grid-cols-4 gap-1.5">
+              {([
+                { id: 'music_sync', label: 'Music Sync' },
+                { id: 'default', label: 'Default' },
+                { id: 'idle', label: 'Idle' },
+                { id: 'off', label: 'Off' },
+              ] as const).map(am => {
+                const active = (localSettings.edgeGlowMode ?? 'music_sync') === am.id;
+                return (
+                  <button
+                    key={am.id}
+                    onClick={() => {
+                      const enabled = am.id !== 'off';
+                      const updated: AuraStageMotionSettings = {
+                        ...localSettings,
+                        edgeGlowMode: am.id,
+                        edgeGlowEnabled: enabled,
+                        beatGlowEnabled: enabled,
+                      };
+                      setLocalSettings(updated);
+                      motionSync.broadcastSettings(updated);
+                      onUpdateSettings(updated);
+                    }}
+                    className={`py-1.5 px-1.5 rounded-xl text-[11px] font-semibold transition-all ${
+                      active
+                        ? 'bg-white/20 text-white border border-white/30'
+                        : 'bg-white/5 text-white/55 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {am.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Thickness, Glow Spill / Blur, Brightness */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="flex flex-col space-y-1 p-2 rounded-xl bg-white/5 border border-white/10">
+                <div className="flex justify-between items-center text-[10px] font-semibold text-white/60">
+                  <span>THICKNESS</span>
+                  <span className="font-mono text-white/80">{localSettings.edgeThickness ?? 40}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={8}
+                  max={96}
+                  value={localSettings.edgeThickness ?? 40}
+                  onChange={e => update('edgeThickness', Number(e.target.value))}
+                  className="w-full accent-[#FF5500] cursor-pointer"
+                />
+              </div>
+
+              <div className="flex flex-col space-y-1 p-2 rounded-xl bg-white/5 border border-white/10">
+                <div className="flex justify-between items-center text-[10px] font-semibold text-white/60">
+                  <span>GLOW BLUR</span>
+                  <span className="font-mono text-white/80">{localSettings.edgeBlur ?? 65}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={localSettings.edgeBlur ?? 65}
+                  onChange={e => update('edgeBlur', Number(e.target.value))}
+                  className="w-full accent-[#FF5500] cursor-pointer"
+                />
+              </div>
+
+              <div className="flex flex-col space-y-1 p-2 rounded-xl bg-white/5 border border-white/10">
+                <div className="flex justify-between items-center text-[10px] font-semibold text-white/60">
+                  <span>BRIGHTNESS</span>
+                  <span className="font-mono text-white/80">{localSettings.edgeBrightness ?? 100}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={150}
+                  value={localSettings.edgeBrightness ?? 100}
+                  onChange={e => update('edgeBrightness', Number(e.target.value))}
+                  className="w-full accent-[#FF5500] cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* Color Override + Fullscreen Suppression */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/10">
+                <span className="text-xs font-medium text-white/80 truncate">Override Colors</span>
+                <div className="flex items-center space-x-1.5 shrink-0">
+                  {localSettings.edgeOverrideColors && (
+                    <>
+                      <input
+                        type="color"
+                        aria-label="Edge Primary Color"
+                        value={localSettings.edgeColor1 || '#FF5500'}
+                        onChange={e => update('edgeColor1', e.target.value)}
+                        className="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0"
+                      />
+                      {(localSettings.edgeGradientMode ?? '2_colors') !== '1_color' && (
+                        <input
+                          type="color"
+                          aria-label="Edge Secondary Color"
+                          value={localSettings.edgeColor2 || '#00F0FF'}
+                          onChange={e => update('edgeColor2', e.target.value)}
+                          className="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0"
+                        />
+                      )}
+                    </>
+                  )}
+                  <button
+                    onClick={() => update('edgeOverrideColors', !localSettings.edgeOverrideColors)}
+                    className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                      localSettings.edgeOverrideColors ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                    }`}
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/10">
+                <span className="text-xs font-medium text-white/80 truncate">Over Fullscreen Apps</span>
+                <button
+                  onClick={() => update('edgeShowOverFullscreen', !localSettings.edgeShowOverFullscreen)}
+                  className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                    localSettings.edgeShowOverFullscreen ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                  }`}
+                >
+                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Desktop Turntable Mode (Stage Mode only) */}
+          <div className="grid grid-cols-1 gap-2.5">
             <div className="flex items-center justify-between p-2.5 rounded-2xl bg-white/5 border border-white/10">
-              <span className="text-xs font-medium text-white/75">Widget</span>
+              <span className="text-xs font-medium text-white/75">Stage Widget</span>
               <select
                 value={localSettings.turntableMode}
                 onChange={e => update('turntableMode', e.target.value as TurntableMode)}
@@ -340,7 +655,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           </div>
 
           {/* Section 6: Island Appearance & Weather Controls */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {/* Island Shape */}
             <div className="flex flex-col space-y-1 p-2 rounded-2xl bg-white/5 border border-white/10">
               <span className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">Island Shape</span>
@@ -388,7 +703,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                 <span className="text-[11px] text-white/70">MET Norway</span>
                 <button
                   onClick={() => update('weatherEnabled', !localSettings.weatherEnabled)}
-                  className={`w-8 h-4.5 rounded-full transition-colors flex items-center p-0.5 ${
+                  className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
                     localSettings.weatherEnabled ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
                   }`}
                 >
