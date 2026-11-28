@@ -2,9 +2,14 @@
 
 use serde::{Deserialize, Serialize};
 
+fn default_volume() -> f64 {
+    1.0
+}
+
 /// A snapshot of what is currently playing. All fields are optional because
 /// a player may be known but paused with no metadata yet.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Track {
     /// Song title.
     pub title: Option<String>,
@@ -20,10 +25,30 @@ pub struct Track {
     pub playing: bool,
     /// URL or data-URI of the album artwork (may be empty).
     pub artwork_url: Option<String>,
+    /// Normalized player volume [0.0, 1.0].
+    #[serde(default = "default_volume")]
+    pub volume: f64,
     /// Source identifier (e.g. "spotify", "mpris:rhythmbox", "browser").
     pub source: String,
     /// Monotonic timestamp when this snapshot was taken (seconds since epoch).
     pub captured_at: f64,
+}
+
+impl Default for Track {
+    fn default() -> Self {
+        Self {
+            title: None,
+            artist: None,
+            album: None,
+            position: 0.0,
+            duration: 0.0,
+            playing: false,
+            artwork_url: None,
+            volume: 1.0,
+            source: String::new(),
+            captured_at: 0.0,
+        }
+    }
 }
 
 impl Track {

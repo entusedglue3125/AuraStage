@@ -10,6 +10,7 @@ export interface TrackState {
   position: number; // in seconds
   playing: boolean;
   artwork_url: string;
+  volume?: number; // 0.0 - 1.0
   source?: string;
 }
 
@@ -80,6 +81,7 @@ export interface PowerState {
 
 export type EdgeGlowMode = 'music_sync' | 'default' | 'idle' | 'off';
 export type EdgeGradientMode = '1_color' | '2_colors';
+export type NowPlayingWidgetStyle = 'none' | 'minimal_pill' | 'vinyl_corner' | 'top_island';
 
 export interface AuraStageMotionSettings {
   style: LyricStyle;
@@ -107,6 +109,13 @@ export interface AuraStageMotionSettings {
   islandShape: IslandShape;
   islandLook: IslandLook;
   weatherEnabled: boolean;
+  fontFamily?: string;
+  textScalePct?: number;
+  matchAlbumCover?: boolean;
+  lyricColor?: string;
+  highlightColor?: string;
+  secondaryColor?: string;
+  nowPlayingWidget?: NowPlayingWidgetStyle;
 }
 
 export interface WeatherData {

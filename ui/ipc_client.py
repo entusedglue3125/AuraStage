@@ -199,6 +199,56 @@ class AuraStageIpcClient:
         except Exception:
             return False
 
+    def seek_delta(self, delta_seconds: float) -> bool:
+        """Seek player by relative delta in seconds."""
+        import math
+        try:
+            delta = float(delta_seconds)
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(delta):
+            return False
+        resp = self.send_request("seek_delta", delta)
+        if resp.get("status") == "ok":
+            return True
+        return self.seek(int(delta * 1_000_000))
+
+    def set_volume(self, volume: float) -> bool:
+        """Set normalized MPRIS player volume [0.0, 1.0]."""
+        import math
+        try:
+            v = float(volume)
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(v):
+            return False
+        clamped = max(0.0, min(1.0, v))
+        resp = self.send_request("set_volume", clamped)
+        if resp.get("status") == "ok":
+            return True
+        dest = self._resolve_active_mpris_dest() or "org.mpris.MediaPlayer2.spotify"
+        import subprocess
+        try:
+            subprocess.run(
+                [
+                    "dbus-send",
+                    "--session",
+                    "--type=method_call",
+                    f"--dest={dest}",
+                    "/org/mpris/MediaPlayer2",
+                    "org.freedesktop.DBus.Properties.Set",
+                    "string:org.mpris.MediaPlayer2.Player",
+                    "string:Volume",
+                    f"variant:double:{clamped:.3f}",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=0.3,
+            )
+            return True
+        except Exception:
+            return False
+
     def play_sound(self, key_type: str = "down") -> bool:
         """Trigger a keycap sound effect ('down' or 'up')."""
         resp = self.send_request("play_sound", {"key_type": key_type})

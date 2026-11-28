@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { motionSync } from '../../services/motionSync';
 import { ipcService } from '../../services/ipc';
+import { CURATED_FONTS, clampTextScalePct } from '../../services/typography';
 import {
   BackgroundMode,
   ColorPalette,
@@ -22,8 +23,8 @@ import {
   DisplayInfo,
   LyricStyle,
   MonitorSelectionMode,
+  NowPlayingWidgetStyle,
   AuraStageMotionSettings,
-  TurntableMode,
 } from '../../types/aurastage';
 
 interface ControlBarProps {
@@ -141,14 +142,27 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       'edgeBrightness',
       'edgeColor1',
       'edgeColor2',
+      'textScalePct',
+      'lyricColor',
+      'highlightColor',
+      'secondaryColor',
     ];
     if (throttledKeys.includes(key)) {
       lastDragTsRef.current = Date.now();
+      // Picking a custom lyric/highlight/secondary color automatically activates custom colors mode
+      const finalUpdated =
+        (key === 'lyricColor' || key === 'highlightColor' || key === 'secondaryColor')
+          ? { ...updated, matchAlbumCover: false }
+          : updated;
+      if (finalUpdated !== updated) {
+        setLocalSettings(finalUpdated);
+        motionSync.broadcastSettings(finalUpdated);
+      }
       if (throttleTimer.current !== null) {
         window.clearTimeout(throttleTimer.current);
       }
       throttleTimer.current = window.setTimeout(() => {
-        onUpdateSettings(updated);
+        onUpdateSettings(finalUpdated);
         throttleTimer.current = null;
       }, 45);
     } else {
@@ -185,10 +199,11 @@ export const ControlBar: React.FC<ControlBarProps> = ({
     { id: 'sunset', label: 'Sunset Coral', color: '#FF3366' },
   ];
 
-  const turntables: { id: TurntableMode; label: string }[] = [
-    { id: 'turntable', label: 'Turntable' },
-    { id: 'sleeve', label: 'Sleeve' },
-    { id: 'aura', label: 'Aura Orb' },
+  const widgetOptions: { id: NowPlayingWidgetStyle; label: string }[] = [
+    { id: 'none', label: 'None' },
+    { id: 'minimal_pill', label: 'Minimal Pill' },
+    { id: 'vinyl_corner', label: 'Vinyl Corner' },
+    { id: 'top_island', label: 'Top Island' },
   ];
 
   if (!isRendered) return null;
@@ -342,6 +357,127 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Section 4b: Typography, Text Size & Independent Lyric Colors (Phase 4) */}
+          <div className="flex flex-col space-y-2.5 p-2.5 rounded-2xl bg-white/5 border border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">
+                Typography &amp; Colors
+              </label>
+              <button
+                onClick={() => update('matchAlbumCover', localSettings.matchAlbumCover === false)}
+                className="flex items-center gap-1.5 text-[11px] font-medium text-white/80"
+              >
+                <span>Match Album Cover</span>
+                <span
+                  className={`w-8 h-4 rounded-full transition-colors flex items-center p-0.5 ${
+                    localSettings.matchAlbumCover !== false ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                  }`}
+                >
+                  <span className="w-3 h-3 rounded-full bg-white shadow" />
+                </span>
+              </button>
+            </div>
+
+            {/* 7 Curated Typefaces */}
+            <div className="grid grid-cols-4 sm:grid-cols-7 gap-1">
+              {CURATED_FONTS.map(f => {
+                const active = (localSettings.fontFamily || 'sf_sans') === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => update('fontFamily', f.id)}
+                    title={f.label}
+                    className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition-colors ${
+                      active
+                        ? 'bg-white/20 text-white border border-white/30'
+                        : 'bg-white/5 text-white/55 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <span className="text-sm font-bold leading-tight" style={{ fontFamily: f.stack }}>
+                      {f.sample}
+                    </span>
+                    <span className="text-[9px] truncate max-w-full mt-0.5">{f.label.split(' ')[0]}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Single Text Size (%) Slider + Reset */}
+            <div className="flex items-center gap-2.5 p-2 rounded-xl bg-white/5 border border-white/10">
+              <div className="flex-1 flex flex-col space-y-1">
+                <div className="flex justify-between text-[10px] font-semibold text-white/60">
+                  <span>TEXT SIZE</span>
+                  <span className="font-mono text-white/85">
+                    {clampTextScalePct(localSettings.textScalePct)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Text Size"
+                  min={60}
+                  max={160}
+                  step={2}
+                  value={clampTextScalePct(localSettings.textScalePct)}
+                  onChange={e => update('textScalePct', Number(e.target.value))}
+                  className="w-full accent-[#FF5500] cursor-pointer"
+                />
+              </div>
+              <button
+                onClick={() => update('textScalePct', 100)}
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-white/80 shrink-0 transition-colors"
+              >
+                Reset
+              </button>
+            </div>
+
+            {/* Independent Lyric / Highlight / Secondary Color Wells */}
+            <div
+              className={`grid grid-cols-3 gap-2 transition-opacity ${
+                localSettings.style === 'bubble' || localSettings.matchAlbumCover !== false
+                  ? 'opacity-55'
+                  : 'opacity-100'
+              }`}
+              title={
+                localSettings.style === 'bubble'
+                  ? 'Messages uses its native iOS bubble palette'
+                  : localSettings.matchAlbumCover !== false
+                  ? 'Pick any custom color to override album colors'
+                  : 'Custom lyric colors active'
+              }
+            >
+              <label className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-[11px] text-white/80 cursor-pointer">
+                <span className="truncate">Lyric Text</span>
+                <input
+                  type="color"
+                  aria-label="Lyric Text Color"
+                  value={localSettings.lyricColor || '#FFFFFF'}
+                  onChange={e => update('lyricColor', e.target.value)}
+                  className="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0 shrink-0"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-[11px] text-white/80 cursor-pointer">
+                <span className="truncate">Highlight</span>
+                <input
+                  type="color"
+                  aria-label="Highlight Color"
+                  value={localSettings.highlightColor || '#FF5500'}
+                  onChange={e => update('highlightColor', e.target.value)}
+                  className="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0 shrink-0"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-[11px] text-white/80 cursor-pointer">
+                <span className="truncate">Secondary</span>
+                <input
+                  type="color"
+                  aria-label="Secondary Text Color"
+                  value={localSettings.secondaryColor || '#B8C4D4'}
+                  onChange={e => update('secondaryColor', e.target.value)}
+                  className="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0 shrink-0"
+                />
+              </label>
             </div>
           </div>
 
@@ -635,22 +771,28 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             </div>
           </div>
 
-          {/* Desktop Turntable Mode (Stage Mode only) */}
-          <div className="grid grid-cols-1 gap-2.5">
-            <div className="flex items-center justify-between p-2.5 rounded-2xl bg-white/5 border border-white/10">
-              <span className="text-xs font-medium text-white/75">Stage Widget</span>
-              <select
-                value={localSettings.turntableMode}
-                onChange={e => update('turntableMode', e.target.value as TurntableMode)}
-                className="bg-[#1C1C26] text-xs font-semibold text-white border border-white/20 rounded-lg px-2.5 py-1 outline-none cursor-pointer hover:border-white/35"
-                style={{ colorScheme: 'dark' }}
-              >
-                {turntables.map(t => (
-                  <option key={t.id} value={t.id} className="bg-[#121218] text-white">
-                    {t.label}
-                  </option>
-                ))}
-              </select>
+          {/* Unified Now Playing Chrome Selector */}
+          <div className="flex flex-col space-y-1.5 p-2.5 rounded-2xl bg-white/5 border border-white/10">
+            <span className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">
+              Now Playing Widget
+            </span>
+            <div className="grid grid-cols-4 gap-1.5">
+              {widgetOptions.map(w => {
+                const active = (localSettings.nowPlayingWidget ?? 'minimal_pill') === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    onClick={() => update('nowPlayingWidget', w.id)}
+                    className={`py-1.5 px-1.5 rounded-xl text-[11px] font-semibold transition-all ${
+                      active
+                        ? 'bg-white/20 text-white border border-white/30'
+                        : 'bg-white/5 text-white/55 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

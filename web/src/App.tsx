@@ -5,7 +5,7 @@ import { BeatGlowRim } from './components/Backgrounds/BeatGlowRim';
 import { ControlBar } from './components/ControlBar/ControlBar';
 import { FloatingIsland } from './components/Island/FloatingIsland';
 import { LyricsStage } from './components/LyricsStage/LyricsStage';
-import { DesktopWidget } from './components/Turntable/DesktopWidget';
+import { NowPlayingWidget } from './components/Chrome/NowPlayingWidget';
 import { extractPaletteFromImage, PRESET_PALETTES } from './services/colorExtractor';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './services/demoData';
 import { ipcService } from './services/ipc';
@@ -47,6 +47,13 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   islandShape: 'floating',
   islandLook: 'glass',
   weatherEnabled: true,
+  fontFamily: 'sf_sans',
+  textScalePct: 100,
+  matchAlbumCover: true,
+  lyricColor: '#FFFFFF',
+  highlightColor: '#FF5500',
+  secondaryColor: '#B8C4D4',
+  nowPlayingWidget: 'minimal_pill',
 };
 
 export type IslandMode = 'compact' | 'expanded' | 'settings';
@@ -269,6 +276,8 @@ export const App: React.FC = () => {
             onNext={() => ipcService.nextTrack()}
             onPrevious={() => ipcService.previousTrack()}
             onSeek={sec => ipcService.seek(sec)}
+            onSeekDelta={delta => ipcService.seekDelta(delta)}
+            onVolumeChange={vol => ipcService.setVolume(vol)}
           />
         </div>
         <ControlBar
@@ -333,15 +342,6 @@ export const App: React.FC = () => {
         {settings.background === 'white' && (
           <div className="absolute inset-0 bg-white" />
         )}
-        <DesktopWidget
-          track={track}
-          palette={palette}
-          spectrum={spectrum}
-          mode={settings.turntableMode}
-          onPlayPause={() => ipcService.playPause()}
-          onNext={() => ipcService.nextTrack()}
-          visible={settings.turntableMode !== 'aura'}
-        />
       </main>
     );
   }
@@ -398,13 +398,14 @@ export const App: React.FC = () => {
         onSeek={sec => ipcService.seek(sec)}
       />
 
-      {/* 4. NOTCH / FLOATING ISLAND PLAYER */}
-      <FloatingIsland
+      {/* 4. UNIFIED NOW PLAYING CHROME (Single Cohesive Widget) */}
+      <NowPlayingWidget
         track={track}
         palette={palette}
         spectrum={spectrum}
         settings={settings}
         isExpanded={islandMode === 'expanded'}
+        isSettingsOpen={islandMode === 'settings'}
         onExpand={() => setIslandMode('expanded')}
         onCollapse={() => setIslandMode('compact')}
         onOpenSettings={() => setIslandMode('settings')}
@@ -412,6 +413,8 @@ export const App: React.FC = () => {
         onNext={() => ipcService.nextTrack()}
         onPrevious={() => ipcService.previousTrack()}
         onSeek={sec => ipcService.seek(sec)}
+        onSeekDelta={delta => ipcService.seekDelta(delta)}
+        onVolumeChange={vol => ipcService.setVolume(vol)}
         onToggleFullscreen={() => {
           if (!document.fullscreenElement) {
             document.documentElement.requestFullscreen().catch(() => {});
@@ -421,18 +424,7 @@ export const App: React.FC = () => {
         }}
       />
 
-      {/* 5. DRAGGABLE DESKTOP TURNTABLE WIDGET */}
-      <DesktopWidget
-        track={track}
-        palette={palette}
-        spectrum={spectrum}
-        mode={settings.turntableMode}
-        onPlayPause={() => ipcService.playPause()}
-        onNext={() => ipcService.nextTrack()}
-        visible={settings.turntableMode !== 'aura' || true}
-      />
-
-      {/* 6. SETTINGS & STYLES MODAL */}
+      {/* 5. SETTINGS & STYLES MODAL */}
       <ControlBar
         settings={settings}
         palette={palette}

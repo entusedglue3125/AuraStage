@@ -104,6 +104,7 @@ impl MprisPoller {
         let playing = status == "Playing";
         let metadata = player.metadata().await.unwrap_or_default();
         let position_us = player.position().await.unwrap_or(0);
+        let volume = clamp_volume(player.volume().await.unwrap_or(1.0));
 
         let title = get_str(&metadata, "xesam:title");
         let artist = get_str_list(&metadata, "xesam:artist").into_iter().next();
@@ -124,6 +125,7 @@ impl MprisPoller {
             duration: (length_us as f64) / 1_000_000.0,
             playing,
             artwork_url: art,
+            volume,
             source: player_name,
             captured_at: now,
         };
@@ -140,6 +142,48 @@ impl MprisPoller {
 /// Send a playback action to the currently active MPRIS player (preferring Playing).
 pub async fn send_player_action(conn: &Connection, action: &str) -> anyhow::Result<()> {
     send_player_action_to(conn, action, None).await
+}
+
+/// Clamp normalized volume into [0.0, 1.0].
+pub fn clamp_volume(volume: f64) -> f64 {
+    if volume.is_finite() {
+        volume.clamp(0.0, 1.0)
+    } else {
+        1.0
+    }
+}
+
+/// Convert a relative seek delta in seconds (±15s scrub) to MPRIS microseconds.
+pub fn seek_offset_micros(delta_seconds: f64) -> i64 {
+    if delta_seconds.is_finite() {
+        (delta_seconds * 1_000_000.0).round() as i64
+    } else {
+        0
+    }
+}
+
+/// Seek relative offset (in seconds) on the active/preferred MPRIS player.
+pub async fn seek_relative_to(
+    conn: &Connection,
+    delta_seconds: f64,
+    preferred_dest: Option<&str>,
+) -> anyhow::Result<()> {
+    if let Some((_name, p)) = pick_active_player(conn, preferred_dest).await? {
+        let _ = p.seek(seek_offset_micros(delta_seconds)).await;
+    }
+    Ok(())
+}
+
+/// Set player volume [0.0..=1.0] on the active/preferred MPRIS player.
+pub async fn set_volume_to(
+    conn: &Connection,
+    volume: f64,
+    preferred_dest: Option<&str>,
+) -> anyhow::Result<()> {
+    if let Some((_name, p)) = pick_active_player(conn, preferred_dest).await? {
+        let _ = p.set_volume(clamp_volume(volume)).await;
+    }
+    Ok(())
 }
 
 /// Send a playback action preferring `preferred_dest` if no other player is Playing.
@@ -215,4 +259,21 @@ fn get_u64_or_i64(map: &std::collections::HashMap<String, zbus::zvariant::OwnedV
             None
         })
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_clamp_volume_and_seek_offset_micros() {
+        assert_eq!(clamp_volume(-0.4), 0.0);
+        assert_eq!(clamp_volume(1.8), 1.0);
+        assert_eq!(clamp_volume(0.75), 0.75);
+        assert_eq!(clamp_volume(f64::NAN), 1.0);
+
+        assert_eq!(seek_offset_micros(15.0), 15_000_000);
+        assert_eq!(seek_offset_micros(-15.0), -15_000_000);
+        assert_eq!(seek_offset_micros(f64::INFINITY), 0);
+    }
 }

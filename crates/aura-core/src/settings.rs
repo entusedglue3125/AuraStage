@@ -51,6 +51,30 @@ fn default_monitor_selection() -> String {
     "all".to_string()
 }
 
+fn default_font_family() -> String {
+    "sf_sans".to_string()
+}
+
+fn default_text_scale_pct() -> u32 {
+    100
+}
+
+fn default_lyric_color() -> String {
+    "#FFFFFF".to_string()
+}
+
+fn default_highlight_color() -> String {
+    "#FF5500".to_string()
+}
+
+fn default_secondary_color() -> String {
+    "#B8C4D4".to_string()
+}
+
+fn default_now_playing_widget() -> String {
+    "minimal_pill".to_string()
+}
+
 /// Full settings schema.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -73,6 +97,20 @@ pub struct AuraStageSettings {
     pub monitor_selection: String,
     #[serde(default)]
     pub enabled_monitors: Vec<String>,
+    #[serde(default = "default_font_family")]
+    pub font_family: String,
+    #[serde(default = "default_text_scale_pct")]
+    pub text_scale_pct: u32,
+    #[serde(default = "default_true")]
+    pub match_album_cover: bool,
+    #[serde(default = "default_lyric_color")]
+    pub lyric_color: String,
+    #[serde(default = "default_highlight_color")]
+    pub highlight_color: String,
+    #[serde(default = "default_secondary_color")]
+    pub secondary_color: String,
+    #[serde(default = "default_now_playing_widget")]
+    pub now_playing_widget: String,
     pub desktop_mode: DesktopMode,
     pub desktop_widget_visible: bool,
     pub face_unlock_enabled: bool,
@@ -99,6 +137,13 @@ impl Default for AuraStageSettings {
             keep_screen_awake: true,
             monitor_selection: "all".to_string(),
             enabled_monitors: Vec::new(),
+            font_family: default_font_family(),
+            text_scale_pct: default_text_scale_pct(),
+            match_album_cover: true,
+            lyric_color: default_lyric_color(),
+            highlight_color: default_highlight_color(),
+            secondary_color: default_secondary_color(),
+            now_playing_widget: default_now_playing_widget(),
             desktop_mode: DesktopMode::Turntable,
             desktop_widget_visible: false,
             face_unlock_enabled: false,
@@ -178,5 +223,9 @@ mod tests {
         assert!(parsed.keep_screen_awake);
         assert_eq!(parsed.monitor_selection, "all");
         assert!(parsed.enabled_monitors.is_empty());
+        assert_eq!(parsed.font_family, "sf_sans");
+        assert_eq!(parsed.text_scale_pct, 100);
+        assert!(parsed.match_album_cover);
+        assert_eq!(parsed.now_playing_widget, "minimal_pill");
     }
 }

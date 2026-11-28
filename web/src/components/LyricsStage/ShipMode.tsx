@@ -1,15 +1,16 @@
 /**
- * ShipMode — Verci-inspired "Ship" kinetic 3D wall with Morphing Highlight Pill.
+ * ShipMode — Verci-inspired "Ship" 3D Perspective Drifting Word Wall.
  *
- * Uses uniform GPU base glyph sizing (zero font-size layout thrashing),
- * smooth Past -> Active -> Future depth transitions, and a spring-morphed
- * floating highlight cutout box that glides smoothly from word to word.
+ * Words land one by one into a true 3D perspective wall with Z-depth parallax
+ * planes (`translate3d(x, y, zPx)` inside `preserve-3d`), GPU transform-only scaling,
+ * and a spring-morphed highlight cutout box gliding cleanly between words.
  */
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { resolveActiveLine } from '../../services/lyricMatch';
 import { useMorphingRect } from '../../services/motionRuntime';
 import { computeWordTransitionTargets, type RectBounds } from '../../services/springEngine';
+import { getContrastingInk } from '../../services/typography';
 
 interface ShipModeProps {
   lines: LyricLine[];
@@ -36,7 +37,7 @@ export const ShipMode: React.FC<ShipModeProps> = ({
   const activeLineIdx = activeInfo?.lineIdx ?? -1;
   const activeWordIdx = activeInfo?.cleanActiveIdx ?? -1;
   const activeWordText = activeInfo?.cleanWords[activeWordIdx]?.text ?? '';
-  const activeWordIndent = ((Math.max(0, activeWordIdx) % 3) - 1) * 22;
+  const activeWordIndent = ((Math.max(0, activeWordIdx) % 3) - 1) * 26;
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -85,33 +86,40 @@ export const ShipMode: React.FC<ShipModeProps> = ({
   const endIdx = Math.min(cleanWords.length - 1, cleanActiveIdx + 1);
   const visibleWords = cleanWords.slice(startIdx, endIdx + 1);
 
-  // Smooth continuous 3D wall drift driven by playback clock
-  const t = currentTimeMs * 0.00055;
-  const rotY = Math.sin(t) * 12 - 3;
-  const rotX = Math.cos(t * 0.72) * 6;
-  const driftX = Math.sin(t * 0.5) * 20;
-  const driftY = Math.cos(t * 0.65) * 10;
+  // Smooth 3D perspective drifting camera around the word wall
+  const t = currentTimeMs * 0.00058;
+  const rotY = Math.sin(t) * 14 - 4;
+  const rotX = Math.cos(t * 0.72) * 7.5 + 2;
+  const rotZ = Math.sin(t * 0.42) * 1.6;
+  const driftX = Math.sin(t * 0.5) * 26;
+  const driftY = Math.cos(t * 0.65) * 14;
 
   const accent = palette.accent || '#FF6B2B';
   const activeTargets = computeWordTransitionTargets('active', wordProgress, 0);
-  const activeScale = activeTargets.scale + (spectrum.bass || 0) * 0.015;
-  const activeTilt = -1.4;
+  const activeScale = activeTargets.scale + (spectrum.bass || 0) * 0.016;
+  const activeTilt = -1.6;
+  // Every word layer remains strictly in front of pillZ (>= 18 > 14) so the opaque
+  // pill can never occlude past, active, or incoming words mid-transition in preserve-3d.
+  const activeZ = 44;
+  const pillZ = 14;
+  const pillBg = palette.text === '#FFFFFF' ? '#F4F7FB' : (palette.text || '#F4F7FB');
+  const activeInk = getContrastingInk(pillBg);
 
   return (
     <div
       className="absolute inset-0 flex items-center justify-center pointer-events-none select-none px-8"
-      style={{ zIndex: 10, perspective: '1050px' }}
+      style={{ zIndex: 10, perspective: '900px', perspectiveOrigin: '50% 48%' }}
     >
       <div
         ref={wallRef}
         className="relative flex flex-col items-center justify-center gap-2.5"
         style={{
-          transform: `translate3d(${driftX.toFixed(1)}px, ${driftY.toFixed(1)}px, 0) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg)`,
+          transform: `translate3d(${driftX.toFixed(1)}px, ${driftY.toFixed(1)}px, 0) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg)`,
           transformStyle: 'preserve-3d',
           willChange: 'transform',
         }}
       >
-        {/* Spring-morphed highlight cutout box gliding cleanly across words */}
+        {/* Spring-morphed highlight cutout box strictly behind all 3D word planes */}
         {morphedPill && (
           <div
             aria-hidden="true"
@@ -121,10 +129,10 @@ export const ShipMode: React.FC<ShipModeProps> = ({
               top: 0,
               width: `${morphedPill.width.toFixed(1)}px`,
               height: `${morphedPill.height.toFixed(1)}px`,
-              transform: `translate3d(${morphedPill.x.toFixed(1)}px, ${morphedPill.y.toFixed(1)}px, 0) rotate(${activeTilt}deg) scale(${activeScale.toFixed(3)})`,
-              backgroundColor: '#F4F7FB',
+              transform: `translate3d(${morphedPill.x.toFixed(1)}px, ${morphedPill.y.toFixed(1)}px, ${pillZ}px) rotate(${activeTilt}deg) scale(${(activeScale * 1.032).toFixed(3)})`,
+              backgroundColor: pillBg,
               borderRadius: '6px',
-              boxShadow: `0 18px 42px -8px rgba(0,0,0,0.65), 0 0 28px ${accent}48`,
+              boxShadow: `0 22px 48px -10px rgba(0,0,0,0.7), 0 0 32px ${accent}52`,
               pointerEvents: 'none',
               zIndex: 0,
               willChange: 'transform, width, height',
@@ -140,24 +148,30 @@ export const ShipMode: React.FC<ShipModeProps> = ({
           const role = isCurrent ? 'active' : isFuture ? 'future' : 'past';
           const targets = computeWordTransitionTargets(role, wordProgress, dist);
 
-          const indentPx = ((globalIdx % 3) - 1) * 22;
-          const tiltDeg = isCurrent ? activeTilt : ((globalIdx % 2 === 0 ? -1 : 1) * 1.0);
+          // Distinct 3D depth parallax planes always strictly ahead of pillZ (14px)
+          const indentPx = ((globalIdx % 3) - 1) * 26;
+          const zDepth = isCurrent ? activeZ : isFuture ? 18 : Math.max(18, 28 - dist * 3);
+          const parallaxY = isFuture ? 10 : isCurrent ? 0 : -dist * 3;
+          const tiltDeg = isCurrent ? activeTilt : ((globalIdx % 2 === 0 ? -1.4 : 1.4));
           const scale = isCurrent
             ? activeScale
             : isFuture
             ? 0.78
-            : Math.max(0.76, 0.88 - dist * 0.045);
+            : Math.max(0.74, 0.9 - dist * 0.05);
 
           return (
             <div
               key={`${lineIdx}-w-${globalIdx}`}
               className="flex items-center justify-center"
               style={{
-                zIndex: 10,
-                transform: `translate3d(${indentPx}px, ${isFuture ? 8 : isCurrent ? 0 : -4}px, 0) rotate(${tiltDeg}deg) scale(${scale.toFixed(3)})`,
-                opacity: isCurrent ? 1 : isFuture ? 0.5 : Math.max(0.62, targets.opacity + 0.18),
+                zIndex: isCurrent ? 20 : 10 - dist,
+                transformStyle: 'preserve-3d',
+                transform: `translate3d(${indentPx}px, ${parallaxY}px, ${zDepth}px) rotate(${tiltDeg}deg) scale(${scale.toFixed(3)})`,
+                opacity: isCurrent ? 1 : isFuture ? 0.5 : Math.max(0.56, targets.opacity + 0.16),
                 filter: targets.blurPx > 0.25 ? `blur(${targets.blurPx.toFixed(1)}px)` : 'none',
-                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out, filter 240ms ease-out',
+                transition: isCurrent
+                  ? 'transform 125ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out, filter 180ms ease-out'
+                  : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out, filter 240ms ease-out',
                 willChange: 'transform, opacity',
               }}
             >
@@ -166,9 +180,13 @@ export const ShipMode: React.FC<ShipModeProps> = ({
                 className="inline-block font-extrabold tracking-[-0.028em] leading-[1.02] px-4 py-1"
                 style={{
                   fontSize: 'clamp(2.8rem, 6.0vw, 5.2rem)',
-                  color: isCurrent ? '#08101A' : isFuture ? 'rgba(220, 232, 246, 0.72)' : '#F1F6FC',
-                  textShadow: isCurrent ? 'none' : '0 4px 22px rgba(0,0,0,0.75)',
-                  transition: 'color 85ms ease-out',
+                  color: isCurrent
+                    ? activeInk
+                    : isFuture
+                    ? 'rgba(220, 232, 246, 0.72)'
+                    : (palette.secondary || '#F1F6FC'),
+                  textShadow: isCurrent ? 'none' : '0 8px 26px rgba(0,0,0,0.78)',
+                  transition: isCurrent ? 'none' : 'color 65ms ease-out',
                 }}
               >
                 {word.text}

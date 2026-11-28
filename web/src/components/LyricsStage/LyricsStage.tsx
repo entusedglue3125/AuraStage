@@ -1,5 +1,6 @@
-import React from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine, AuraStageMotionSettings, TrackState } from '../../types/aurastage';
+import React, { useMemo } from 'react';
+import type { AudioSpectrum, ColorPalette, LyricLine, AuraStageMotionSettings, TrackState } from '../../types/aurastage';
+import { clampTextScalePct, resolveFontStack, resolveKineticColors } from '../../services/typography';
 import { BigWordsMode } from './BigWordsMode';
 import { LensMode } from './LensMode';
 import { LinesMode } from './LinesMode';
@@ -31,18 +32,56 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
   spectrum,
   onSeek,
 }) => {
+  const effectivePalette = useMemo(
+    () =>
+      resolveKineticColors({
+        style: settings.style,
+        palette,
+        matchAlbumCover: settings.matchAlbumCover,
+        lyricColor: settings.lyricColor,
+        highlightColor: settings.highlightColor,
+        secondaryColor: settings.secondaryColor,
+      }),
+    [
+      settings.style,
+      palette,
+      settings.matchAlbumCover,
+      settings.lyricColor,
+      settings.highlightColor,
+      settings.secondaryColor,
+    ],
+  );
+
+  const fontStack = useMemo(() => resolveFontStack(settings.fontFamily), [settings.fontFamily]);
+  const textScale = clampTextScalePct(settings.textScalePct) / 100;
+
   return (
-    <div className="relative w-full h-full flex items-center justify-center overflow-hidden" style={{ zIndex: 10 }}>
+    <div
+      className="relative w-full h-full flex items-center justify-center overflow-hidden"
+      style={{
+        zIndex: 10,
+        fontFamily: fontStack,
+      }}
+    >
+      {/* Outer style-transition fade wrapper (animate-node-enter kept separate from scale transform) */}
       <div
         key={settings.style}
         className="w-full h-full flex items-center justify-center animate-node-enter"
       >
+        <div
+          className="w-full h-full flex items-center justify-center"
+          style={{
+            transform: `scale(${textScale.toFixed(3)}) translateZ(0)`,
+            transformOrigin: 'center center',
+            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
       {settings.style === 'big_words' && (
         <BigWordsMode
           lines={lines}
           currentTimeMs={currentTimeMs}
           settings={settings}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
@@ -51,7 +90,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         <LinesMode
           lines={lines}
           currentTimeMs={currentTimeMs}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
           onSeek={onSeek}
         />
@@ -61,7 +100,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         <LensMode
           lines={lines}
           currentTimeMs={currentTimeMs}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
@@ -70,7 +109,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         <StarsMode
           lines={lines}
           currentTimeMs={currentTimeMs}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
@@ -80,7 +119,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
           lines={lines}
           currentTimeMs={currentTimeMs}
           track={track}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
@@ -89,7 +128,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         <ShipMode
           lines={lines}
           currentTimeMs={currentTimeMs}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
@@ -98,7 +137,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         <VisualMode
           lines={lines}
           currentTimeMs={currentTimeMs}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
@@ -107,7 +146,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         <BranchesMode
           lines={lines}
           currentTimeMs={currentTimeMs}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
@@ -116,7 +155,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         <WebMode
           lines={lines}
           currentTimeMs={currentTimeMs}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
@@ -125,7 +164,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         <ConstellationMode
           lines={lines}
           currentTimeMs={currentTimeMs}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
@@ -135,10 +174,11 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
           lines={lines}
           currentTimeMs={currentTimeMs}
           track={track}
-          palette={palette}
+          palette={effectivePalette}
           spectrum={spectrum}
         />
       )}
+        </div>
       </div>
     </div>
   );

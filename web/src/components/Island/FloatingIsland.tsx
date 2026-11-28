@@ -10,10 +10,12 @@ import {
   Pause,
   Play,
   RotateCcw,
+  RotateCw,
   Settings,
   SkipBack,
   SkipForward,
   Sun,
+  Volume2,
   Wind,
 } from 'lucide-react';
 import { ipcService } from '../../services/ipc';
@@ -34,6 +36,8 @@ interface FloatingIslandProps {
   onNext: () => void;
   onPrevious: () => void;
   onSeek: (seconds: number) => void;
+  onSeekDelta?: (deltaSeconds: number) => void;
+  onVolumeChange?: (volume: number) => void;
   onToggleFullscreen?: () => void;
 }
 
@@ -57,13 +61,16 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   onNext,
   onPrevious,
   onSeek,
+  onSeekDelta,
+  onVolumeChange,
   onToggleFullscreen,
 }) => {
   const [localExpanded, setLocalExpanded] = useState(false);
-  const expanded = isStandaloneWindow && isExpanded !== undefined ? isExpanded : localExpanded;
+  const isControlledExpanded = isExpanded !== undefined;
+  const expanded = isControlledExpanded ? isExpanded : localExpanded;
 
   const setExpanded = (val: boolean) => {
-    if (isStandaloneWindow) {
+    if (isControlledExpanded || isStandaloneWindow) {
       if (val) onExpand?.();
       else onCollapse?.();
     } else {
@@ -489,39 +496,74 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                   </div>
                 </div>
 
-                {/* Playback Controls */}
-                <div className="flex items-center justify-center space-x-6 pt-1">
-                  <button
-                    onClick={onPrevious}
-                    className="p-2 text-white/70 hover:text-white transition-all transform hover:scale-110 active:scale-95"
-                    title="Previous Track"
-                  >
-                    <SkipBack className="w-5 h-5" />
-                  </button>
+                {/* Playback Controls (±15s scrub, Prev/Play/Next, Volume) */}
+                <div className="flex flex-col space-y-2 pt-1">
+                  <div className="flex items-center justify-center space-x-3">
+                    <button
+                      onClick={() => (onSeekDelta ? onSeekDelta(-15) : onSeek(Math.max(0, track.position - 15)))}
+                      className="px-2 py-1 rounded-lg text-[11px] font-mono text-white/60 hover:text-white hover:bg-white/10 transition-colors flex items-center gap-0.5"
+                      title="Back 15s"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>15s</span>
+                    </button>
 
-                  <button
-                    onClick={onPlayPause}
-                    className="w-12 h-12 rounded-full flex items-center justify-center text-white shadow-lg transition-all transform hover:scale-105 active:scale-95"
-                    style={{
-                      backgroundColor: palette.accent,
-                      boxShadow: `0 0 20px ${palette.accent}66`,
-                    }}
-                    title={track.playing ? 'Pause' : 'Play'}
-                  >
-                    {track.playing ? (
-                      <Pause className="w-5 h-5 fill-current" />
-                    ) : (
-                      <Play className="w-5 h-5 fill-current ml-0.5" />
-                    )}
-                  </button>
+                    <button
+                      onClick={onPrevious}
+                      className="p-2 text-white/70 hover:text-white transition-all transform hover:scale-110 active:scale-95"
+                      title="Previous Track"
+                    >
+                      <SkipBack className="w-5 h-5" />
+                    </button>
 
-                  <button
-                    onClick={onNext}
-                    className="p-2 text-white/70 hover:text-white transition-all transform hover:scale-110 active:scale-95"
-                    title="Next Track"
-                  >
-                    <SkipForward className="w-5 h-5" />
-                  </button>
+                    <button
+                      onClick={onPlayPause}
+                      className="w-11 h-11 rounded-full flex items-center justify-center text-white shadow-lg transition-all transform hover:scale-105 active:scale-95"
+                      style={{
+                        backgroundColor: palette.accent,
+                        boxShadow: `0 0 20px ${palette.accent}66`,
+                      }}
+                      title={track.playing ? 'Pause' : 'Play'}
+                    >
+                      {track.playing ? (
+                        <Pause className="w-5 h-5 fill-current" />
+                      ) : (
+                        <Play className="w-5 h-5 fill-current ml-0.5" />
+                      )}
+                    </button>
+
+                    <button
+                      onClick={onNext}
+                      className="p-2 text-white/70 hover:text-white transition-all transform hover:scale-110 active:scale-95"
+                      title="Next Track"
+                    >
+                      <SkipForward className="w-5 h-5" />
+                    </button>
+
+                    <button
+                      onClick={() => (onSeekDelta ? onSeekDelta(15) : onSeek(track.position + 15))}
+                      className="px-2 py-1 rounded-lg text-[11px] font-mono text-white/60 hover:text-white hover:bg-white/10 transition-colors flex items-center gap-0.5"
+                      title="Forward 15s"
+                    >
+                      <span>15s</span>
+                      <RotateCw className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  {onVolumeChange && (
+                    <div className="flex items-center gap-2 px-3">
+                      <Volume2 className="w-3.5 h-3.5 text-white/50 shrink-0" />
+                      <input
+                        type="range"
+                        aria-label="Volume"
+                        min={0}
+                        max={100}
+                        value={Math.round((track.volume ?? 1) * 100)}
+                        onChange={e => onVolumeChange(Number(e.target.value) / 100)}
+                        className="w-full h-1 accent-[#FF5500] cursor-pointer"
+                      />
+                    </div>
+                  )}
                 </div>
               </>
             ) : (

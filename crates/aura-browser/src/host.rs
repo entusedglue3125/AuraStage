@@ -84,6 +84,7 @@ fn browser_media_to_track(m: BrowserMedia) -> Track {
         duration: m.duration,
         playing: m.playing,
         artwork_url: if m.art.is_empty() { None } else { Some(m.art) },
+        volume: 1.0,
         source: "browser".to_string(),
         captured_at: now,
     }

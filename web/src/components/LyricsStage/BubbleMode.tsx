@@ -8,6 +8,7 @@
 import React, { useMemo } from 'react';
 import type { AudioSpectrum, ColorPalette, LyricLine, TrackState } from '../../types/aurastage';
 import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
+import { MESSAGES_NATIVE_PALETTE } from '../../services/typography';
 
 interface BubbleModeProps {
   lines: LyricLine[];
@@ -86,7 +87,8 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
       <div className="w-full max-w-[600px] flex flex-col space-y-1.5">
         {activeState.map(({ line, lIdx, isCurrent, outgoing, hasTail, activeWordIdx }) => {
           const prevSame = lIdx > 0 && isOutgoingLine(lIdx - 1) === outgoing;
-          const bubbleBg = outgoing ? '#0A84FF' : '#26262B';
+          // Messages style strictly preserves its native iOS/macOS bubble palette
+          const bubbleBg = outgoing ? MESSAGES_NATIVE_PALETTE.accent : MESSAGES_NATIVE_PALETTE.secondary;
 
           return (
             <div
@@ -96,8 +98,10 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
               }`}
               style={{
                 marginTop: prevSame ? '4px' : '12px',
-                opacity: isCurrent ? 1 : 0.9,
-                transition: 'opacity 260ms ease-out, transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+                opacity: isCurrent ? 1 : 0.88,
+                transform: isCurrent ? 'translate3d(0, 0, 0) scale(1)' : 'translate3d(0, -2px, 0) scale(0.985)',
+                transition: 'opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                willChange: 'transform, opacity',
               }}
             >
               <div

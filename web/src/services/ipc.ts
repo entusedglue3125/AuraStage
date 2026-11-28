@@ -3,6 +3,7 @@ import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from
 import { parseAndInterpolateLRC } from './interpolator';
 import { shouldTickAnimation } from './overlayMode';
 import { PlaybackClock } from './playbackClock';
+import { clampVolumeLevel, computeScrubTargetSeconds } from './typography';
 
 /**
  * AuraStage: IPC Client & Simulation Bridge
@@ -53,6 +54,8 @@ class AuraStageIPCService {
   });
   private liveBeatFrame: { bass: number; mid: number; treble: number; beat_env: number; amplitude: number; active_capture: boolean } | null = null;
   private beatFetchInFlight = false;
+  private lastVolumeDragTs = 0;
+  private volumeTimerId: number | null = null;
 
   private readonly viewParam =
     typeof window !== 'undefined'
@@ -164,18 +167,27 @@ class AuraStageIPCService {
           const nextTitle = data.track.title || this.currentTrack.title;
           const nextArtist = data.track.artist || this.currentTrack.artist;
           const nextDuration = Number(data.track.duration) || this.currentTrack.duration;
+          const incomingVol = typeof data.track.volume === 'number'
+            ? clampVolumeLevel(data.track.volume)
+            : (this.currentTrack.volume ?? 1);
+          const skipRemoteVol = Date.now() - this.lastVolumeDragTs < 400;
+          const volChanged = !skipRemoteVol && Math.abs((this.currentTrack.volume ?? 1) - incomingVol) > 0.01;
           const metaChanged =
             this.currentTrack.title !== nextTitle ||
             this.currentTrack.artist !== nextArtist ||
             this.currentTrack.album !== (data.track.album || this.currentTrack.album) ||
             this.currentTrack.artwork_url !== (data.track.artwork_url || this.currentTrack.artwork_url) ||
-            this.currentTrack.playing !== remotePlaying;
+            this.currentTrack.playing !== remotePlaying ||
+            volChanged;
 
           this.currentTrack.title = nextTitle;
           this.currentTrack.artist = nextArtist;
           this.currentTrack.album = data.track.album || this.currentTrack.album;
           this.currentTrack.duration = nextDuration;
           this.currentTrack.artwork_url = data.track.artwork_url || this.currentTrack.artwork_url;
+          if (!skipRemoteVol && typeof data.track.volume === 'number') {
+            this.currentTrack.volume = incomingVol;
+          }
           this.currentTrack.source = data.track.source;
           this.currentTrack.playing = remotePlaying;
 
@@ -453,6 +465,36 @@ class AuraStageIPCService {
     this.sendHttpCommand('seek', clamped);
   }
 
+  public seekDelta(deltaSeconds: number): void {
+    const target = computeScrubTargetSeconds(
+      this.playbackClock.getPositionMs() / 1000,
+      deltaSeconds,
+      this.currentTrack.duration,
+    );
+    this.playbackClock.seek(target * 1000);
+    this.currentTrack.position = target;
+    this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+    this.sendHttpCommand('seek_delta', deltaSeconds);
+  }
+
+  public setVolume(volume: number): void {
+    const clamped = clampVolumeLevel(volume);
+    this.lastVolumeDragTs = Date.now();
+    this.currentTrack.volume = clamped;
+    this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+    if (this.volumeTimerId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.volumeTimerId);
+    }
+    if (typeof window !== 'undefined') {
+      this.volumeTimerId = window.setTimeout(() => {
+        this.volumeTimerId = null;
+        this.sendHttpCommand('set_volume', clamped);
+      }, 45);
+    } else {
+      this.sendHttpCommand('set_volume', clamped);
+    }
+  }
+
   public onSettingsChange(cb: SettingsCallback): () => void {
     this.settingsListeners.add(cb);
     return () => this.settingsListeners.delete(cb);
@@ -546,6 +588,10 @@ class AuraStageIPCService {
     if (this.pollTimerId !== null) {
       clearInterval(this.pollTimerId);
       this.pollTimerId = null;
+    }
+    if (this.volumeTimerId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.volumeTimerId);
+      this.volumeTimerId = null;
     }
     this.trackListeners.clear();
     this.lyricsListeners.clear();

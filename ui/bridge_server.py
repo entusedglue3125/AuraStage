@@ -68,6 +68,14 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "edgeColor2": "#00F0FF",
     "edgeShowOverFullscreen": False,
     "edgeAnimationMode": "perimeter",
+    # Phase 4 – Typography, Color Overrides & Unified Now Playing Chrome
+    "fontFamily": "sf_sans",
+    "textScalePct": 100,
+    "matchAlbumCover": True,
+    "lyricColor": "#FFFFFF",
+    "highlightColor": "#FF5500",
+    "secondaryColor": "#B8C4D4",
+    "nowPlayingWidget": "minimal_pill",
 }
 
 _settings_lock = threading.RLock()
@@ -299,6 +307,26 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
             data.get("edgeAnimationMode"), ("perimeter", "pulse", "wave"),
             DEFAULT_MOTION_SETTINGS["edgeAnimationMode"],
         ),
+        # ── Phase 4 Typography, Color Overrides & Unified Chrome ────────────
+        "fontFamily": _norm_choice(
+            data.get("fontFamily"),
+            ("sf_sans", "rounded", "editorial_serif", "geometric", "mono", "condensed", "expressive"),
+            DEFAULT_MOTION_SETTINGS["fontFamily"],
+        ),
+        "textScalePct": _norm_int(data.get("textScalePct"), 60, 160, DEFAULT_MOTION_SETTINGS["textScalePct"]),
+        "matchAlbumCover": (
+            bool(data.get("matchAlbumCover"))
+            if data.get("matchAlbumCover") is not None
+            else DEFAULT_MOTION_SETTINGS["matchAlbumCover"]
+        ),
+        "lyricColor": _norm_hex_color(data.get("lyricColor"), DEFAULT_MOTION_SETTINGS["lyricColor"]),
+        "highlightColor": _norm_hex_color(data.get("highlightColor"), DEFAULT_MOTION_SETTINGS["highlightColor"]),
+        "secondaryColor": _norm_hex_color(data.get("secondaryColor"), DEFAULT_MOTION_SETTINGS["secondaryColor"]),
+        "nowPlayingWidget": _norm_choice(
+            data.get("nowPlayingWidget"),
+            ("none", "minimal_pill", "vinyl_corner", "top_island"),
+            DEFAULT_MOTION_SETTINGS["nowPlayingWidget"],
+        ),
     }
 
 
@@ -354,6 +382,13 @@ def forward_settings_to_daemon(motion_settings: Dict[str, Any]):
             "keep_screen_awake": motion_settings["keepScreenAwake"],
             "monitor_selection": motion_settings["monitorSelection"],
             "enabled_monitors": motion_settings["enabledMonitors"],
+            "font_family": motion_settings["fontFamily"],
+            "text_scale_pct": motion_settings["textScalePct"],
+            "match_album_cover": motion_settings["matchAlbumCover"],
+            "lyric_color": motion_settings["lyricColor"],
+            "highlight_color": motion_settings["highlightColor"],
+            "secondary_color": motion_settings["secondaryColor"],
+            "now_playing_widget": motion_settings["nowPlayingWidget"],
             "desktop_mode": motion_settings["turntableMode"],
             "weather_enabled": motion_settings["weatherEnabled"],
         })
@@ -1078,6 +1113,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     "position": float(t.get("position") or 0),
                     "playing": bool(t.get("playing", False)),
                     "artwork_url": t.get("artwork_url") or "",
+                    "volume": float(t.get("volume", 1.0)),
                     "source": "spotify_mpris",
                 }
 
@@ -1202,6 +1238,12 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 elif action == "seek" and payload is not None:
                     ipc = AuraStageIpcClient()
                     ipc.seek(int(float(payload) * 1_000_000))
+                elif action == "seek_delta" and payload is not None:
+                    ipc = AuraStageIpcClient()
+                    ipc.seek_delta(float(payload))
+                elif action == "set_volume" and payload is not None:
+                    ipc = AuraStageIpcClient()
+                    ipc.set_volume(float(payload))
                 elif action == "save_settings" and payload is not None:
                     updated = save_motion_settings(payload)
                     self._send_json(200, {"status": "ok", "dispatched": action, "settings": updated})

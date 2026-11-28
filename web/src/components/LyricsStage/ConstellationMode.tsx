@@ -123,7 +123,7 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
     if (!activeInfo || !phrase) return [];
     const key = `${activeInfo.lineIdx}-${phrase.windowIndex}-${phrase.windowWords.map(w => w.text).join(' ')}`;
     return computeConstellationStars(phrase.windowWords.length, key);
-  }, [activeInfo?.lineIdx, phrase?.windowIndex, phrase?.windowWords.length]);
+  }, [activeInfo?.lineIdx, phrase?.windowIndex, phrase?.windowWords.map(w => w.text).join(' ')]);
 
   if (!activeInfo || !phrase) {
     return (
@@ -144,7 +144,7 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
       className="absolute inset-0 flex items-center justify-center pointer-events-none select-none px-6"
       style={{ zIndex: 10 }}
     >
-      <div className="relative w-full max-w-[1060px] h-[560px] animate-node-enter">
+      <div className="relative w-full max-w-[1060px] aspect-[1000/560] max-h-[82vh] animate-node-enter">
         <svg
           viewBox="0 0 1000 560"
           className="w-full h-full"

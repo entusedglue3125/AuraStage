@@ -51,8 +51,8 @@ export const DEFAULT_WORD_SPRING: SpringConfig = {
 };
 
 export const PILL_MORPH_SPRING: SpringConfig = {
-  stiffness: 320,
-  damping: 30,
+  stiffness: 380,
+  damping: 31,
   mass: 1,
   precision: 0.25,
 };

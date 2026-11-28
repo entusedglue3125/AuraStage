@@ -76,7 +76,7 @@ export const WebMode: React.FC<WebModeProps> = ({
       className="absolute inset-0 flex items-center justify-center pointer-events-none select-none px-8"
       style={{ zIndex: 10 }}
     >
-      <div className="relative w-full h-full max-w-[980px] max-h-[580px] flex items-center justify-center">
+      <div className="relative w-full max-w-[980px] aspect-[1000/580] max-h-[82vh] flex items-center justify-center">
         <svg
           viewBox="0 0 1000 580"
           className="w-full h-full"

@@ -20,6 +20,14 @@ pub trait MediaPlayer2Player {
     #[zbus(property)]
     fn position(&self) -> zbus::Result<i64>;
 
+    /// Normalized player volume (0.0 ..= 1.0).
+    #[zbus(property)]
+    fn volume(&self) -> zbus::Result<f64>;
+
+    /// Set normalized player volume (0.0 ..= 1.0).
+    #[zbus(property)]
+    fn set_volume(&self, volume: f64) -> zbus::Result<()>;
+
     fn play_pause(&self) -> zbus::Result<()>;
     fn play(&self) -> zbus::Result<()>;
     fn pause(&self) -> zbus::Result<()>;

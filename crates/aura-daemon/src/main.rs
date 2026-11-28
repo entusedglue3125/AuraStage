@@ -48,6 +48,8 @@ pub enum IpcRequest {
     GetSettings,
     SaveSettings(AuraStageSettings),
     PlayerAction(String), // "play_pause", "next", "previous"
+    SeekDelta(f64),
+    SetVolume(f64),
     PlaySound { key_type: String }, // "down", "up"
 }
 
@@ -392,6 +394,26 @@ async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> R
                 .map(|t| t.source.clone());
             let _ = aura_mpris::send_player_action_to(&ctx.mpris_conn, &action, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"action": action, "status": "dispatched"}))
+        }
+        IpcRequest::SeekDelta(delta_seconds) => {
+            let preferred = ctx
+                .state_rx
+                .borrow()
+                .track
+                .as_ref()
+                .map(|t| t.source.clone());
+            let _ = aura_mpris::poller::seek_relative_to(&ctx.mpris_conn, delta_seconds, preferred.as_deref()).await;
+            IpcResponse::Ok(serde_json::json!({"seek_delta": delta_seconds, "status": "dispatched"}))
+        }
+        IpcRequest::SetVolume(volume) => {
+            let preferred = ctx
+                .state_rx
+                .borrow()
+                .track
+                .as_ref()
+                .map(|t| t.source.clone());
+            let _ = aura_mpris::poller::set_volume_to(&ctx.mpris_conn, volume, preferred.as_deref()).await;
+            IpcResponse::Ok(serde_json::json!({"volume": aura_mpris::poller::clamp_volume(volume), "status": "dispatched"}))
         }
         IpcRequest::PlaySound { key_type } => {
             let sounds = ctx.sounds.lock().await;

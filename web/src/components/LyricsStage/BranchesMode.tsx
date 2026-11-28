@@ -1,14 +1,14 @@
 /**
  * BranchesMode — Verci-inspired "Branches" organic self-drawing motion scene.
  *
- * "A line draws itself, and each word lights a node on it."
- * Splits long lines into clean 6-word botanical phrases inside safe center bounds
- * (avoiding turntable & right Settings clipping), grows an ascending organic vine
- * smoothly using continuous fractional `windowProgress`, and pairs crisp white typography.
+ * Includes viewport bounds clamping and dynamic spring camera recentering on the
+ * active word node so long words or edge nodes never clip across narrow or wide displays.
  */
-import React, { useMemo } from 'react';
-import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
+import { useSpringValue } from '../../services/motionRuntime';
+import { computeBranchCameraOffset } from '../../services/viewportBounds';
 
 interface BranchesModeProps {
   lines: LyricLine[];
@@ -60,6 +60,25 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
   palette,
   spectrum,
 }) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 1060, h: 520 });
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const update = () => {
+      setBoxSize({
+        w: Math.max(300, el.clientWidth || 1060),
+        h: Math.max(240, el.clientHeight || 520),
+      });
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const activeInfo = useMemo(
     () => resolveActiveLine(lines, currentTimeMs),
     [lines, currentTimeMs]
@@ -77,9 +96,9 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
     const seedKey = `${activeInfo.lineIdx}-${phrase.windowIndex}-${words.map(w => w.text).join(' ')}`;
     const seed = { v: hashSeed(seedKey) };
 
-    // Safe center bounds: clears turntable (left) and Settings drawer (right)
-    const startX = 225;
-    const endX = 825;
+    // Keep botanical spine cleanly inset inside logical SVG coordinates
+    const startX = 200;
+    const endX = 800;
     const startY = 345;
     const endY = 205;
 
@@ -91,26 +110,46 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
       const y = startY + t * (endY - startY) + arch;
       const above = i % 2 === 0;
       const twigLen = 46 + nextRand(seed) * 32;
-      const dirX = 22 + nextRand(seed) * 28; // Branches curve gracefully forward
-      const tipX = Math.min(860, x + dirX);
-      const tipY = y + (above ? -twigLen : twigLen);
+      const dirX = 18 + nextRand(seed) * 26;
+      const tipX = Math.max(150, Math.min(845, x + dirX));
+      const tipY = Math.max(75, Math.min(445, y + (above ? -twigLen : twigLen)));
       const bendX = x + dirX * 0.25;
       const bendY = (y + tipY) * 0.5;
       spinePoints.push({ x, y, tipX, tipY, bendX, bendY, above });
     }
 
     const fullPath = buildSplinePath([
-      { x: 165, y: startY + 35 },
+      { x: 145, y: startY + 35 },
       ...spinePoints.map(p => ({ x: p.x, y: p.y })),
-      { x: Math.min(890, (spinePoints[n - 1]?.x ?? 825) + 45), y: endY - 12 },
+      { x: Math.min(875, (spinePoints[n - 1]?.x ?? 800) + 45), y: endY - 12 },
     ]);
 
     return { spinePoints, fullPath };
-  }, [activeInfo?.lineIdx, phrase?.windowIndex, phrase?.windowWords.length]);
+  }, [activeInfo?.lineIdx, phrase?.windowIndex, phrase?.windowWords.map(w => w.text).join(' ')]);
+
+  const cameraTarget = useMemo(() => {
+    if (!branchGeom || !phrase) return { cameraX: 0, cameraY: 0, safeScale: 1 };
+    const pts = branchGeom.spinePoints.map((pt, i) => ({
+      x: pt.tipX,
+      y: pt.tipY,
+      label: phrase.windowWords[i]?.text || '',
+    }));
+    return computeBranchCameraOffset({
+      points: pts,
+      activeIdx: phrase.localActiveIdx,
+      logicalWidth: 1000,
+      logicalHeight: 520,
+      containerWidth: boxSize.w,
+      containerHeight: boxSize.h,
+    });
+  }, [branchGeom, phrase, boxSize.w, boxSize.h]);
+
+  const springCamX = useSpringValue(cameraTarget.cameraX, { stiffness: 185, damping: 26, precision: 0.25 });
+  const springCamY = useSpringValue(cameraTarget.cameraY, { stiffness: 185, damping: 26, precision: 0.25 });
 
   if (!activeInfo || !phrase || !branchGeom) {
     return (
-      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+      <div ref={hostRef} className="absolute inset-0 flex items-center justify-center pointer-events-none">
         <span className="text-white/40 text-sm tracking-[0.3em] uppercase font-mono">♪</span>
       </div>
     );
@@ -129,10 +168,18 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
 
   return (
     <div
-      className="absolute inset-0 flex items-center justify-center px-6 select-none pointer-events-none"
+      ref={hostRef}
+      className="absolute inset-0 flex items-center justify-center px-8 sm:px-14 select-none pointer-events-none overflow-hidden"
       style={{ zIndex: 10 }}
     >
-      <div className="relative w-full max-w-[1060px] h-[520px] animate-node-enter">
+      <div
+        className="relative w-full max-w-[1060px] aspect-[1000/520] max-h-[82vh]"
+        style={{
+          transform: `translate3d(${springCamX.toFixed(1)}px, ${springCamY.toFixed(1)}px, 0) scale(${cameraTarget.safeScale.toFixed(3)})`,
+          transformOrigin: 'center center',
+          willChange: 'transform',
+        }}
+      >
         <svg
           viewBox="0 0 1000 520"
           className="w-full h-full"
@@ -176,7 +223,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
                 <path
                   d={twigPath}
                   fill="none"
-                  stroke={isActive ? '#FFFFFF' : reached ? branchSub : 'rgba(255,255,255,0.16)'}
+                  stroke={isActive ? palette.text : reached ? branchSub : 'rgba(255,255,255,0.16)'}
                   strokeWidth={isActive ? 2.4 : 1.6}
                   strokeLinecap="round"
                   pathLength={1}
@@ -196,7 +243,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
                   cx={pt.tipX}
                   cy={pt.tipY}
                   r={isActive ? 7.5 : reached ? 4.8 : 3.2}
-                  fill={isActive ? '#FFFFFF' : reached ? branchAccent : 'rgba(255,255,255,0.28)'}
+                  fill={isActive ? palette.text : reached ? branchAccent : 'rgba(255,255,255,0.28)'}
                   stroke={isActive ? branchAccent : 'none'}
                   strokeWidth={isActive ? 3 : 0}
                   style={{
@@ -215,6 +262,8 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
           const isActive = i === localActiveIdx;
           const isPast = i < localActiveIdx;
           const labelYOffset = pt.above ? '-140%' : '38%';
+          // Keep edge labels anchored safely inward so long words never clip horizontally
+          const edgeAnchorPct = pt.tipX < 260 ? '-28%' : pt.tipX > 740 ? '-72%' : '-50%';
           const scale = isActive ? bassGlow * 1.05 : isPast ? 0.58 : 0.54;
 
           return (
@@ -224,12 +273,12 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
                 position: 'absolute',
                 left: `${(pt.tipX / 1000) * 100}%`,
                 top: `${(pt.tipY / 520) * 100}%`,
-                transform: `translate(-50%, ${labelYOffset}) scale(${scale.toFixed(3)})`,
+                transform: `translate(${edgeAnchorPct}, ${labelYOffset}) scale(${scale.toFixed(3)})`,
                 fontSize: 'clamp(1.55rem, 2.8vw, 2.35rem)',
                 fontWeight: 800,
                 opacity: isActive ? 1 : isPast ? 0.88 : 0.54,
                 filter: isActive || isPast ? 'none' : 'blur(0.6px)',
-                color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
+                color: isActive ? palette.text : isPast ? branchSub : 'rgba(255,255,255,0.68)',
                 textShadow: isActive
                   ? `0 0 24px ${branchAccent}, 0 2px 14px rgba(0,0,0,0.85)`
                   : '0 2px 12px rgba(0,0,0,0.75)',
