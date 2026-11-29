@@ -17,6 +17,7 @@ zbus = { workspace = true }
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.58", features = [
     "Foundation",
+    "Foundation_Collections",
     "Media_Control",
     "Storage_Streams",
     "Win32_System_Com",
