@@ -709,6 +709,10 @@ class AuraStageIPCService {
     this.sendHttpCommand('set_palette', palette);
   }
 
+  public setIslandClip(x: number, y: number, width: number, height: number, radius: number): void {
+    this.sendHttpCommand('set_island_clip', { x, y, width, height, radius });
+  }
+
   public isSimulating(): boolean {
     return this.isSimulation;
   }

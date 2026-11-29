@@ -32,6 +32,7 @@ from ui.bridge_server import (
     load_motion_settings,
     load_widget_pos,
     register_eval_callback,
+    register_island_clip_callback,
     register_island_drag_callback,
     register_island_move_callback,
     register_lyrics_drag_callback,
@@ -60,12 +61,14 @@ from ui.win32_compositor import (
     Win32ScreenAwakeBackend,
     apply_click_through_win32,
     apply_transparency_key_win32,
+    clear_window_region_win32,
     enable_dpi_awareness_win32,
     enum_monitors_win32,
     get_hwnd_rect_win32,
     is_monitor_fullscreen_win32,
     is_windows_screen_locked,
     move_resize_hwnd_win32,
+    set_window_round_rect_region_win32,
     set_window_zorder_win32,
 )
 
@@ -475,7 +478,7 @@ def run_windows_stage() -> None:
         def _on_preview_closing() -> bool:
             if state["quitting"]:
                 return True
-            preview_win.hide()
+            threading.Timer(0.01, preview_win.hide).start()
             return False
 
         preview_win.events.closing += _on_preview_closing
@@ -532,9 +535,11 @@ def run_windows_stage() -> None:
             click_through: bool,
             no_activate: bool,
             zorder: str,
+            use_color_key: bool = True,
         ) -> None:
             win = entry["win"]
-            hwnd = entry.get("hwnd")
+            hwnd = _extract_hwnd(win) or entry.get("hwnd")
+            entry["hwnd"] = hwnd
             entry["desired_visible"] = should_show
             if should_show:
                 if not entry["visible"]:
@@ -543,19 +548,17 @@ def run_windows_stage() -> None:
                         win.show()
                     except Exception:
                         pass
-                    hwnd = entry.get("hwnd") or _extract_hwnd(win)
+                    hwnd = _extract_hwnd(win) or entry.get("hwnd")
                     entry["hwnd"] = hwnd
                 if hwnd:
-                    if not entry.get("color_key_applied"):
-                        entry["color_key_applied"] = apply_transparency_key_win32(
-                            hwnd, getattr(win, "native", None)
-                        )
+                    if use_color_key and not entry.get("color_key_applied"):
+                        entry["color_key_applied"] = apply_transparency_key_win32(hwnd)
                     apply_click_through_win32(
                         hwnd,
                         click_through=click_through,
                         no_activate=no_activate,
                         tool_window=True,
-                        use_color_key=True,
+                        use_color_key=use_color_key,
                     )
                     set_window_zorder_win32(hwnd, zorder)
             else:
@@ -636,27 +639,24 @@ def run_windows_stage() -> None:
                     click_through=False,
                     no_activate=False,
                     zorder="top",
+                    use_color_key=False,
                 )
 
-        def _attach_loaded_handler(entry: Dict[str, Any], role: str) -> None:
+        def _attach_loaded_handler(entry: Dict[str, Any], role: str, *, use_color_key: bool = True) -> None:
             def _on_loaded() -> None:
                 entry["loaded"] = True
                 hwnd = _extract_hwnd(entry["win"])
                 entry["hwnd"] = hwnd
-                if hwnd:
-                    entry["color_key_applied"] = apply_transparency_key_win32(
-                        hwnd, getattr(entry["win"], "native", None)
-                    )
+                if hwnd and use_color_key:
+                    entry["color_key_applied"] = apply_transparency_key_win32(hwnd)
                 logger.info("WebView2 loaded (%s, hwnd=%s)", role, hwnd)
                 sync_overlays()
 
             def _on_shown() -> None:
-                hwnd = entry.get("hwnd") or _extract_hwnd(entry["win"])
+                hwnd = _extract_hwnd(entry["win"]) or entry.get("hwnd")
                 entry["hwnd"] = hwnd
-                if hwnd and not entry.get("color_key_applied"):
-                    entry["color_key_applied"] = apply_transparency_key_win32(
-                        hwnd, getattr(entry["win"], "native", None)
-                    )
+                if hwnd and use_color_key and not entry.get("color_key_applied"):
+                    entry["color_key_applied"] = apply_transparency_key_win32(hwnd)
                 if entry.get("desired_visible") is False:
                     entry["visible"] = False
                     try:
@@ -670,11 +670,11 @@ def run_windows_stage() -> None:
             except Exception:
                 pass
 
-        _attach_loaded_handler(island_ref, "island")
+        _attach_loaded_handler(island_ref, "island", use_color_key=False)
 
         # Register bridge callbacks
         def on_island_move(x: int, y: int) -> None:
-            hwnd = island_ref.get("hwnd") or _extract_hwnd(island_ref["win"])
+            hwnd = _extract_hwnd(island_ref["win"]) or island_ref.get("hwnd")
             if not hwnd:
                 return
             rect = get_hwnd_rect_win32(hwnd)
@@ -684,7 +684,7 @@ def run_windows_stage() -> None:
             save_island_pos({"x": cx, "y": cy}, widget_style=state["widget_style"])
 
         def on_island_drag(_x: int, _y: int) -> None:
-            hwnd = island_ref.get("hwnd") or _extract_hwnd(island_ref["win"])
+            hwnd = _extract_hwnd(island_ref["win"]) or island_ref.get("hwnd")
             if not hwnd:
                 return
             drag_ctrl.start_move(
@@ -694,18 +694,28 @@ def run_windows_stage() -> None:
             )
 
         def on_resize_island(w: int, h: int) -> None:
-            hwnd = island_ref.get("hwnd") or _extract_hwnd(island_ref["win"])
+            hwnd = _extract_hwnd(island_ref["win"]) or island_ref.get("hwnd")
             if not hwnd:
                 return
+            clear_window_region_win32(hwnd)
             rect = get_hwnd_rect_win32(hwnd)
             cur_x, cur_y = (rect[0], rect[1]) if rect else (isl_x, isl_y)
-            cx, cy = _clamp_island_xy(cur_x, cur_y, int(round(w * primary_scale)), int(round(h * primary_scale)))
-            move_resize_hwnd_win32(
+            phys_w = int(round(w * primary_scale))
+            phys_h = int(round(h * primary_scale))
+            cx, cy = _clamp_island_xy(cur_x, cur_y, phys_w, phys_h)
+            move_resize_hwnd_win32(hwnd, cx, cy, phys_w, phys_h)
+
+        def on_island_clip(x: int, y: int, width: int, height: int, radius: int) -> None:
+            hwnd = _extract_hwnd(island_ref["win"]) or island_ref.get("hwnd")
+            if not hwnd:
+                return
+            set_window_round_rect_region_win32(
                 hwnd,
-                cx,
-                cy,
-                int(round(w * primary_scale)),
-                int(round(h * primary_scale)),
+                int(round(x * primary_scale)),
+                int(round(y * primary_scale)),
+                int(round(width * primary_scale)),
+                int(round(height * primary_scale)),
+                int(round(radius * primary_scale)),
             )
 
         def on_lyrics_drag(mon_name: Optional[str]) -> bool:
@@ -824,6 +834,7 @@ def run_windows_stage() -> None:
 
         register_island_move_callback(on_island_move)
         register_island_drag_callback(on_island_drag)
+        register_island_clip_callback(on_island_clip)
         register_resize_callback(on_resize_island)
         register_lyrics_drag_callback(on_lyrics_drag)
         register_lyrics_resize_drag_callback(on_lyrics_resize_drag)

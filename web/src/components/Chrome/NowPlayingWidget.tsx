@@ -169,10 +169,11 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
   const volume = typeof track.volume === 'number' ? track.volume : 1.0;
   const visible = isStandaloneWindow || contained || awake || hovered || isExpanded || isSettingsOpen || !track.playing;
   const useLiquidGlass = settings.islandLook !== 'black';
+  const isWindowsHost = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
   const surfaceClass = useLiquidGlass
-    ? 'border border-white/15 shadow-2xl'
+    ? `border border-white/15 ${isStandaloneWindow && isWindowsHost ? '' : 'shadow-2xl'}`
     : isStandaloneWindow
-    ? 'bg-[#0E0E12]/95 border border-white/15 shadow-lg'
+    ? `bg-[#0E0E12]/95 border border-white/15 ${isWindowsHost ? '' : 'shadow-lg'}`
     : 'bg-black/55 backdrop-blur-xl border border-white/15 shadow-2xl';
   const glassVariant = isStandaloneWindow ? 'standalone' : 'stage';
   const artworkBg = track.artwork_url ? `url("${encodeURI(track.artwork_url)}")` : undefined;

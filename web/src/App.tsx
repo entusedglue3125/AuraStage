@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlbumCoverBg } from './components/Backgrounds/AlbumCoverBg';
 import { AuraShader } from './components/Backgrounds/AuraShader';
 import { BeatGlowRim } from './components/Backgrounds/BeatGlowRim';
@@ -334,6 +334,57 @@ export const App: React.FC = () => {
   ]);
 
   const syncedTimeMs = applySyncOffsetMs(track.position * 1000, settings.syncOffsetMs ?? 0);
+  const islandMainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (viewMode !== 'island') return;
+    if (typeof navigator === 'undefined' || !/Windows/i.test(navigator.userAgent || '')) return;
+    const container = islandMainRef.current;
+    if (!container) return;
+
+    let lastClipKey = '';
+    let rafId = 0;
+
+    const sendClip = () => {
+      rafId = 0;
+      const target =
+        (container.querySelector('.aura-liquid-glass') as HTMLElement | null) ||
+        (container.firstElementChild as HTMLElement | null);
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      if (rect.width < 12 || rect.height < 12) return;
+      const cs = window.getComputedStyle(target);
+      const rawRadius = parseFloat(cs.borderTopLeftRadius || cs.borderRadius || '24') || 24;
+      const radius = rawRadius > 200 ? Math.round(rect.height / 2) : Math.round(rawRadius);
+      const x = Math.round(rect.left);
+      const y = Math.round(rect.top);
+      const w = Math.round(rect.width);
+      const h = Math.round(rect.height);
+      const key = `${x},${y},${w},${h},${radius}`;
+      if (key !== lastClipKey) {
+        lastClipKey = key;
+        ipcService.setIslandClip(x, y, w, h, radius);
+      }
+    };
+
+    const scheduleClip = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(sendClip);
+    };
+
+    scheduleClip();
+    const ro = new ResizeObserver(scheduleClip);
+    ro.observe(container);
+    const mo = new MutationObserver(scheduleClip);
+    mo.observe(container, { childList: true, subtree: true, attributes: true });
+    window.addEventListener('resize', scheduleClip);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+      mo.disconnect();
+      window.removeEventListener('resize', scheduleClip);
+    };
+  }, [viewMode, islandMode, widgetStyle, track.title, track.artist]);
 
   // ── VIEW 0: DEDICATED STUDIO & LIVE PREVIEW WINDOW ────────────────────────
   if (viewMode === 'preview') {
@@ -357,6 +408,7 @@ export const App: React.FC = () => {
     const isTopIsland = widgetStyle === 'top_island';
     return (
       <main
+        ref={islandMainRef}
         className={`relative w-screen h-screen overflow-hidden select-none bg-transparent flex ${
           isSettingsOpen || isTopIsland
             ? 'items-start justify-center pt-3 px-2 pb-2'

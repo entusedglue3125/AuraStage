@@ -39,7 +39,7 @@ SW_SHOW = 5
 
 LWA_COLORKEY = 0x00000001
 LWA_ALPHA = 0x00000002
-TRANSPARENT_COLOR_KEY = 0x00010001  # RGB(1, 0, 1) in COLORREF (0x00BBGGRR)
+TRANSPARENT_COLOR_KEY = 0x00000000  # Color.Black matching WinForms BrowserForm.BackColor
 DWM_BB_ENABLE = 0x00000001
 
 VK_LBUTTON = 0x01
@@ -223,13 +223,13 @@ def enum_monitors_win32() -> list[Dict[str, Any]]:
 
 
 def apply_transparency_key_win32(hwnd: int, native_form: Any = None) -> bool:
-    """Switch a pywebview WinForms WebView2 window from DWM blur-behind to LWA_COLORKEY.
+    """Switch a click-through WebView2 overlay from DWM blur-behind to LWA_COLORKEY.
 
-    On Windows 11, DwmEnableBlurBehindWindow renders `#181818`/`#242424` frosted
-    backdrops behind transparent WebView2 surfaces on many GPU drivers. Setting
-    WinForms BackColor/TransparencyKey to `#010001` (`TRANSPARENT_COLOR_KEY`)
-    and disabling DwmEnableBlurBehindWindow punches all alpha=0 background
-    pixels 100% transparent and click-through cleanly.
+    Uses `TRANSPARENT_COLOR_KEY` (`0x00000000`, matching WinForms' pre-set
+    `BackColor = Color.Black`) purely via Win32 `SetLayeredWindowAttributes` +
+    `DwmEnableBlurBehindWindow(fEnable=False)`. Crucially avoids mutating `.NET`
+    `AllowTransparency`/`TransparencyKey` at runtime, which would call
+    `Control.RecreateHandle()` and destroy the live WebView2 HWND.
     """
     if not _is_windows() or not hwnd:
         return False
@@ -247,29 +247,46 @@ def apply_transparency_key_win32(hwnd: int, native_form: Any = None) -> bool:
             bb = _DWM_BLURBEHIND(dwFlags=DWM_BB_ENABLE, fEnable=0, hRgnBlur=None, fTransitionOnMaximized=0)
             dwmapi.DwmEnableBlurBehindWindow(ctypes.c_void_p(hwnd), ctypes.byref(bb))
 
-        if native_form is not None:
-            try:
-                from System import Action  # type: ignore
-                from System.Drawing import Color  # type: ignore
-
-                def _set_form_key() -> None:
-                    key = Color.FromArgb(255, 1, 0, 1)
-                    native_form.AllowTransparency = True
-                    native_form.BackColor = key
-                    native_form.TransparencyKey = key
-
-                if getattr(native_form, "InvokeRequired", False):
-                    native_form.Invoke(Action(_set_form_key))
-                else:
-                    _set_form_key()
-            except Exception:
-                pass
-
         user32 = ctypes.windll.user32
         current = _get_window_long_ptr(user32, hwnd, GWL_EXSTYLE)
         _set_window_long_ptr(user32, hwnd, GWL_EXSTYLE, current | WS_EX_LAYERED)
         user32.SetLayeredWindowAttributes(ctypes.c_void_p(hwnd), TRANSPARENT_COLOR_KEY, 0, LWA_COLORKEY)
         return True
+    except Exception:
+        return False
+
+
+def set_window_round_rect_region_win32(
+    hwnd: int, x: int, y: int, width: int, height: int, radius: int
+) -> bool:
+    """Clip a Win32 HWND cleanly to a rounded rectangle via SetWindowRgn."""
+    if not _is_windows() or not hwnd:
+        return False
+    try:
+        w = max(1, int(width))
+        h = max(1, int(height))
+        x1 = max(0, int(x))
+        y1 = max(0, int(y))
+        x2 = x1 + w
+        y2 = y1 + h
+        dia = max(0, min(int(radius) * 2, min(w, h)))
+        hrgn = ctypes.windll.gdi32.CreateRoundRectRgn(x1, y1, x2 + 1, y2 + 1, dia, dia)
+        if not hrgn:
+            return False
+        if not ctypes.windll.user32.SetWindowRgn(ctypes.c_void_p(hwnd), ctypes.c_void_p(hrgn), True):
+            ctypes.windll.gdi32.DeleteObject(ctypes.c_void_p(hrgn))
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def clear_window_region_win32(hwnd: int) -> bool:
+    """Reset any SetWindowRgn clipping on a Win32 HWND."""
+    if not _is_windows() or not hwnd:
+        return False
+    try:
+        return bool(ctypes.windll.user32.SetWindowRgn(ctypes.c_void_p(hwnd), None, True))
     except Exception:
         return False
 

@@ -1230,6 +1230,25 @@ def register_eval_callback(cb: Callable[[str], None]):
             _eval_callbacks.append(cb)
 
 
+_island_clip_callbacks: List[Callable[[int, int, int, int, int], None]] = []
+
+
+def register_island_clip_callback(cb: Callable[[int, int, int, int, int], None]):
+    with _callbacks_lock:
+        if cb not in _island_clip_callbacks:
+            _island_clip_callbacks.append(cb)
+
+
+def apply_island_clip(x: int, y: int, width: int, height: int, radius: int):
+    with _callbacks_lock:
+        cbs = list(_island_clip_callbacks)
+    for cb in cbs:
+        try:
+            cb(int(x), int(y), int(width), int(height), int(radius))
+        except Exception:
+            pass
+
+
 def eval_island_js(script: str):
     with _callbacks_lock:
         cbs = list(_eval_callbacks)
@@ -2113,6 +2132,14 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     save_island_pos()
                 elif action == "resize_island" and payload is not None:
                     resize_island_window(int(payload.get("width", 440)), int(payload.get("height", 290)))
+                elif action == "set_island_clip" and payload is not None:
+                    apply_island_clip(
+                        int(round(float(payload.get("x", 0)))),
+                        int(round(float(payload.get("y", 0)))),
+                        int(round(float(payload.get("width", 0)))),
+                        int(round(float(payload.get("height", 0)))),
+                        int(round(float(payload.get("radius", 24)))),
+                    )
                 elif action == "reset_island":
                     reset_island_window()
                 elif action == "set_island_mode" and payload is not None:

@@ -98,6 +98,7 @@ class WindowsPortTests(unittest.TestCase):
         orig_resize = list(bridge_server._lyrics_resize_drag_callbacks)
         orig_move = list(bridge_server._island_move_callbacks)
         orig_idrag = list(bridge_server._island_drag_callbacks)
+        orig_iclip = list(bridge_server._island_clip_callbacks)
         try:
             bridge_server.register_lyrics_drag_callback(lambda mon: calls.append(("lyr_drag", mon)) or True)
             bridge_server.register_lyrics_resize_drag_callback(
@@ -105,11 +106,13 @@ class WindowsPortTests(unittest.TestCase):
             )
             bridge_server.register_island_move_callback(lambda x, y: calls.append(("isl_move", x, y)))
             bridge_server.register_island_drag_callback(lambda x, y: calls.append(("isl_drag", x, y)))
+            bridge_server.register_island_clip_callback(lambda x, y, w, h, r: calls.append(("isl_clip", x, y, w, h, r)))
 
             self.assertTrue(bridge_server._lyrics_drag_callbacks[-1]("DISPLAY1"))
             self.assertTrue(bridge_server._lyrics_resize_drag_callbacks[-1]("bottom-right", "DISPLAY1"))
             bridge_server._island_move_callbacks[-1](120, 240)
             bridge_server._island_drag_callbacks[-1](10, 20)
+            bridge_server.apply_island_clip(80, 12, 480, 54, 27)
 
             self.assertEqual(
                 calls,
@@ -118,6 +121,7 @@ class WindowsPortTests(unittest.TestCase):
                     ("lyr_resize", "bottom-right", "DISPLAY1"),
                     ("isl_move", 120, 240),
                     ("isl_drag", 10, 20),
+                    ("isl_clip", 80, 12, 480, 54, 27),
                 ],
             )
         finally:
@@ -125,6 +129,7 @@ class WindowsPortTests(unittest.TestCase):
             bridge_server._lyrics_resize_drag_callbacks[:] = orig_resize
             bridge_server._island_move_callbacks[:] = orig_move
             bridge_server._island_drag_callbacks[:] = orig_idrag
+            bridge_server._island_clip_callbacks[:] = orig_iclip
 
     def test_logical_dpi_scaling_and_artwork_rewrite(self) -> None:
         self.assertEqual(_to_logical(1920, 1.5), 1280)
