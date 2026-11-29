@@ -298,19 +298,27 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
             : 'w-[290px] h-11 rounded-full'
         } ${
           isGlass
-            ? 'border border-white/15'
+            ? ''
             : 'bg-[#0E0E12] border border-white/10'
         }`}
-        style={{
-          boxShadow: expanded
-            ? `0 24px 60px -12px rgba(0, 0, 0, 0.65), 0 12px 28px -6px rgba(0, 0, 0, 0.4), 0 0 36px -4px ${palette.accent}28, inset 0 1px 0 rgba(255, 255, 255, 0.24)`
-            : isDragging
-            ? `0 18px 40px -6px rgba(0, 0, 0, 0.55), 0 8px 20px -4px rgba(0, 0, 0, 0.35), 0 0 24px -2px ${palette.accent}30, inset 0 1px 0 rgba(255, 255, 255, 0.28)`
-            : `0 10px 30px -4px rgba(0, 0, 0, 0.45), 0 4px 12px -2px rgba(0, 0, 0, 0.3), 0 0 16px -2px ${palette.accent}20, inset 0 1px 0 rgba(255, 255, 255, 0.24)`,
-          willChange: isDragging ? 'auto' : 'width, height, border-radius, box-shadow',
-          transform: 'translateZ(0)',
-          backfaceVisibility: 'hidden',
-        }}
+        style={
+          isGlass
+            ? {
+                willChange: isDragging ? 'auto' : 'width, height, border-radius, box-shadow',
+                transform: 'translateZ(0)',
+                backfaceVisibility: 'hidden',
+              }
+            : {
+                boxShadow: expanded
+                  ? `0 24px 60px -12px rgba(0, 0, 0, 0.65), 0 12px 28px -6px rgba(0, 0, 0, 0.4), 0 0 36px -4px ${palette.accent}28, inset 0 1px 0 rgba(255, 255, 255, 0.24)`
+                  : isDragging
+                  ? `0 18px 40px -6px rgba(0, 0, 0, 0.55), 0 8px 20px -4px rgba(0, 0, 0, 0.35), 0 0 24px -2px ${palette.accent}30, inset 0 1px 0 rgba(255, 255, 255, 0.28)`
+                  : `0 10px 30px -4px rgba(0, 0, 0, 0.45), 0 4px 12px -2px rgba(0, 0, 0, 0.3), 0 0 16px -2px ${palette.accent}20, inset 0 1px 0 rgba(255, 255, 255, 0.24)`,
+                willChange: isDragging ? 'auto' : 'width, height, border-radius, box-shadow',
+                transform: 'translateZ(0)',
+                backfaceVisibility: 'hidden',
+              }
+        }
       >
         {/* COMPACT ISLAND STATE (Apple-style Cross-fade / Scale) */}
         <div

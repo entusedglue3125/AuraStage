@@ -21,11 +21,17 @@ pub struct SoundPlayer {
 
 impl SoundPlayer {
     pub fn new(set_name: &str) -> Result<Self> {
-        let sounds_dir = dirs::data_local_dir()
+        let primary_dir = dirs::data_local_dir()
             .unwrap_or_else(|| PathBuf::from("~/.local/share"))
             .join("aurastage")
             .join("sounds")
             .join(set_name);
+
+        let sounds_dir = if primary_dir.exists() {
+            primary_dir
+        } else {
+            fallback_exe_sounds_dir(set_name).unwrap_or(primary_dir)
+        };
 
         // Count available sounds.
         let down_count = count_sound_files(&sounds_dir, "letter-down");
@@ -75,9 +81,26 @@ impl SoundPlayer {
     }
 }
 
+fn fallback_exe_sounds_dir(set_name: &str) -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let parent = exe.parent()?;
+    for candidate in [
+        parent.join("assets").join("sounds").join(set_name),
+        parent.join("_internal").join("assets").join("sounds").join(set_name),
+    ] {
+        if candidate.exists() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 fn count_sound_files(dir: &PathBuf, prefix: &str) -> usize {
     (1..=50)
-        .take_while(|i| dir.join(format!("{prefix}-{i:02}.ogg")).exists())
+        .take_while(|i| {
+            dir.join(format!("{prefix}-{i:02}.ogg")).exists()
+                || dir.join(format!("{prefix}-{i:02}.wav")).exists()
+        })
         .count()
 }
 

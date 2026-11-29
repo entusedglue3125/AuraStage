@@ -356,13 +356,13 @@ async fn handle_ipc_client<S>(mut stream: S, ctx: Arc<DaemonContext>) -> Result<
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let mut buf = [0u8; 8192];
-    let n = stream.read(&mut buf).await?;
-    if n == 0 {
+    let mut buf = Vec::with_capacity(4096);
+    (&mut stream).take(1_048_576).read_to_end(&mut buf).await?;
+    if buf.is_empty() {
         return Ok(());
     }
 
-    let req_str = std::str::from_utf8(&buf[..n])?;
+    let req_str = std::str::from_utf8(&buf)?;
     let req: IpcRequest = match serde_json::from_str(req_str) {
         Ok(r) => r,
         Err(e) => {

@@ -95,6 +95,7 @@ $PyInstallerArgs += @(
     "--hidden-import", "pythonnet",
     "--hidden-import", "bottle",
     "--hidden-import", "proxy_tools",
+    "--hidden-import", "yaml",
     "--hidden-import", "pystray",
     "--hidden-import", "PIL.Image",
     "--hidden-import", "PIL.ImageDraw",

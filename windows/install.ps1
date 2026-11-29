@@ -62,8 +62,19 @@ if (-not (Test-Path (Join-Path $BundleDir "AuraStage.exe"))) {
 
 $InstallDir = Join-Path $env:LOCALAPPDATA "aurastage"
 Write-Host "==> Installing AuraStage to $InstallDir..." -ForegroundColor Cyan
+Stop-Process -Name "AuraStage", "aurastaged" -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 300
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Copy-Item -Recurse -Force (Join-Path $BundleDir "*") $InstallDir
+$BundledSounds = Join-Path $BundleDir "_internal\assets\sounds"
+if (-not (Test-Path $BundledSounds)) {
+    $BundledSounds = Join-Path $RepoRoot "assets\sounds"
+}
+if (Test-Path $BundledSounds) {
+    $SoundsDest = Join-Path $InstallDir "sounds"
+    New-Item -ItemType Directory -Force -Path $SoundsDest | Out-Null
+    Copy-Item -Recurse -Force (Join-Path $BundledSounds "*") $SoundsDest
+}
 
 $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 $ShortcutPath = Join-Path $StartMenuDir "AuraStage.lnk"

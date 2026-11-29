@@ -32,6 +32,7 @@ export type LyricsCallback = (lyrics: LyricLine[]) => void;
 export type SpectrumCallback = (spectrum: AudioSpectrum) => void;
 export type SettingsCallback = (settings: AuraStageMotionSettings) => void;
 export type PowerStateCallback = (power: PowerState) => void;
+export type BackdropCallback = (version: number) => void;
 
 class AuraStageIPCService {
   private currentTrack: TrackState = { ...DEMO_TRACK, playing: false };
@@ -44,6 +45,8 @@ class AuraStageIPCService {
   private spectrumListeners: Set<SpectrumCallback> = new Set();
   private settingsListeners: Set<SettingsCallback> = new Set();
   private powerListeners: Set<PowerStateCallback> = new Set();
+  private backdropListeners: Set<BackdropCallback> = new Set();
+  private currentBackdropVersion = 0;
   private tickRafId: number | null = null;
   private pollTimerId: number | null = null;
   private lastTime = performance.now();
@@ -254,6 +257,11 @@ class AuraStageIPCService {
               this.settingsListeners.forEach(cb => cb(data.settings));
             }
           }
+
+          if (typeof data.backdropVersion === 'number' && data.backdropVersion !== this.currentBackdropVersion) {
+            this.currentBackdropVersion = data.backdropVersion;
+            this.backdropListeners.forEach(cb => cb(this.currentBackdropVersion));
+          }
         }
       }
     } catch {
@@ -391,6 +399,12 @@ class AuraStageIPCService {
     this.powerListeners.add(cb);
     cb({ ...this.currentPowerState });
     return () => this.powerListeners.delete(cb);
+  }
+
+  public onBackdropChange(cb: BackdropCallback): () => void {
+    this.backdropListeners.add(cb);
+    cb(this.currentBackdropVersion);
+    return () => this.backdropListeners.delete(cb);
   }
 
   public async getDisplays(): Promise<DisplayInfo[]> {
@@ -738,6 +752,7 @@ class AuraStageIPCService {
     this.spectrumListeners.clear();
     this.settingsListeners.clear();
     this.powerListeners.clear();
+    this.backdropListeners.clear();
   }
 }
 

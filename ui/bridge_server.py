@@ -20,6 +20,7 @@ import time
 import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from ui.backdrop_blur import DesktopBackdropCapturer
 from ui.ipc_client import AuraStageIpcClient
 
 _ARTWORK_LOCK = threading.Lock()
@@ -75,7 +76,13 @@ if sys.platform == "win32":
     CONFIG_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "aurastage")
 else:
     CONFIG_DIR = os.path.expanduser("~/.config/aurastage")
-os.makedirs(CONFIG_DIR, exist_ok=True)
+try:
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+except OSError:
+    import tempfile
+
+    CONFIG_DIR = os.path.join(tempfile.gettempdir(), "aurastage")
+    os.makedirs(CONFIG_DIR, exist_ok=True)
 ISLAND_CONFIG = os.path.join(CONFIG_DIR, "island.json")
 MOTION_SETTINGS_FILE = os.path.join(CONFIG_DIR, "motion_settings.json")
 
@@ -837,6 +844,13 @@ class X11DisplayManager:
                         with _pos_lock:
                             _island_pos["x"] = target_x
                             _island_pos["y"] = target_y
+                        now_ts = time.monotonic()
+                        if now_ts - _last_drag_backdrop_ts >= 0.05:
+                            globals()["_last_drag_backdrop_ts"] = now_ts
+                            try:
+                                refresh_island_backdrop(target_x, target_y)
+                            except Exception:
+                                pass
 
                 # Final flush and persistence
                 if last_x != -9999 and last_y != -9999:
@@ -1120,10 +1134,10 @@ _x11_worker.start()
 _primary_monitor_geo: Dict[str, int] = {"x": 1920, "y": 0, "w": 1920, "h": 1080}
 
 WIDGET_GEOMETRIES: Dict[str, Tuple[int, int]] = {
-    "top_island": (320, 76),
-    "minimal_pill": (640, 78),
-    "vinyl_corner": (360, 114),
-    "none": (320, 76),
+    "top_island": (360, 112),
+    "minimal_pill": (680, 116),
+    "vinyl_corner": (400, 150),
+    "none": (360, 112),
 }
 
 
@@ -1182,7 +1196,58 @@ def load_island_pos():
 
 _pos_lock = threading.RLock()
 _island_xid: Optional[int] = None
+_island_size: Tuple[int, int] = WIDGET_GEOMETRIES["minimal_pill"]
 _island_pos = load_island_pos()
+_backdrop_capturer: Optional[DesktopBackdropCapturer] = None
+_backdrop_lock = threading.Lock()
+_last_drag_backdrop_ts: float = 0.0
+_backdrop_exclude_xids: List[int] = []
+
+
+def _get_backdrop_capturer() -> DesktopBackdropCapturer:
+    global _backdrop_capturer
+    with _backdrop_lock:
+        if _backdrop_capturer is None:
+            _backdrop_capturer = DesktopBackdropCapturer()
+            atexit.register(_backdrop_capturer.close)
+        return _backdrop_capturer
+
+
+def set_backdrop_exclude_xids(xids: List[int]) -> None:
+    global _backdrop_exclude_xids
+    with _backdrop_lock:
+        _backdrop_exclude_xids = [int(x) for x in xids if x]
+
+
+def refresh_island_backdrop(x: Optional[int] = None, y: Optional[int] = None) -> int:
+    with _pos_lock:
+        wx = int(x if x is not None else _island_pos.get("x", 0))
+        wy = int(y if y is not None else _island_pos.get("y", 0))
+        ww, wh = _island_size
+        xid = _island_xid
+    with _backdrop_lock:
+        excl = list(_backdrop_exclude_xids)
+    monitors = get_displays()
+    _, ver = _get_backdrop_capturer().capture_and_blur(
+        wx, wy, ww, wh, monitors=monitors, exclude_xids=excl, island_xid=xid
+    )
+    return ver
+
+
+def get_backdrop_version() -> int:
+    with _backdrop_lock:
+        if _backdrop_capturer is None:
+            return 0
+    _, ver = _backdrop_capturer.get_cached()
+    return ver
+
+
+def get_backdrop_jpeg() -> Optional[bytes]:
+    data, _ = _get_backdrop_capturer().get_cached()
+    if data is None:
+        refresh_island_backdrop()
+        data, _ = _get_backdrop_capturer().get_cached()
+    return data
 _callbacks_lock = threading.RLock()
 _resize_callbacks: List[Callable[[int, int], None]] = []
 _eval_callbacks: List[Callable[[str], None]] = []
@@ -1365,6 +1430,10 @@ def set_island_pos(x: int, y: int):
 
     if xid and _x11_mgr and _x11_mgr._disp:
         _x11_worker.post(("move", xid, target_x, target_y))
+    try:
+        refresh_island_backdrop(target_x, target_y)
+    except Exception:
+        pass
     with _callbacks_lock:
         cbs = list(_island_move_callbacks)
     for cb in cbs:
@@ -1386,6 +1455,10 @@ def move_island_window_delta(dx: int, dy: int):
 
     if xid and _x11_mgr and _x11_mgr._disp:
         _x11_worker.post(("move", xid, target_x, target_y))
+    try:
+        refresh_island_backdrop(target_x, target_y)
+    except Exception:
+        pass
     with _callbacks_lock:
         cbs = list(_island_move_callbacks)
     for cb in cbs:
@@ -1396,12 +1469,12 @@ def move_island_window_delta(dx: int, dy: int):
 
 
 def resize_island_window(w: int, h: int):
-    global _island_xid, _x11_worker, _resize_callbacks
-    with _pos_lock:
-        xid = _island_xid
-
+    global _island_xid, _island_size, _x11_worker, _resize_callbacks
     target_w = max(120, int(w))
     target_h = max(32, int(h))
+    with _pos_lock:
+        xid = _island_xid
+        _island_size = (target_w, target_h)
 
     with _callbacks_lock:
         callbacks = list(_resize_callbacks)
@@ -1425,6 +1498,11 @@ def reset_island_window():
 
 def get_x11_manager() -> X11DisplayManager:
     return _x11_mgr
+
+
+def set_desktop_geometry(width: int, height: int) -> None:
+    """Update virtual desktop bounds used for island & lyrics coordinate clamping."""
+    _x11_mgr.set_desktop_geometry(max(640, int(width)), max(480, int(height)))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1566,6 +1644,28 @@ def set_lyrics_overlays(overlays: Dict[str, Dict[str, Any]]) -> None:
             item.setdefault("orig_w", item.get("w", 1920))
             item.setdefault("orig_h", item.get("h", 1080))
             _lyrics_overlays[name] = item
+
+
+def update_lyrics_overlay_geometry(geometries: Dict[str, Dict[str, int]]) -> None:
+    """Update x/y/w/h of registered lyrics overlays while preserving orig_* bounds."""
+    with _lyrics_lock:
+        for name, geom in geometries.items():
+            if not isinstance(geom, dict):
+                continue
+            entry = _lyrics_overlays.get(name)
+            if entry is None:
+                entry = {
+                    "orig_x": int(geom.get("x", 0)),
+                    "orig_y": int(geom.get("y", 0)),
+                    "orig_w": max(LYRICS_MIN_W, int(geom.get("w", 1920))),
+                    "orig_h": max(LYRICS_MIN_H, int(geom.get("h", 1080))),
+                }
+                _lyrics_overlays[name] = entry
+            entry["x"] = int(geom.get("x", entry.get("x", 0)))
+            entry["y"] = int(geom.get("y", entry.get("y", 0)))
+            entry["w"] = max(LYRICS_MIN_W, int(geom.get("w", entry.get("w", 1920))))
+            entry["h"] = max(LYRICS_MIN_H, int(geom.get("h", entry.get("h", 1080))))
+    save_lyrics_pos()
 
 
 def load_lyrics_pos() -> Dict[str, Dict[str, int]]:
@@ -1978,7 +2078,20 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 "wordsync_lines": wordsync_lines,
                 "settings": load_motion_settings(),
                 "powerState": get_power_state(),
+                "backdropVersion": get_backdrop_version(),
             })
+            return
+
+        if parsed.path == "/api/backdrop":
+            data = get_backdrop_jpeg()
+            if not data:
+                self.send_error(404, "Backdrop unavailable")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if parsed.path.startswith("/api/artwork/"):
@@ -2115,8 +2228,12 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     payload = data.get("value")
 
                 if action == "debug_log":
-                    with open("/tmp/aurastage_debug.log", "a") as f:
-                        f.write(f"{json.dumps(payload)}\n")
+                    debug_log_path = os.path.join(CONFIG_DIR, "aurastage_debug.log")
+                    try:
+                        with open(debug_log_path, "a", encoding="utf-8") as f:
+                            f.write(f"{json.dumps(payload)}\n")
+                    except OSError:
+                        pass
                     self._send_json(200, {"status": "ok"})
                     return
 

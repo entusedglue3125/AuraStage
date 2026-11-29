@@ -42,9 +42,9 @@ class Phase4TypographyChromeTests(unittest.TestCase):
         import json
         import tempfile
 
-        self.assertEqual(bridge_server.get_widget_size("top_island"), (320, 76))
-        self.assertEqual(bridge_server.get_widget_size("minimal_pill"), (640, 78))
-        self.assertEqual(bridge_server.get_widget_size("vinyl_corner"), (360, 114))
+        self.assertEqual(bridge_server.get_widget_size("top_island"), (360, 112))
+        self.assertEqual(bridge_server.get_widget_size("minimal_pill"), (680, 116))
+        self.assertEqual(bridge_server.get_widget_size("vinyl_corner"), (400, 150))
 
         orig_config = bridge_server.ISLAND_CONFIG
         orig_geo = dict(bridge_server._primary_monitor_geo)
@@ -59,9 +59,9 @@ class Phase4TypographyChromeTests(unittest.TestCase):
                 vinyl_def = bridge_server.get_default_widget_pos("vinyl_corner")
                 island_def = bridge_server.get_default_widget_pos("top_island")
 
-                self.assertEqual(pill_def, {"x": 640, "y": 978})
-                self.assertEqual(vinyl_def, {"x": 24, "y": 942})
-                self.assertEqual(island_def, {"x": 800, "y": 14})
+                self.assertEqual(pill_def, {"x": 620, "y": 940})
+                self.assertEqual(vinyl_def, {"x": 24, "y": 906})
+                self.assertEqual(island_def, {"x": 780, "y": 14})
 
                 bridge_server.save_island_pos({"x": 100, "y": 900}, widget_style="vinyl_corner")
                 bridge_server.save_island_pos({"x": 700, "y": 950}, widget_style="minimal_pill")
@@ -78,6 +78,19 @@ class Phase4TypographyChromeTests(unittest.TestCase):
             bridge_server._primary_monitor_geo = orig_geo
             bridge_server._last_persisted_pos.clear()
             bridge_server._last_persisted_pos.update(orig_persisted)
+
+    def test_liquid_glass_backdrop_blur_pipeline(self):
+        from PIL import Image
+        import backdrop_blur  # noqa: E402
+
+        src = Image.new("RGB", (600, 120), (30, 80, 120))
+        src.paste((240, 245, 250), (0, 0, 250, 120))
+        blurred = backdrop_blur.apply_liquid_glass_blur(src, blur_radius=20.0)
+        self.assertEqual(blurred.size, (600, 120))
+        # Boundary between bright sky and dark mountain should be smoothly blended
+        mid_px = blurred.getpixel((250, 60))
+        self.assertGreater(mid_px[0], 60)
+        self.assertLess(mid_px[0], 220)
 
 
 if __name__ == "__main__":

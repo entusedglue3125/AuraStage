@@ -8,6 +8,7 @@ tested on any platform.
 from __future__ import annotations
 
 import ctypes
+from ctypes import wintypes
 import sys
 import threading
 import time
@@ -37,9 +38,12 @@ SW_HIDE = 0
 SW_SHOWNOACTIVATE = 4
 SW_SHOW = 5
 
+GW_HWNDPREV = 3
+ERROR_ALREADY_EXISTS = 183
+
 LWA_COLORKEY = 0x00000001
 LWA_ALPHA = 0x00000002
-TRANSPARENT_COLOR_KEY = 0x00000000  # Color.Black matching WinForms BrowserForm.BackColor
+TRANSPARENT_COLOR_KEY = 0x00010001  # Near-black #010001 chroma key (avoids 0x000000 DComp edge cases)
 DWM_BB_ENABLE = 0x00000001
 
 VK_LBUTTON = 0x01
@@ -103,32 +107,191 @@ def rect_covers_monitor(
     )
 
 
+_SIGNATURES_CONFIGURED = False
+_SIGNATURES_LOCK = threading.Lock()
+
+
 def _is_windows() -> bool:
     return sys.platform == "win32"
 
 
+def _configure_win32_signatures() -> None:
+    """Declare explicit 64-bit safe argtypes/restype on ctypes.windll Win32 APIs."""
+    global _SIGNATURES_CONFIGURED
+    if _SIGNATURES_CONFIGURED or not _is_windows():
+        return
+    with _SIGNATURES_LOCK:
+        if _SIGNATURES_CONFIGURED:
+            return
+        try:
+            user32 = ctypes.windll.user32
+            gdi32 = ctypes.windll.gdi32
+            kernel32 = ctypes.windll.kernel32
+            dwmapi = getattr(ctypes.windll, "dwmapi", None)
+
+            if ctypes.sizeof(ctypes.c_void_p) == 8:
+                user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+                user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+                user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+                user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+            else:
+                user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+                user32.GetWindowLongW.restype = ctypes.c_long
+                user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+                user32.SetWindowLongW.restype = ctypes.c_long
+
+            user32.SetWindowPos.argtypes = [
+                wintypes.HWND,
+                wintypes.HWND,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                wintypes.UINT,
+            ]
+            user32.SetWindowPos.restype = wintypes.BOOL
+
+            user32.SetLayeredWindowAttributes.argtypes = [
+                wintypes.HWND,
+                wintypes.COLORREF,
+                wintypes.BYTE,
+                wintypes.DWORD,
+            ]
+            user32.SetLayeredWindowAttributes.restype = wintypes.BOOL
+
+            user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+            user32.ShowWindow.restype = wintypes.BOOL
+
+            user32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HRGN, wintypes.BOOL]
+            user32.SetWindowRgn.restype = ctypes.c_int
+
+            user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.c_void_p]
+            user32.GetWindowRect.restype = wintypes.BOOL
+
+            user32.GetCursorPos.argtypes = [ctypes.c_void_p]
+            user32.GetCursorPos.restype = wintypes.BOOL
+
+            user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+            user32.GetAsyncKeyState.restype = ctypes.c_short
+
+            user32.OpenInputDesktop.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            user32.OpenInputDesktop.restype = ctypes.c_void_p
+
+            user32.CloseDesktop.argtypes = [ctypes.c_void_p]
+            user32.CloseDesktop.restype = wintypes.BOOL
+
+            user32.GetForegroundWindow.argtypes = []
+            user32.GetForegroundWindow.restype = wintypes.HWND
+
+            user32.IsWindowVisible.argtypes = [wintypes.HWND]
+            user32.IsWindowVisible.restype = wintypes.BOOL
+
+            user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+            user32.GetClassNameW.restype = ctypes.c_int
+
+            user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+            user32.FindWindowW.restype = wintypes.HWND
+
+            user32.FindWindowExW.argtypes = [
+                wintypes.HWND,
+                wintypes.HWND,
+                wintypes.LPCWSTR,
+                wintypes.LPCWSTR,
+            ]
+            user32.FindWindowExW.restype = wintypes.HWND
+
+            user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+            user32.GetWindow.restype = wintypes.HWND
+
+            user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            user32.GetMonitorInfoW.restype = wintypes.BOOL
+
+            user32.EnumDisplayMonitors.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_void_p,
+                ctypes.c_ssize_t,
+            ]
+            user32.EnumDisplayMonitors.restype = wintypes.BOOL
+
+            if hasattr(user32, "SetProcessDpiAwarenessContext"):
+                user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+                user32.SetProcessDpiAwarenessContext.restype = wintypes.BOOL
+
+            gdi32.CreateRoundRectRgn.argtypes = [
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_int,
+            ]
+            gdi32.CreateRoundRectRgn.restype = wintypes.HRGN
+
+            gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+            gdi32.DeleteObject.restype = wintypes.BOOL
+
+            kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+            kernel32.CreateMutexW.restype = wintypes.HANDLE
+            kernel32.GetLastError.argtypes = []
+            kernel32.GetLastError.restype = wintypes.DWORD
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+            kernel32.CloseHandle.restype = wintypes.BOOL
+            kernel32.SetThreadExecutionState.argtypes = [wintypes.DWORD]
+            kernel32.SetThreadExecutionState.restype = wintypes.DWORD
+
+            if dwmapi is not None:
+                dwmapi.DwmEnableBlurBehindWindow.argtypes = [wintypes.HWND, ctypes.c_void_p]
+                dwmapi.DwmEnableBlurBehindWindow.restype = ctypes.c_long
+
+            _SIGNATURES_CONFIGURED = True
+        except Exception:
+            pass
+
+
 def _set_window_long_ptr(user32: Any, hwnd: int, index: int, value: int) -> None:
+    _configure_win32_signatures()
     if ctypes.sizeof(ctypes.c_void_p) == 8:
-        user32.SetWindowLongPtrW(ctypes.c_void_p(hwnd), index, ctypes.c_longlong(value))
+        user32.SetWindowLongPtrW(wintypes.HWND(hwnd), index, value)
     else:
-        user32.SetWindowLongW(ctypes.c_void_p(hwnd), index, ctypes.c_long(value))
+        user32.SetWindowLongW(wintypes.HWND(hwnd), index, value)
 
 
 def _get_window_long_ptr(user32: Any, hwnd: int, index: int) -> int:
+    _configure_win32_signatures()
     if ctypes.sizeof(ctypes.c_void_p) == 8:
-        return int(user32.GetWindowLongPtrW(ctypes.c_void_p(hwnd), index))
-    return int(user32.GetWindowLongW(ctypes.c_void_p(hwnd), index))
+        return int(user32.GetWindowLongPtrW(wintypes.HWND(hwnd), index))
+    return int(user32.GetWindowLongW(wintypes.HWND(hwnd), index))
+
+
+def create_single_instance_mutex_win32(name: str = "Local\\AuraStageSingleInstance") -> Tuple[Optional[int], bool]:
+    """Create/acquire a named Win32 mutex.
+
+    Returns ``(handle, already_exists)``. Keep ``handle`` alive for the
+    process lifetime to preserve the mutex.
+    """
+    if not _is_windows():
+        return None, False
+    _configure_win32_signatures()
+    try:
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.CreateMutexW(None, False, name)
+        already_exists = int(kernel32.GetLastError()) == ERROR_ALREADY_EXISTS
+        return int(handle) if handle else None, already_exists
+    except Exception:
+        return None, False
 
 
 def enable_dpi_awareness_win32() -> None:
     """Enable per-monitor DPI awareness (v2 fallback to v1) on Windows."""
     if not _is_windows():
         return
+    _configure_win32_signatures()
     try:
         user32 = ctypes.windll.user32
         # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == -4
         if hasattr(user32, "SetProcessDpiAwarenessContext"):
-            if user32.SetProcessDpiAwarenessContext(ctypes.c_ssize_t(-4)):
+            if user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4 & 0xFFFFFFFF if ctypes.sizeof(ctypes.c_void_p) == 4 else -4 & 0xFFFFFFFFFFFFFFFF)):
                 return
     except Exception:
         pass
@@ -143,10 +306,37 @@ def enable_dpi_awareness_win32() -> None:
             pass
 
 
+def normalize_monitor_info(
+    name: str,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    *,
+    primary: bool = False,
+    scale_factor: float = 1.0,
+) -> Dict[str, Any]:
+    """Build monitor dictionary exposing both Linux (`w`/`h`) and Win32 (`width`/`height`) keys."""
+    w = max(1, int(width))
+    h = max(1, int(height))
+    return {
+        "name": name,
+        "x": int(x),
+        "y": int(y),
+        "w": w,
+        "h": h,
+        "width": w,
+        "height": h,
+        "primary": bool(primary),
+        "scale_factor": float(scale_factor),
+    }
+
+
 def enum_monitors_win32() -> list[Dict[str, Any]]:
     """Enumerate attached monitors via EnumDisplayMonitors on Windows."""
     if not _is_windows():
         return []
+    _configure_win32_signatures()
 
     class RECT(ctypes.Structure):
         _fields_ = [
@@ -174,7 +364,7 @@ def enum_monitors_win32() -> list[Dict[str, Any]]:
         ctypes.c_void_p,
         ctypes.c_void_p,
         ctypes.POINTER(RECT),
-        ctypes.c_void_p,
+        ctypes.c_ssize_t,
     )
 
     def _callback(hmonitor: int, _hdc: int, _lprect: Any, _lparam: int) -> int:
@@ -204,35 +394,41 @@ def enum_monitors_win32() -> list[Dict[str, Any]]:
                 scale = 1.0
 
         monitors.append(
-            {
-                "name": name,
-                "x": int(rc.left),
-                "y": int(rc.top),
-                "width": width,
-                "height": height,
-                "primary": bool(info.dwFlags & 1),
-                "scale_factor": scale,
-            }
+            normalize_monitor_info(
+                name,
+                int(rc.left),
+                int(rc.top),
+                width,
+                height,
+                primary=bool(info.dwFlags & 1),
+                scale_factor=scale,
+            )
         )
         return 1
 
     cb = MONITORENUMPROC(_callback)
-    user32.EnumDisplayMonitors(None, None, cb, 0)
+    user32.EnumDisplayMonitors(None, None, ctypes.cast(cb, ctypes.c_void_p), 0)
     monitors.sort(key=lambda m: (not m["primary"], m["x"], m["y"]))
     return monitors
 
 
-def apply_transparency_key_win32(hwnd: int, native_form: Any = None) -> bool:
+def apply_transparency_key_win32(
+    hwnd: int,
+    native_form: Any = None,
+    *,
+    color_key: int = TRANSPARENT_COLOR_KEY,
+) -> bool:
     """Switch a click-through WebView2 overlay from DWM blur-behind to LWA_COLORKEY.
 
-    Uses `TRANSPARENT_COLOR_KEY` (`0x00000000`, matching WinForms' pre-set
-    `BackColor = Color.Black`) purely via Win32 `SetLayeredWindowAttributes` +
-    `DwmEnableBlurBehindWindow(fEnable=False)`. Crucially avoids mutating `.NET`
-    `AllowTransparency`/`TransparencyKey` at runtime, which would call
-    `Control.RecreateHandle()` and destroy the live WebView2 HWND.
+    Uses `TRANSPARENT_COLOR_KEY` (`0x00010001`, `#010001`) purely via Win32
+    `SetLayeredWindowAttributes` + `DwmEnableBlurBehindWindow(fEnable=False)`.
+    Crucially avoids mutating `.NET` `AllowTransparency`/`TransparencyKey` at
+    runtime, which would call `Control.RecreateHandle()` and destroy the live
+    WebView2 HWND.
     """
     if not _is_windows() or not hwnd:
         return False
+    _configure_win32_signatures()
     try:
         class _DWM_BLURBEHIND(ctypes.Structure):
             _fields_ = [
@@ -245,12 +441,12 @@ def apply_transparency_key_win32(hwnd: int, native_form: Any = None) -> bool:
         dwmapi = getattr(ctypes.windll, "dwmapi", None)
         if dwmapi is not None:
             bb = _DWM_BLURBEHIND(dwFlags=DWM_BB_ENABLE, fEnable=0, hRgnBlur=None, fTransitionOnMaximized=0)
-            dwmapi.DwmEnableBlurBehindWindow(ctypes.c_void_p(hwnd), ctypes.byref(bb))
+            dwmapi.DwmEnableBlurBehindWindow(wintypes.HWND(hwnd), ctypes.byref(bb))
 
         user32 = ctypes.windll.user32
         current = _get_window_long_ptr(user32, hwnd, GWL_EXSTYLE)
         _set_window_long_ptr(user32, hwnd, GWL_EXSTYLE, current | WS_EX_LAYERED)
-        user32.SetLayeredWindowAttributes(ctypes.c_void_p(hwnd), TRANSPARENT_COLOR_KEY, 0, LWA_COLORKEY)
+        user32.SetLayeredWindowAttributes(wintypes.HWND(hwnd), color_key, 0, LWA_COLORKEY)
         return True
     except Exception:
         return False
@@ -262,6 +458,7 @@ def set_window_round_rect_region_win32(
     """Clip a Win32 HWND cleanly to a rounded rectangle via SetWindowRgn."""
     if not _is_windows() or not hwnd:
         return False
+    _configure_win32_signatures()
     try:
         w = max(1, int(width))
         h = max(1, int(height))
@@ -273,8 +470,8 @@ def set_window_round_rect_region_win32(
         hrgn = ctypes.windll.gdi32.CreateRoundRectRgn(x1, y1, x2 + 1, y2 + 1, dia, dia)
         if not hrgn:
             return False
-        if not ctypes.windll.user32.SetWindowRgn(ctypes.c_void_p(hwnd), ctypes.c_void_p(hrgn), True):
-            ctypes.windll.gdi32.DeleteObject(ctypes.c_void_p(hrgn))
+        if not ctypes.windll.user32.SetWindowRgn(wintypes.HWND(hwnd), hrgn, True):
+            ctypes.windll.gdi32.DeleteObject(hrgn)
             return False
         return True
     except Exception:
@@ -285,8 +482,9 @@ def clear_window_region_win32(hwnd: int) -> bool:
     """Reset any SetWindowRgn clipping on a Win32 HWND."""
     if not _is_windows() or not hwnd:
         return False
+    _configure_win32_signatures()
     try:
-        return bool(ctypes.windll.user32.SetWindowRgn(ctypes.c_void_p(hwnd), None, True))
+        return bool(ctypes.windll.user32.SetWindowRgn(wintypes.HWND(hwnd), None, True))
     except Exception:
         return False
 
@@ -298,10 +496,12 @@ def apply_click_through_win32(
     no_activate: bool = True,
     tool_window: bool = True,
     use_color_key: bool = True,
+    color_key: int = TRANSPARENT_COLOR_KEY,
 ) -> bool:
     """Toggle WS_EX_TRANSPARENT (click-through) on a Win32 HWND."""
     if not _is_windows() or not hwnd:
         return False
+    _configure_win32_signatures()
     try:
         user32 = ctypes.windll.user32
         current = _get_window_long_ptr(user32, hwnd, GWL_EXSTYLE)
@@ -314,9 +514,9 @@ def apply_click_through_win32(
         )
         _set_window_long_ptr(user32, hwnd, GWL_EXSTYLE, updated)
         if click_through or use_color_key:
-            user32.SetLayeredWindowAttributes(ctypes.c_void_p(hwnd), TRANSPARENT_COLOR_KEY, 0, LWA_COLORKEY)
+            user32.SetLayeredWindowAttributes(wintypes.HWND(hwnd), color_key, 0, LWA_COLORKEY)
         user32.SetWindowPos(
-            ctypes.c_void_p(hwnd),
+            wintypes.HWND(hwnd),
             None,
             0,
             0,
@@ -329,19 +529,64 @@ def apply_click_through_win32(
         return False
 
 
-def set_window_zorder_win32(hwnd: int, role: str) -> bool:
-    """Place a Win32 HWND at top ('top'), bottom ('bottom'), or normal ('normal')."""
+def _find_desktop_host_hwnd(user32: Any) -> Optional[int]:
+    """Return the lowest desktop icon/wallpaper host HWND (`Progman` or `WorkerW`)."""
+    progman = user32.FindWindowW("Progman", None)
+    worker = user32.FindWindowExW(None, None, "WorkerW", None)
+    while worker:
+        if user32.FindWindowExW(worker, None, "SHELLDLL_DefView", None):
+            return int(worker)
+        worker = user32.FindWindowExW(None, worker, "WorkerW", None)
+    return int(progman) if progman else None
+
+
+def lower_above_desktop_win32(hwnd: int) -> bool:
+    """Place Stage window just above the Windows desktop shell (not behind wallpaper)."""
     if not _is_windows() or not hwnd:
         return False
+    _configure_win32_signatures()
+    try:
+        user32 = ctypes.windll.user32
+        desktop_hwnd = _find_desktop_host_hwnd(user32)
+        insert_after: Any = None
+        if desktop_hwnd:
+            prev_hwnd = user32.GetWindow(wintypes.HWND(desktop_hwnd), GW_HWNDPREV)
+            if prev_hwnd and int(prev_hwnd) == int(hwnd):
+                prev_hwnd = user32.GetWindow(prev_hwnd, GW_HWNDPREV)
+            if prev_hwnd:
+                insert_after = prev_hwnd
+        if insert_after is None:
+            insert_after = wintypes.HWND(HWND_BOTTOM)
+        return bool(
+            user32.SetWindowPos(
+                wintypes.HWND(hwnd),
+                insert_after,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )
+        )
+    except Exception:
+        return False
+
+
+def set_window_zorder_win32(hwnd: int, role: str) -> bool:
+    """Place a Win32 HWND at top ('top'), stage ('stage'), bottom ('bottom'), or normal."""
+    if not _is_windows() or not hwnd:
+        return False
+    _configure_win32_signatures()
+    if role in ("stage", "bottom"):
+        return lower_above_desktop_win32(hwnd)
     insert_after = {
         "top": HWND_TOPMOST,
-        "bottom": HWND_BOTTOM,
         "normal": HWND_NOTOPMOST,
     }.get(role, HWND_NOTOPMOST)
     try:
         ctypes.windll.user32.SetWindowPos(
-            ctypes.c_void_p(hwnd),
-            ctypes.c_void_p(insert_after),
+            wintypes.HWND(hwnd),
+            wintypes.HWND(insert_after),
             0,
             0,
             0,
@@ -363,6 +608,7 @@ def move_resize_hwnd_win32(
     """Move and optionally resize a Win32 HWND without changing Z-order or focus."""
     if not _is_windows() or not hwnd:
         return False
+    _configure_win32_signatures()
     flags = SWP_NOZORDER | SWP_NOACTIVATE
     w = 0
     h = 0
@@ -374,7 +620,7 @@ def move_resize_hwnd_win32(
     try:
         return bool(
             ctypes.windll.user32.SetWindowPos(
-                ctypes.c_void_p(hwnd),
+                wintypes.HWND(hwnd),
                 None,
                 int(x),
                 int(y),
@@ -391,9 +637,10 @@ def show_window_win32(hwnd: int, visible: bool, *, no_activate: bool = True) -> 
     """Show or hide a Win32 HWND without stealing focus by default."""
     if not _is_windows() or not hwnd:
         return False
+    _configure_win32_signatures()
     cmd = (SW_SHOWNOACTIVATE if no_activate else SW_SHOW) if visible else SW_HIDE
     try:
-        return bool(ctypes.windll.user32.ShowWindow(ctypes.c_void_p(hwnd), cmd))
+        return bool(ctypes.windll.user32.ShowWindow(wintypes.HWND(hwnd), cmd))
     except Exception:
         return False
 
@@ -402,6 +649,7 @@ def get_hwnd_rect_win32(hwnd: int) -> Optional[Tuple[int, int, int, int]]:
     """Return (x, y, width, height) for a Win32 HWND, or None if unavailable."""
     if not _is_windows() or not hwnd:
         return None
+    _configure_win32_signatures()
 
     class RECT(ctypes.Structure):
         _fields_ = [
@@ -413,7 +661,7 @@ def get_hwnd_rect_win32(hwnd: int) -> Optional[Tuple[int, int, int, int]]:
 
     rect = RECT()
     try:
-        if not ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rect)):
+        if not ctypes.windll.user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect)):
             return None
         return (
             int(rect.left),
@@ -435,6 +683,7 @@ def get_hwnd_pos_win32(hwnd: int) -> Optional[Tuple[int, int]]:
 def get_cursor_pos_win32() -> Optional[Tuple[int, int]]:
     if not _is_windows():
         return None
+    _configure_win32_signatures()
 
     class POINT(ctypes.Structure):
         _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
@@ -451,6 +700,7 @@ def get_cursor_pos_win32() -> Optional[Tuple[int, int]]:
 def is_left_button_down_win32() -> bool:
     if not _is_windows():
         return False
+    _configure_win32_signatures()
     try:
         return bool(ctypes.windll.user32.GetAsyncKeyState(VK_LBUTTON) & 0x8000)
     except Exception:
@@ -461,6 +711,7 @@ def is_windows_screen_locked() -> bool:
     """Return True when the Windows input desktop is unavailable (locked/UAC)."""
     if not _is_windows():
         return False
+    _configure_win32_signatures()
     try:
         user32 = ctypes.windll.user32
         hdesk = user32.OpenInputDesktop(0, False, DESKTOP_SWITCHDESKTOP)
@@ -479,6 +730,7 @@ def is_monitor_fullscreen_win32(
     """Return True if a non-AuraStage visible foreground app covers `mon_rect`."""
     if not _is_windows():
         return False
+    _configure_win32_signatures()
     try:
         user32 = ctypes.windll.user32
         fg = user32.GetForegroundWindow()
@@ -487,10 +739,10 @@ def is_monitor_fullscreen_win32(
         fg_int = int(fg)
         if own_hwnds and fg_int in own_hwnds:
             return False
-        if not user32.IsWindowVisible(ctypes.c_void_p(fg_int)):
+        if not user32.IsWindowVisible(wintypes.HWND(fg_int)):
             return False
         cls_buf = ctypes.create_unicode_buffer(128)
-        if user32.GetClassNameW(ctypes.c_void_p(fg_int), cls_buf, 128):
+        if user32.GetClassNameW(wintypes.HWND(fg_int), cls_buf, 128):
             if cls_buf.value in _SHELL_WINDOW_CLASSES:
                 return False
         win_rect = get_hwnd_rect_win32(fg_int)
@@ -508,6 +760,7 @@ class Win32ScreenAwakeBackend:
     def inhibit(self, app_name: str, reason: str) -> int:
         if not _is_windows():
             return 1
+        _configure_win32_signatures()
         try:
             ctypes.windll.kernel32.SetThreadExecutionState(
                 ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
@@ -519,6 +772,7 @@ class Win32ScreenAwakeBackend:
     def uninhibit(self, cookie: int) -> None:
         if not _is_windows() or not cookie:
             return
+        _configure_win32_signatures()
         try:
             ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
         except Exception:

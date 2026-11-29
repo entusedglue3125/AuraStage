@@ -335,10 +335,13 @@ export const App: React.FC = () => {
 
   const syncedTimeMs = applySyncOffsetMs(track.position * 1000, settings.syncOffsetMs ?? 0);
   const islandMainRef = useRef<HTMLElement | null>(null);
+  const isWindowsOverlay =
+    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
+  const overlayBgClass = isWindowsOverlay ? '' : 'bg-transparent';
+  const overlayBgStyle = isWindowsOverlay ? { backgroundColor: '#010001' } : undefined;
 
   useEffect(() => {
-    if (viewMode !== 'island') return;
-    if (typeof navigator === 'undefined' || !/Windows/i.test(navigator.userAgent || '')) return;
+    if (viewMode !== 'island' || !isWindowsOverlay) return;
     const container = islandMainRef.current;
     if (!container) return;
 
@@ -410,7 +413,7 @@ export const App: React.FC = () => {
       <main
         ref={islandMainRef}
         className={`relative w-screen h-screen overflow-hidden select-none bg-transparent flex ${
-          isSettingsOpen || isTopIsland
+          isSettingsOpen || (isTopIsland && islandMode === 'expanded')
             ? 'items-start justify-center pt-3 px-2 pb-2'
             : 'items-center justify-center p-2'
         }`}
@@ -464,13 +467,19 @@ export const App: React.FC = () => {
       lyricsEditMode,
     );
     if (!vis.renderLyrics) {
-      return <main className="relative w-screen h-screen overflow-hidden select-none bg-transparent pointer-events-none" />;
+      return (
+        <main
+          className={`relative w-screen h-screen overflow-hidden select-none pointer-events-none ${overlayBgClass}`}
+          style={overlayBgStyle}
+        />
+      );
     }
     return (
       <main
-        className={`relative w-screen h-screen overflow-hidden select-none bg-transparent ${
+        className={`relative w-screen h-screen overflow-hidden select-none ${overlayBgClass} ${
           lyricsEditMode ? 'pointer-events-auto' : 'pointer-events-none'
         }`}
+        style={overlayBgStyle}
       >
         <LyricsDragShell
           editMode={lyricsEditMode}
@@ -500,10 +509,18 @@ export const App: React.FC = () => {
     const vis = getOverlayVisibility('edge', settings, track.playing || powerState.playing, powerState.screenLocked);
     const edgeOff = String(settings.edgeGlowMode ?? '') === 'off';
     if (!vis.renderBeatRim || edgeOff) {
-      return <main className="relative w-screen h-screen overflow-hidden select-none bg-transparent pointer-events-none" />;
+      return (
+        <main
+          className={`relative w-screen h-screen overflow-hidden select-none pointer-events-none ${overlayBgClass}`}
+          style={overlayBgStyle}
+        />
+      );
     }
     return (
-      <main className="relative w-screen h-screen overflow-hidden select-none bg-transparent pointer-events-none">
+      <main
+        className={`relative w-screen h-screen overflow-hidden select-none pointer-events-none ${overlayBgClass}`}
+        style={overlayBgStyle}
+      >
         <BeatGlowRim
           contained={true}
           palette={palette}

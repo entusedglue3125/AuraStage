@@ -52,6 +52,7 @@ Name: "startup"; Description: "Launch AuraStage automatically when signing in to
 
 [Files]
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BundleDir}\_internal\assets\sounds\*"; DestDir: "{localappdata}\aurastage\sounds"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 #ifexist "{#PrereqsDir}\vc_redist.x64.exe"
 Source: "{#PrereqsDir}\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall ignoreversion; Check: NeedsVCRedist
 #endif

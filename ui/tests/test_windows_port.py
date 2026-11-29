@@ -1,23 +1,35 @@
 """Cross-platform unit tests for AuraStage's Windows support."""
 
+import gc
 import json
 import os
 import socket
+import tempfile
 import threading
 import unittest
+import warnings
 from unittest.mock import patch
 
 from ui import bridge_server
-from ui.compositor import detect_session_type
+from ui.compositor import ScreenAwakeController, detect_session_type
 from ui.ipc_client import AuraStageIpcClient
-from ui.win_aurastage import _NullSafeStream, _to_logical, build_view_url
+from ui.win_aurastage import (
+    _NullSafeStream,
+    _to_logical,
+    build_view_url,
+    compute_virtual_desktop_bounds,
+    should_show_island,
+    tick_power_state,
+)
 from ui.win32_compositor import (
+    TRANSPARENT_COLOR_KEY,
     WS_EX_APPWINDOW,
     WS_EX_LAYERED,
     WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW,
     WS_EX_TRANSPARENT,
     compute_click_through_ex_style,
+    normalize_monitor_info,
     rect_covers_monitor,
 )
 
@@ -134,7 +146,8 @@ class WindowsPortTests(unittest.TestCase):
     def test_logical_dpi_scaling_and_artwork_rewrite(self) -> None:
         self.assertEqual(_to_logical(1920, 1.5), 1280)
         self.assertEqual(_to_logical(640, 1.0), 640)
-        self.assertEqual(build_view_url(8765, "edge", "DISPLAY1"), "http://127.0.0.1:8765/index.html?view=edge&monitor=DISPLAY1")
+        self.assertEqual(build_view_url(8765, "edge", "DISPLAY1"), "http://127.0.0.1:8765/index.html?view=edge&mon=DISPLAY1")
+        self.assertEqual(build_view_url(8765, "lyrics", "DP 1"), "http://127.0.0.1:8765/index.html?view=lyrics&mon=DP%201")
 
         stream = _NullSafeStream(None)
         self.assertEqual(stream.write("hello"), 5)
@@ -143,6 +156,90 @@ class WindowsPortTests(unittest.TestCase):
         rewritten = bridge_server._register_artwork_url("file:///tmp/test_album.png")
         self.assertTrue(rewritten.startswith("/api/artwork/"))
         self.assertEqual(bridge_server._register_artwork_url("https://example.com/art.jpg"), "https://example.com/art.jpg")
+
+    def test_windows_host_regressions_and_schemas(self) -> None:
+        self.assertTrue(should_show_island("minimal_pill", False))
+        self.assertFalse(should_show_island("none", False))
+        self.assertFalse(should_show_island("off", False))
+        self.assertFalse(should_show_island("minimal_pill", True))
+
+        mon = normalize_monitor_info("DISPLAY1", 0, 0, 2560, 1440, primary=True, scale_factor=1.5)
+        self.assertEqual((mon["w"], mon["h"], mon["width"], mon["height"]), (2560, 1440, 2560, 1440))
+        mon2 = normalize_monitor_info("DISPLAY2", -1080, 0, 1080, 1920, primary=False, scale_factor=1.0)
+        self.assertEqual(compute_virtual_desktop_bounds([mon, mon2]), (3640, 1920))
+
+        self.assertEqual(TRANSPARENT_COLOR_KEY, 0x00010001)
+
+        class _MockAwakeBackend:
+            def __init__(self) -> None:
+                self.inhibited = False
+
+            def inhibit(self, _app: str, _reason: str) -> int:
+                self.inhibited = True
+                return 42
+
+            def uninhibit(self, _cookie: int) -> None:
+                self.inhibited = False
+
+        backend = _MockAwakeBackend()
+        ctrl = ScreenAwakeController(backend=backend)
+        self.assertTrue(tick_power_state(ctrl, keep_awake=True, playing=True, locked=False))
+        self.assertTrue(ctrl.is_inhibited)
+        self.assertTrue(backend.inhibited)
+        self.assertFalse(tick_power_state(ctrl, keep_awake=True, playing=True, locked=True))
+        self.assertFalse(ctrl.is_inhibited)
+        self.assertFalse(backend.inhibited)
+
+    def test_update_lyrics_overlay_geometry_preserves_orig_bounds(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_cfg = os.path.join(tmpdir, "lyrics_window.json")
+            orig_overlays = dict(bridge_server._lyrics_overlays)
+            orig_cfg_path = bridge_server.LYRICS_CONFIG
+            try:
+                bridge_server.LYRICS_CONFIG = tmp_cfg
+                bridge_server.set_lyrics_overlays(
+                    {
+                        "DISPLAY1": {
+                            "x": 0,
+                            "y": 0,
+                            "w": 2560,
+                            "h": 1440,
+                            "orig_x": 0,
+                            "orig_y": 0,
+                            "orig_w": 2560,
+                            "orig_h": 1440,
+                        }
+                    }
+                )
+                bridge_server.update_lyrics_overlay_geometry(
+                    {"DISPLAY1": {"x": 200, "y": 100, "w": 900, "h": 500}}
+                )
+                st = bridge_server.get_lyrics_window_state()["overlays"]["DISPLAY1"]
+                self.assertEqual((st["x"], st["y"], st["w"], st["h"]), (200, 100, 900, 500))
+                self.assertEqual((st["orig_w"], st["orig_h"]), (2560, 1440))
+                loaded = bridge_server.load_lyrics_pos()
+                self.assertEqual(loaded["DISPLAY1"], {"x": 200, "y": 100, "w": 900, "h": 500})
+            finally:
+                bridge_server.LYRICS_CONFIG = orig_cfg_path
+                bridge_server.set_lyrics_overlays(orig_overlays)
+
+    def test_ipc_is_daemon_running_closes_failed_socket_without_warning(self) -> None:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        probe.bind(("127.0.0.1", 0))
+        unused_port = probe.getsockname()[1]
+        probe.close()
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", ResourceWarning)
+            with patch("ui.ipc_client.sys.platform", "win32"), patch.dict(
+                os.environ, {"AURASTAGE_IPC_HOST": "127.0.0.1", "AURASTAGE_IPC_PORT": str(unused_port)}
+            ):
+                client = AuraStageIpcClient()
+                self.assertFalse(client.is_daemon_running())
+            gc.collect()
+
+        resource_warnings = [w for w in caught if issubclass(w.category, ResourceWarning)]
+        self.assertEqual(resource_warnings, [])
 
 
 if __name__ == "__main__":

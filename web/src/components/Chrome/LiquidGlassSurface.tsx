@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { ipcService } from '../../services/ipc';
 
 export interface LiquidGlassSurfaceProps {
   children: React.ReactNode;
@@ -67,6 +68,44 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const filterUid = useId().replace(/:/g, '');
   const canSvgRefract = enabled && supportsSvgBackdropRefraction();
+  const isStandaloneGlass = enabled && variant === 'standalone' && !tintColor;
+  const [backdropVersion, setBackdropVersion] = useState(0);
+  const [dragTick, setDragTick] = useState(0);
+  const [backdropRect, setBackdropRect] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  const isActivelyDragging = elasticity <= 0.04;
+
+  useEffect(() => {
+    if (!isStandaloneGlass) return;
+    return ipcService.onBackdropChange(v => setBackdropVersion(v));
+  }, [isStandaloneGlass]);
+
+  useEffect(() => {
+    if (!isStandaloneGlass || !isActivelyDragging) return;
+    const id = window.setInterval(() => setDragTick(Date.now()), 65);
+    return () => window.clearInterval(id);
+  }, [isStandaloneGlass, isActivelyDragging]);
+
+  useLayoutEffect(() => {
+    if (!isStandaloneGlass) return;
+    const measure = () => {
+      const el = hostRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      setBackdropRect(prev =>
+        Math.abs(prev.left - r.left) < 0.5 && Math.abs(prev.top - r.top) < 0.5
+          ? prev
+          : { left: r.left, top: r.top },
+      );
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro && hostRef.current) ro.observe(hostRef.current);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isStandaloneGlass, backdropVersion]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -142,12 +181,10 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     );
   }
 
-  const blurPx = Math.round((overLight ? 14 : 8) + blurAmount * 80);
-  const backdropCss = `blur(${blurPx}px) saturate(${saturation}%) contrast(106%)`;
+  const blurPx = Math.round((overLight ? 16 : 14) + blurAmount * 70);
+  const backdropCss = `blur(${blurPx}px) saturate(${Math.max(165, saturation)}%) brightness(106%)`;
   const defaultTint =
-    variant === 'standalone'
-      ? 'linear-gradient(165deg, rgba(26, 28, 38, 0.80) 0%, rgba(12, 13, 20, 0.88) 100%)'
-      : 'linear-gradient(165deg, rgba(22, 24, 34, 0.56) 0%, rgba(12, 13, 20, 0.66) 100%)';
+    'linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0%, rgba(16, 22, 32, 0.14) 50%, rgba(255, 255, 255, 0.16) 100%)';
 
   const hasCustomPosition =
     /\b(fixed|absolute|sticky)\b/.test(className) ||
@@ -161,6 +198,15 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const isWindowsHost =
     typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
   const omitOuterShadow = variant === 'standalone' && isWindowsHost;
+  const bridgeOrigin =
+    typeof window !== 'undefined' &&
+    window.location.hostname === '127.0.0.1' &&
+    window.location.port
+      ? window.location.origin
+      : 'http://127.0.0.1:8765';
+  const backdropUrl = isStandaloneGlass
+    ? `${bridgeOrigin}/api/backdrop?v=${backdropVersion}${isActivelyDragging ? `&d=${dragTick}` : ''}`
+    : undefined;
 
   return (
     <div
@@ -172,11 +218,12 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       className={`aura-liquid-glass ${hasCustomPosition ? '' : 'relative'} ${interactiveScaleClass} ${className}`}
       style={{
         borderRadius: `${cornerRadius}px`,
+        border: style?.border || (!tintColor ? '1px solid rgba(255, 255, 255, 0.54)' : undefined),
         boxShadow:
           style?.boxShadow ||
           (omitOuterShadow
-            ? 'inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.08)'
-            : '0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.08)'),
+            ? 'inset 0 1.5px 1px rgba(255, 255, 255, 0.72), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.34)'
+            : '0 10px 24px -4px rgba(0, 0, 0, 0.28), 0 3px 10px -2px rgba(0, 0, 0, 0.16), inset 0 1.5px 1px rgba(255, 255, 255, 0.74), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.36)'),
         ...style,
       }}
     >
@@ -209,6 +256,22 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         </svg>
       )}
 
+      {/* Live X11 desktop blurred backdrop layer for standalone desktop widgets */}
+      {backdropUrl && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          style={{
+            borderRadius: 'inherit',
+            zIndex: 0,
+            backgroundImage: `url(${backdropUrl})`,
+            backgroundSize: '100vw 100vh',
+            backgroundPosition: `${-backdropRect.left}px ${-backdropRect.top}px`,
+            backgroundRepeat: 'no-repeat',
+          }}
+        />
+      )}
+
       {/* Optical glass backdrop & translucent body fill (clipped to corner radius) */}
       <div
         aria-hidden="true"
@@ -217,11 +280,25 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
           borderRadius: 'inherit',
           zIndex: 0,
           background: tintColor || defaultTint,
-          backdropFilter: backdropCss,
-          WebkitBackdropFilter: backdropCss,
-          ...(canSvgRefract ? { filter: `url(#aura-lg-${filterUid})` } : {}),
+          backdropFilter: backdropUrl ? undefined : backdropCss,
+          WebkitBackdropFilter: backdropUrl ? undefined : backdropCss,
+          ...(canSvgRefract && !backdropUrl ? { filter: `url(#aura-lg-${filterUid})` } : {}),
         }}
       />
+
+      {/* Seamless top-to-middle optical sheen */}
+      {!tintColor && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          style={{
+            borderRadius: 'inherit',
+            zIndex: 1,
+            background:
+              'linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.04) 42%, rgba(255, 255, 255, 0.0) 65%)',
+          }}
+        />
+      )}
 
       {/* Top optical highlight & cursor-tracking liquid sheen */}
       <div
@@ -246,7 +323,10 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       {/* Normal-flow content container (determines intrinsic width/height of pills & popovers!) */}
       <div
         className={`relative z-10 ${contentClassName}`}
-        style={{ borderRadius: 'inherit' }}
+        style={{
+          borderRadius: 'inherit',
+          textShadow: !tintColor ? '0 1px 2px rgba(0, 0, 0, 0.36)' : undefined,
+        }}
       >
         {children}
       </div>

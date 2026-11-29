@@ -41,13 +41,17 @@ class AuraStageIpcClient:
     def _connect_socket(self, timeout: float = 0.5) -> socket.socket:
         if self.is_windows or not self.socket_path:
             s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            target: Any = (self.tcp_host, self.tcp_port)
+        else:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            target = self.socket_path
+        try:
             s.settimeout(timeout)
-            s.connect((self.tcp_host, self.tcp_port))
+            s.connect(target)
             return s
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(timeout)
-        s.connect(self.socket_path)
-        return s
+        except Exception:
+            s.close()
+            raise
 
     def is_daemon_running(self) -> bool:
         """Check if daemon socket/port is accepting connections."""

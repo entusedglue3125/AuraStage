@@ -76,9 +76,9 @@ test('shouldTickAnimation halts on pause, screen lock, or hidden document', () =
 });
 
 test('getNowPlayingWindowDimensions resolves standalone dimensions for all widget styles', () => {
-  assert.deepEqual(getNowPlayingWindowDimensions('minimal_pill', 'compact'), { width: 640, height: 78 });
-  assert.deepEqual(getNowPlayingWindowDimensions('vinyl_corner', 'compact'), { width: 360, height: 114 });
-  assert.deepEqual(getNowPlayingWindowDimensions('top_island', 'compact'), { width: 320, height: 76 });
+  assert.deepEqual(getNowPlayingWindowDimensions('minimal_pill', 'compact'), { width: 680, height: 116 });
+  assert.deepEqual(getNowPlayingWindowDimensions('vinyl_corner', 'compact'), { width: 400, height: 150 });
+  assert.deepEqual(getNowPlayingWindowDimensions('top_island', 'compact'), { width: 360, height: 112 });
   assert.deepEqual(getNowPlayingWindowDimensions('top_island', 'expanded'), { width: 480, height: 350 });
   assert.deepEqual(getNowPlayingWindowDimensions('minimal_pill', 'settings'), { width: 540, height: 640 });
   assert.deepEqual(getNowPlayingWindowDimensions('vinyl_corner', 'settings'), { width: 540, height: 640 });

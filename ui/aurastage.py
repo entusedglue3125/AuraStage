@@ -42,6 +42,7 @@ from ui.bridge_server import (
     load_lyrics_pos,
     load_motion_settings,
     load_widget_pos,
+    refresh_island_backdrop,
     register_eval_callback,
     register_lyrics_edit_callback,
     register_lyrics_geometry_callback,
@@ -51,6 +52,7 @@ from ui.bridge_server import (
     register_settings_change_callback,
     save_island_pos,
     save_motion_settings,
+    set_backdrop_exclude_xids,
     set_displays,
     set_island_pos,
     set_island_xid,
@@ -1038,6 +1040,7 @@ def run_webkit_gtk_stage() -> None:
             last_key = None
             last_state_ts = 0.0
             last_fs_ts = 0.0
+            last_backdrop_ts = 0.0
             cached_playing = False
             cached_fs: Dict[str, bool] = {}
             is_wayland = detect_session_type() == "wayland"
@@ -1124,6 +1127,22 @@ def run_webkit_gtk_stage() -> None:
                     fs_snapshot = dict(cached_fs)
                     GLib.idle_add(lambda fs=fs_snapshot: (edge_controller.update_fullscreen(fs), sync_overlays(), False)[-1])
 
+                if (
+                    now - last_backdrop_ts >= 0.45
+                    and str(settings.get("islandLook", "glass")) == "glass"
+                    and str(settings.get("nowPlayingWidget", "minimal_pill")) != "none"
+                    and island_ui_state["mode"] != "settings"
+                    and island_window.get_visible()
+                ):
+                    last_backdrop_ts = now
+                    try:
+                        excl = [int(e["xid"]) for e in lyrics_overlays.values() if e.get("xid")]
+                        excl.extend(int(s["xid"]) for s in edge_controller.strips if s.get("xid"))
+                        set_backdrop_exclude_xids(excl)
+                        refresh_island_backdrop()
+                    except Exception:
+                        pass
+
                 wait_sec = 0.04 if (cur_playing and not cur_locked and edge_on and edge_mode == "music_sync") else 0.35
                 stop_event.wait(wait_sec)
 
@@ -1183,8 +1202,14 @@ if __name__ == "__main__":
 
             run_windows_stage()
         except Exception as e:
-            print(f"Windows WebView2 launch failed ({e}), falling back to desktop browser...")
-            run_browser_fallback()
+            print(f"Windows WebView2 launch failed ({e})")
+            try:
+                with socket.create_connection(("127.0.0.1", PORT), timeout=0.25):
+                    bridge_busy = True
+            except OSError:
+                bridge_busy = False
+            if not bridge_busy:
+                run_browser_fallback()
     else:
         try:
             run_webkit_gtk_stage()

@@ -9,6 +9,7 @@ Win32 `ctypes` click-through / z-order / drag-resize / power management.
 from __future__ import annotations
 
 import atexit
+import json
 import logging
 import os
 import shutil
@@ -18,6 +19,8 @@ import sys
 import threading
 import time
 import traceback
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
@@ -45,6 +48,7 @@ from ui.bridge_server import (
     register_settings_change_callback,
     save_island_pos,
     save_motion_settings,
+    set_desktop_geometry,
     set_displays,
     set_lyrics_edit_mode,
     set_lyrics_overlays,
@@ -52,25 +56,31 @@ from ui.bridge_server import (
     set_primary_display_geometry,
     snap_lyrics_fullscreen,
     start_bridge_server,
+    update_lyrics_overlay_geometry,
 )
 from ui.compositor import ScreenAwakeController, filter_enabled_monitors, should_render_overlay
 from ui.ipc_client import AuraStageIpcClient
 from ui.tray_sni import build_sni_menu_tree
 from ui.win32_compositor import (
+    TRANSPARENT_COLOR_KEY,
     Win32DragController,
     Win32ScreenAwakeBackend,
     apply_click_through_win32,
     apply_transparency_key_win32,
     clear_window_region_win32,
+    create_single_instance_mutex_win32,
     enable_dpi_awareness_win32,
     enum_monitors_win32,
     get_hwnd_rect_win32,
     is_monitor_fullscreen_win32,
     is_windows_screen_locked,
     move_resize_hwnd_win32,
+    normalize_monitor_info,
     set_window_round_rect_region_win32,
     set_window_zorder_win32,
 )
+
+_SINGLE_INSTANCE_MUTEX_HANDLE: Optional[int] = None
 
 
 class _NullSafeStream:
@@ -124,10 +134,77 @@ def _configure_windows_logging() -> logging.Logger:
 
 def build_view_url(port: int, view: str, monitor_name: Optional[str] = None) -> str:
     """Construct the local bridge URL for a decoupled overlay or Studio view."""
-    base = f"http://127.0.0.1:{port}/index.html?view={view}"
+    base = f"http://127.0.0.1:{port}/index.html?view={urllib.parse.quote(str(view))}"
     if monitor_name:
-        return f"{base}&monitor={monitor_name}"
+        return f"{base}&mon={urllib.parse.quote(str(monitor_name))}"
     return base
+
+
+def should_show_island(widget_style: str, screen_locked: bool) -> bool:
+    """Return True when the Now Playing widget should be visible."""
+    style = (widget_style or "").strip().lower()
+    return style not in ("none", "off", "") and not screen_locked
+
+
+def compute_virtual_desktop_bounds(monitors: List[Dict[str, Any]]) -> Tuple[int, int]:
+    """Compute total bounding width and height across attached monitors."""
+    if not monitors:
+        return (1920, 1080)
+    min_x = min(int(m.get("x", 0)) for m in monitors)
+    min_y = min(int(m.get("y", 0)) for m in monitors)
+    max_r = max(int(m.get("x", 0)) + int(m.get("width", m.get("w", 1920))) for m in monitors)
+    max_b = max(int(m.get("y", 0)) + int(m.get("height", m.get("h", 1080))) for m in monitors)
+    return (max(640, max_r - min_x), max(480, max_b - min_y))
+
+
+def tick_power_state(
+    awake_ctrl: ScreenAwakeController,
+    keep_awake: bool,
+    playing: bool,
+    locked: bool,
+) -> bool:
+    """Update ScreenAwakeController with 3-arg signature and push power state."""
+    awake_ctrl.update(bool(keep_awake), bool(playing), bool(locked))
+    inhibited = bool(awake_ctrl.is_inhibited)
+    set_power_state(bool(playing), bool(locked), inhibited)
+    return inhibited
+
+
+def _wake_existing_instance(port: int) -> bool:
+    """Signal an already-running AuraStage instance to raise Studio Preview."""
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/command",
+            data=json.dumps({"action": "open_preview"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
+            return 200 <= getattr(resp, "status", 200) < 300
+    except Exception:
+        return False
+
+
+def _run_on_ui_thread(win: Any, fn: Callable[[], Any], *, wait: bool = False) -> bool:
+    """Marshal WinForms / WebView2 calls onto the owning GUI thread safely."""
+    native = getattr(win, "native", None)
+    if native is not None and getattr(native, "InvokeRequired", False):
+        try:
+            from System import Action  # type: ignore
+
+            action = Action(fn)
+            if wait:
+                native.Invoke(action)
+            else:
+                native.BeginInvoke(action)
+            return True
+        except Exception:
+            pass
+    try:
+        fn()
+        return True
+    except Exception:
+        return False
 
 
 def _to_logical(px: int, scale: float) -> int:
@@ -287,8 +364,17 @@ def _show_fatal_error_box(title: str, body: str) -> None:
 
 def run_windows_stage() -> None:
     """Launch AuraStage overlay windows + system tray on Windows."""
+    global _SINGLE_INSTANCE_MUTEX_HANDLE
     logger = _configure_windows_logging()
     logger.info("=== AuraStage Windows starting (frozen=%s) ===", getattr(sys, "frozen", False))
+
+    mutex_handle, already_running = create_single_instance_mutex_win32("Local\\AuraStageSingleInstance")
+    if mutex_handle:
+        _SINGLE_INSTANCE_MUTEX_HANDLE = mutex_handle
+    if already_running:
+        logger.info("Existing AuraStage instance detected; waking preview window and exiting duplicate launch.")
+        _wake_existing_instance(PORT)
+        return
 
     try:
         import webview  # type: ignore
@@ -306,34 +392,28 @@ def run_windows_stage() -> None:
 
         monitors = enum_monitors_win32()
         if not monitors:
-            monitors = [
-                {
-                    "name": "DISPLAY1",
-                    "x": 0,
-                    "y": 0,
-                    "width": 1920,
-                    "height": 1080,
-                    "primary": True,
-                    "scale_factor": 1.0,
-                }
-            ]
+            monitors = [normalize_monitor_info("DISPLAY1", 0, 0, 1920, 1080, primary=True, scale_factor=1.0)]
         logger.info("Detected monitors: %s", monitors)
 
         primary_mon = next((m for m in monitors if m.get("primary")), monitors[0])
         primary_scale = float(primary_mon.get("scale_factor", 1.0) or 1.0)
         set_displays(monitors)
         set_primary_display_geometry(primary_mon["x"], primary_mon["y"], primary_mon["width"], primary_mon["height"])
+        virt_w, virt_h = compute_virtual_desktop_bounds(monitors)
+        set_desktop_geometry(virt_w, virt_h)
 
         init_settings = load_motion_settings()
         saved_lyrics = load_lyrics_pos()
         init_widget_style = str(init_settings.get("nowPlayingWidget", "minimal_pill"))
         w_w, w_h = get_widget_size(init_widget_style)
+        phys_w_init = int(round(w_w * primary_scale))
+        phys_h_init = int(round(w_h * primary_scale))
         saved_isl = load_widget_pos(init_widget_style)
-        isl_x = max(primary_mon["x"], min(primary_mon["x"] + primary_mon["width"] - w_w, int(saved_isl["x"])))
-        isl_y = max(primary_mon["y"], min(primary_mon["y"] + primary_mon["height"] - w_h, int(saved_isl["y"])))
+        isl_x = max(primary_mon["x"], min(primary_mon["x"] + primary_mon["width"] - phys_w_init, int(saved_isl["x"])))
+        isl_y = max(primary_mon["y"], min(primary_mon["y"] + primary_mon["height"] - phys_h_init, int(saved_isl["y"])))
 
         start_in_background = "--background" in sys.argv or "--minimized" in sys.argv
-        show_island_on_start = init_widget_style != "off"
+        show_island_on_start = should_show_island(init_widget_style, False)
 
         state: Dict[str, Any] = {
             "quitting": False,
@@ -362,18 +442,18 @@ def run_windows_stage() -> None:
             hidden=start_in_background,
         )
 
-        # Create Now Playing Island next using logical DPI coordinates for pywebview.
+        # Create Now Playing Island next; rounded corners are clipped via SetWindowRgn.
         island_win = webview.create_window(
             "AuraStage Now Playing",
             build_view_url(PORT, "island"),
             x=_to_logical(isl_x, primary_scale),
             y=_to_logical(isl_y, primary_scale),
-            width=_to_logical(w_w, primary_scale),
-            height=_to_logical(w_h, primary_scale),
+            width=int(w_w),
+            height=int(w_h),
             frameless=True,
             easy_drag=False,
-            transparent=True,
-            background_color="#010001",
+            transparent=False,
+            background_color="#0B0B10",
             on_top=True,
             focus=False,
             hidden=not show_island_on_start,
@@ -388,7 +468,7 @@ def run_windows_stage() -> None:
         }
 
         # Lazy-create fullscreen overlays ONLY when playback/edit/stage needs them
-        # so startup never spawns idle 1920x1080 transparent windows over the desktop.
+        # so startup never spawns idle 1920x1080 windows over the desktop.
         monitors_by_name: Dict[str, Dict[str, Any]] = {str(m["name"]): m for m in monitors}
         lyrics_windows: Dict[str, Dict[str, Any]] = {}
         edge_windows: Dict[str, Dict[str, Any]] = {}
@@ -410,7 +490,16 @@ def run_windows_stage() -> None:
                 )
             else:
                 lx, ly, lw, lh = 0, 0, mw, mh
-            init_lyrics_meta[mname] = {"x": lx, "y": ly, "w": lw, "h": lh}
+            init_lyrics_meta[mname] = {
+                "x": lx,
+                "y": ly,
+                "w": lw,
+                "h": lh,
+                "orig_x": 0,
+                "orig_y": 0,
+                "orig_w": mw,
+                "orig_h": mh,
+            }
 
         set_lyrics_overlays(init_lyrics_meta)
 
@@ -437,16 +526,24 @@ def run_windows_stage() -> None:
                 wx, wy, ww, wh = mx + rx, my + ry, rw, rh
                 title = f"AuraStage Lyrics ({mname})"
                 on_top = True
+                bg_color = "#010001"
+                use_key = True
             elif kind == "edge":
                 wx, wy, ww, wh = mx, my, mw, mh
                 title = f"AuraStage Edge Glow ({mname})"
                 on_top = True
+                bg_color = "#010001"
+                use_key = True
             else:
                 wx, wy, ww, wh = mx, my, mw, mh
                 title = f"AuraStage Stage ({mname})"
                 on_top = False
+                bg_color = "#08080C"
+                use_key = False
 
             logger.info("Creating lazy overlay %s for %s (%sx%s+%s+%s)", kind, mname, ww, wh, wx, wy)
+            # Use opaque chroma-key surface (#010001) + Win32 LWA_COLORKEY for lyrics/edge
+            # so Windows 11 WebView2 DirectComposition never drops rendered frames.
             win = webview.create_window(
                 title,
                 build_view_url(PORT, kind, mname),
@@ -456,8 +553,8 @@ def run_windows_stage() -> None:
                 height=_to_logical(wh, mscale),
                 frameless=True,
                 easy_drag=False,
-                transparent=True,
-                background_color="#010001",
+                transparent=False,
+                background_color=bg_color,
                 on_top=on_top,
                 focus=False,
                 hidden=False,
@@ -472,13 +569,13 @@ def run_windows_stage() -> None:
                 "color_key_applied": False,
             }
             store[mname] = entry
-            _attach_loaded_handler(entry, f"{kind}:{mname}")
+            _attach_loaded_handler(entry, f"{kind}:{mname}", use_color_key=use_key)
             return entry
 
         def _on_preview_closing() -> bool:
             if state["quitting"]:
                 return True
-            threading.Timer(0.01, preview_win.hide).start()
+            threading.Timer(0.01, lambda: _run_on_ui_thread(preview_win, preview_win.hide)).start()
             return False
 
         preview_win.events.closing += _on_preview_closing
@@ -525,8 +622,7 @@ def run_windows_stage() -> None:
                         "h": int(rh),
                     }
             if meta:
-                save_motion_settings({"lyricsPositions": meta})
-                set_lyrics_overlays(meta)
+                update_lyrics_overlay_geometry(meta)
 
         def _apply_overlay_entry(
             entry: Dict[str, Any],
@@ -544,30 +640,27 @@ def run_windows_stage() -> None:
             if should_show:
                 if not entry["visible"]:
                     entry["visible"] = True
-                    try:
-                        win.show()
-                    except Exception:
-                        pass
+                    _run_on_ui_thread(win, win.show)
                     hwnd = _extract_hwnd(win) or entry.get("hwnd")
                     entry["hwnd"] = hwnd
                 if hwnd:
                     if use_color_key and not entry.get("color_key_applied"):
-                        entry["color_key_applied"] = apply_transparency_key_win32(hwnd)
+                        entry["color_key_applied"] = apply_transparency_key_win32(
+                            hwnd, color_key=TRANSPARENT_COLOR_KEY
+                        )
                     apply_click_through_win32(
                         hwnd,
                         click_through=click_through,
                         no_activate=no_activate,
                         tool_window=True,
                         use_color_key=use_color_key,
+                        color_key=TRANSPARENT_COLOR_KEY,
                     )
                     set_window_zorder_win32(hwnd, zorder)
             else:
                 if entry["visible"]:
                     entry["visible"] = False
-                    try:
-                        win.hide()
-                    except Exception:
-                        pass
+                    _run_on_ui_thread(win, win.hide)
 
         def sync_overlays() -> None:
             with sync_lock:
@@ -578,8 +671,20 @@ def run_windows_stage() -> None:
                 edit_mode = get_lyrics_edit_mode()
                 playing = bool(state["playing"])
                 locked = bool(state["locked"])
+                prev_style = str(state.get("widget_style", init_widget_style))
                 widget_style = str(s.get("nowPlayingWidget", "minimal_pill"))
                 state["widget_style"] = widget_style
+
+                if widget_style != prev_style and widget_style not in ("none", "off", ""):
+                    ihwnd = island_ref.get("hwnd") or _extract_hwnd(island_ref["win"])
+                    if ihwnd:
+                        clear_window_region_win32(ihwnd)
+                        nw, nh = get_widget_size(widget_style)
+                        p_w = int(round(nw * primary_scale))
+                        p_h = int(round(nh * primary_scale))
+                        spos = load_widget_pos(widget_style)
+                        cx, cy = _clamp_island_xy(int(spos["x"]), int(spos["y"]), p_w, p_h)
+                        move_resize_hwnd_win32(ihwnd, cx, cy, p_w, p_h)
 
                 enabled_set = {
                     str(m["name"])
@@ -601,6 +706,7 @@ def run_windows_stage() -> None:
                             click_through=not edit_mode,
                             no_activate=not edit_mode,
                             zorder="top",
+                            use_color_key=True,
                         )
 
                 edge_enabled = bool(s.get("edgeGlowEnabled", True)) and str(s.get("edgeGlowMode", "music_sync")) != "off"
@@ -617,6 +723,7 @@ def run_windows_stage() -> None:
                             click_through=True,
                             no_activate=True,
                             zorder="top",
+                            use_color_key=True,
                         )
 
                 stage_on = should_render_overlay(bool(s.get("stageModeEnabled", False)), playing, locked)
@@ -629,10 +736,11 @@ def run_windows_stage() -> None:
                             want_stage,
                             click_through=True,
                             no_activate=True,
-                            zorder="bottom",
+                            zorder="stage",
+                            use_color_key=False,
                         )
 
-                isl_on = (widget_style != "off") and not locked
+                isl_on = should_show_island(widget_style, locked)
                 _apply_overlay_entry(
                     island_ref,
                     isl_on,
@@ -648,7 +756,9 @@ def run_windows_stage() -> None:
                 hwnd = _extract_hwnd(entry["win"])
                 entry["hwnd"] = hwnd
                 if hwnd and use_color_key:
-                    entry["color_key_applied"] = apply_transparency_key_win32(hwnd)
+                    entry["color_key_applied"] = apply_transparency_key_win32(
+                        hwnd, color_key=TRANSPARENT_COLOR_KEY
+                    )
                 logger.info("WebView2 loaded (%s, hwnd=%s)", role, hwnd)
                 sync_overlays()
 
@@ -656,13 +766,12 @@ def run_windows_stage() -> None:
                 hwnd = _extract_hwnd(entry["win"]) or entry.get("hwnd")
                 entry["hwnd"] = hwnd
                 if hwnd and use_color_key and not entry.get("color_key_applied"):
-                    entry["color_key_applied"] = apply_transparency_key_win32(hwnd)
+                    entry["color_key_applied"] = apply_transparency_key_win32(
+                        hwnd, color_key=TRANSPARENT_COLOR_KEY
+                    )
                 if entry.get("desired_visible") is False:
                     entry["visible"] = False
-                    try:
-                        entry["win"].hide()
-                    except Exception:
-                        pass
+                    _run_on_ui_thread(entry["win"], entry["win"].hide)
 
             try:
                 entry["win"].events.loaded += _on_loaded
@@ -785,18 +894,29 @@ def run_windows_stage() -> None:
                 )
                 move_resize_hwnd_win32(hwnd, mon["x"] + rx, mon["y"] + ry, rw, rh)
 
-        def on_eval_js(js: str) -> None:
+        def _safe_eval(win: Any, js: str) -> None:
             try:
-                island_ref["win"].evaluate_js(js)
+                win.evaluate_js(js)
             except Exception:
                 pass
 
+        def on_eval_js(js: str) -> None:
+            targets = [
+                island_ref["win"],
+                preview_win,
+                *[e["win"] for e in lyrics_windows.values()],
+                *[e["win"] for e in edge_windows.values()],
+                *[e["win"] for e in stage_windows.values()],
+            ]
+            for win in targets:
+                _run_on_ui_thread(win, lambda w=win: _safe_eval(w, js))
+
         def open_preview() -> None:
-            try:
+            def _show() -> None:
                 preview_win.show()
                 preview_win.restore()
-            except Exception:
-                pass
+
+            _run_on_ui_thread(preview_win, _show)
 
         tray_ref: Dict[str, Any] = {"icon": None}
 
@@ -819,16 +939,13 @@ def run_windows_stage() -> None:
                 except Exception:
                     pass
             for win in [
-                preview_win,
-                island_win,
                 *[e["win"] for e in lyrics_windows.values()],
                 *[e["win"] for e in edge_windows.values()],
                 *[e["win"] for e in stage_windows.values()],
+                island_win,
+                preview_win,
             ]:
-                try:
-                    win.destroy()
-                except Exception:
-                    pass
+                _run_on_ui_thread(win, win.destroy)
 
         atexit.register(lambda: awake_ctrl.release())
 
@@ -948,54 +1065,56 @@ def run_windows_stage() -> None:
             sync_overlays()
 
             while not stop_event.is_set():
-                s = load_motion_settings()
                 try:
-                    st = ipc.get_state()
-                    if st and isinstance(st.get("track"), dict):
-                        cur_playing = bool(st["track"].get("playing", False))
-                    else:
+                    s = load_motion_settings()
+                    try:
+                        st = ipc.get_state()
+                        if st and isinstance(st.get("track"), dict):
+                            cur_playing = bool(st["track"].get("playing", False))
+                        else:
+                            cur_playing = False
+                    except Exception:
                         cur_playing = False
+                    cur_locked = is_windows_screen_locked()
+
+                    keep_awake = bool(s.get("keepScreenAwake", True))
+                    tick_power_state(awake_ctrl, keep_awake, cur_playing, cur_locked)
+
+                    now = time.monotonic()
+                    if now - last_fs_check >= 0.45:
+                        last_fs_check = now
+                        own = _all_own_hwnds()
+                        for m in monitors:
+                            mx, my, mw, mh = int(m["x"]), int(m["y"]), int(m["width"]), int(m["height"])
+                            cached_fs[m["name"]] = is_monitor_fullscreen_win32((mx, my, mx + mw, my + mh), own)
+
+                    state["playing"] = cur_playing
+                    state["locked"] = cur_locked
+                    state["fullscreen"] = dict(cached_fs)
+
+                    cur_key = (
+                        cur_playing,
+                        cur_locked,
+                        bool(s.get("lyricsOverlayEnabled", True)),
+                        get_lyrics_edit_mode(),
+                        bool(s.get("edgeGlowEnabled", True)),
+                        str(s.get("edgeGlowMode", "music_sync")),
+                        bool(s.get("edgeShowOverFullscreen", False)),
+                        bool(s.get("stageModeEnabled", False)),
+                        str(s.get("nowPlayingWidget", "minimal_pill")),
+                        str(s.get("monitorSelection", "all")),
+                        tuple(s.get("enabledMonitors") or []),
+                        tuple(sorted(cached_fs.items())),
+                    )
+                    if cur_key != last_key:
+                        last_key = cur_key
+                        sync_overlays()
+                    else:
+                        for entry in stage_windows.values():
+                            if entry["visible"] and entry["hwnd"]:
+                                set_window_zorder_win32(entry["hwnd"], "stage")
                 except Exception:
-                    cur_playing = False
-                cur_locked = is_windows_screen_locked()
-
-                keep_awake = bool(s.get("keepScreenAwake", True))
-                awake_ctrl.update(cur_playing and not cur_locked, keep_awake)
-                set_power_state(cur_playing, cur_locked, awake_ctrl.inhibited)
-
-                now = time.monotonic()
-                if now - last_fs_check >= 0.45:
-                    last_fs_check = now
-                    own = _all_own_hwnds()
-                    for m in monitors:
-                        mx, my, mw, mh = int(m["x"]), int(m["y"]), int(m["width"]), int(m["height"])
-                        cached_fs[m["name"]] = is_monitor_fullscreen_win32((mx, my, mx + mw, my + mh), own)
-
-                state["playing"] = cur_playing
-                state["locked"] = cur_locked
-                state["fullscreen"] = dict(cached_fs)
-
-                cur_key = (
-                    cur_playing,
-                    cur_locked,
-                    bool(s.get("lyricsOverlayEnabled", True)),
-                    get_lyrics_edit_mode(),
-                    bool(s.get("edgeGlowEnabled", True)),
-                    str(s.get("edgeGlowMode", "music_sync")),
-                    bool(s.get("edgeShowOverFullscreen", False)),
-                    bool(s.get("stageModeEnabled", False)),
-                    str(s.get("nowPlayingWidget", "minimal_pill")),
-                    str(s.get("monitorSelection", "all")),
-                    tuple(s.get("enabledMonitors") or []),
-                    tuple(sorted(cached_fs.items())),
-                )
-                if cur_key != last_key:
-                    last_key = cur_key
-                    sync_overlays()
-                else:
-                    for entry in stage_windows.values():
-                        if entry["visible"] and entry["hwnd"]:
-                            set_window_zorder_win32(entry["hwnd"], "bottom")
+                    logger.exception("Unhandled error in _watch_loop tick")
 
                 stop_event.wait(0.25)
 
