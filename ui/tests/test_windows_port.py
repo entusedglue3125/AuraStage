@@ -36,12 +36,17 @@ class WindowsPortTests(unittest.TestCase):
         self.assertTrue(ct & WS_EX_NOACTIVATE)
         self.assertFalse(ct & WS_EX_APPWINDOW)
 
+        # Transparent interactive overlays preserve WS_EX_LAYERED for LWA_COLORKEY while dropping WS_EX_TRANSPARENT
         interactive = compute_click_through_ex_style(ct, click_through=False, no_activate=False, tool_window=True)
-        # Interactive DWM-transparent WebView2 windows must NOT carry WS_EX_LAYERED or WS_EX_TRANSPARENT
-        self.assertFalse(interactive & WS_EX_LAYERED)
+        self.assertTrue(interactive & WS_EX_LAYERED)
         self.assertFalse(interactive & WS_EX_TRANSPARENT)
         self.assertFalse(interactive & WS_EX_NOACTIVATE)
         self.assertTrue(interactive & WS_EX_TOOLWINDOW)
+
+        # Solid windows (use_color_key=False, click_through=False) clear WS_EX_LAYERED
+        solid = compute_click_through_ex_style(ct, click_through=False, no_activate=False, tool_window=False, use_color_key=False)
+        self.assertFalse(solid & WS_EX_LAYERED)
+        self.assertFalse(solid & WS_EX_TRANSPARENT)
 
     def test_rect_covers_monitor(self) -> None:
         mon = (0, 0, 1920, 1080)

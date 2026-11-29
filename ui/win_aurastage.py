@@ -59,6 +59,7 @@ from ui.win32_compositor import (
     Win32DragController,
     Win32ScreenAwakeBackend,
     apply_click_through_win32,
+    apply_transparency_key_win32,
     enable_dpi_awareness_win32,
     enum_monitors_win32,
     get_hwnd_rect_win32,
@@ -338,7 +339,7 @@ def run_windows_stage() -> None:
             "fullscreen": {m["name"]: False for m in monitors},
             "widget_style": init_widget_style,
         }
-        sync_lock = threading.Lock()
+        sync_lock = threading.RLock()
         stop_event = threading.Event()
         drag_ctrl = Win32DragController()
         awake_ctrl = ScreenAwakeController(backend=Win32ScreenAwakeBackend())
@@ -369,6 +370,7 @@ def run_windows_stage() -> None:
             frameless=True,
             easy_drag=False,
             transparent=True,
+            background_color="#010001",
             on_top=True,
             focus=False,
             hidden=not show_island_on_start,
@@ -377,9 +379,14 @@ def run_windows_stage() -> None:
             "win": island_win,
             "hwnd": None,
             "visible": show_island_on_start,
+            "desired_visible": show_island_on_start,
             "loaded": False,
+            "color_key_applied": False,
         }
 
+        # Lazy-create fullscreen overlays ONLY when playback/edit/stage needs them
+        # so startup never spawns idle 1920x1080 transparent windows over the desktop.
+        monitors_by_name: Dict[str, Dict[str, Any]] = {str(m["name"]): m for m in monitors}
         lyrics_windows: Dict[str, Dict[str, Any]] = {}
         edge_windows: Dict[str, Dict[str, Any]] = {}
         stage_windows: Dict[str, Dict[str, Any]] = {}
@@ -387,7 +394,6 @@ def run_windows_stage() -> None:
 
         for m in monitors:
             mname = str(m["name"])
-            mscale = float(m.get("scale_factor", 1.0) or 1.0)
             mx, my, mw, mh = int(m["x"]), int(m["y"]), int(m["width"]), int(m["height"])
             pos = saved_lyrics.get(mname)
             if pos:
@@ -399,62 +405,72 @@ def run_windows_stage() -> None:
                     mw,
                     mh,
                 )
-                lx += mx
-                ly += my
             else:
-                lx, ly, lw, lh = mx, my, mw, mh
-
-            init_lyrics_meta[mname] = {"x": lx - mx, "y": ly - my, "w": lw, "h": lh}
-
-            lyr_win = webview.create_window(
-                f"AuraStage Lyrics ({mname})",
-                build_view_url(PORT, "lyrics", mname),
-                x=_to_logical(lx, mscale),
-                y=_to_logical(ly, mscale),
-                width=_to_logical(lw, mscale),
-                height=_to_logical(lh, mscale),
-                frameless=True,
-                easy_drag=False,
-                transparent=True,
-                on_top=True,
-                focus=False,
-                hidden=True,
-            )
-            lyrics_windows[mname] = {"win": lyr_win, "mon": m, "hwnd": None, "visible": False, "loaded": False}
-
-            edg_win = webview.create_window(
-                f"AuraStage Edge Glow ({mname})",
-                build_view_url(PORT, "edge", mname),
-                x=_to_logical(mx, mscale),
-                y=_to_logical(my, mscale),
-                width=_to_logical(mw, mscale),
-                height=_to_logical(mh, mscale),
-                frameless=True,
-                easy_drag=False,
-                transparent=True,
-                on_top=True,
-                focus=False,
-                hidden=True,
-            )
-            edge_windows[mname] = {"win": edg_win, "mon": m, "hwnd": None, "visible": False, "loaded": False}
-
-            stg_win = webview.create_window(
-                f"AuraStage Stage ({mname})",
-                build_view_url(PORT, "stage", mname),
-                x=_to_logical(mx, mscale),
-                y=_to_logical(my, mscale),
-                width=_to_logical(mw, mscale),
-                height=_to_logical(mh, mscale),
-                frameless=True,
-                easy_drag=False,
-                transparent=True,
-                on_top=False,
-                focus=False,
-                hidden=True,
-            )
-            stage_windows[mname] = {"win": stg_win, "mon": m, "hwnd": None, "visible": False, "loaded": False}
+                lx, ly, lw, lh = 0, 0, mw, mh
+            init_lyrics_meta[mname] = {"x": lx, "y": ly, "w": lw, "h": lh}
 
         set_lyrics_overlays(init_lyrics_meta)
+
+        def _ensure_overlay_window(kind: str, mname: str) -> Optional[Dict[str, Any]]:
+            m = monitors_by_name.get(mname)
+            if not m:
+                return None
+            store = {"lyrics": lyrics_windows, "edge": edge_windows, "stage": stage_windows}[kind]
+            if mname in store:
+                return store[mname]
+
+            mscale = float(m.get("scale_factor", 1.0) or 1.0)
+            mx, my, mw, mh = int(m["x"]), int(m["y"]), int(m["width"]), int(m["height"])
+            if kind == "lyrics":
+                cur_meta = load_lyrics_pos().get(mname) or init_lyrics_meta.get(mname) or {"x": 0, "y": 0, "w": mw, "h": mh}
+                rx, ry, rw, rh = clamp_lyrics_geometry(
+                    int(cur_meta["x"]),
+                    int(cur_meta["y"]),
+                    int(cur_meta["w"]),
+                    int(cur_meta["h"]),
+                    mw,
+                    mh,
+                )
+                wx, wy, ww, wh = mx + rx, my + ry, rw, rh
+                title = f"AuraStage Lyrics ({mname})"
+                on_top = True
+            elif kind == "edge":
+                wx, wy, ww, wh = mx, my, mw, mh
+                title = f"AuraStage Edge Glow ({mname})"
+                on_top = True
+            else:
+                wx, wy, ww, wh = mx, my, mw, mh
+                title = f"AuraStage Stage ({mname})"
+                on_top = False
+
+            logger.info("Creating lazy overlay %s for %s (%sx%s+%s+%s)", kind, mname, ww, wh, wx, wy)
+            win = webview.create_window(
+                title,
+                build_view_url(PORT, kind, mname),
+                x=_to_logical(wx, mscale),
+                y=_to_logical(wy, mscale),
+                width=_to_logical(ww, mscale),
+                height=_to_logical(wh, mscale),
+                frameless=True,
+                easy_drag=False,
+                transparent=True,
+                background_color="#010001",
+                on_top=on_top,
+                focus=False,
+                hidden=False,
+            )
+            entry: Dict[str, Any] = {
+                "win": win,
+                "mon": m,
+                "hwnd": None,
+                "visible": True,
+                "desired_visible": True,
+                "loaded": False,
+                "color_key_applied": False,
+            }
+            store[mname] = entry
+            _attach_loaded_handler(entry, f"{kind}:{mname}")
+            return entry
 
         def _on_preview_closing() -> bool:
             if state["quitting"]:
@@ -530,20 +546,21 @@ def run_windows_stage() -> None:
                     hwnd = entry.get("hwnd") or _extract_hwnd(win)
                     entry["hwnd"] = hwnd
                 if hwnd:
+                    if not entry.get("color_key_applied"):
+                        entry["color_key_applied"] = apply_transparency_key_win32(
+                            hwnd, getattr(win, "native", None)
+                        )
                     apply_click_through_win32(
                         hwnd,
                         click_through=click_through,
                         no_activate=no_activate,
                         tool_window=True,
+                        use_color_key=True,
                     )
                     set_window_zorder_win32(hwnd, zorder)
             else:
-                # EdgeChromium forces form.Show() during initial navigation on
-                # transparent=True windows even when created with hidden=True; ensure
-                # we call win.hide() whenever visible OR not yet synced after load.
-                if entry["visible"] or not entry.get("hidden_confirmed"):
+                if entry["visible"]:
                     entry["visible"] = False
-                    entry["hidden_confirmed"] = True
                     try:
                         win.hide()
                     except Exception:
@@ -571,37 +588,46 @@ def run_windows_stage() -> None:
                 }
 
                 lyrics_on = should_render_overlay(bool(s.get("lyricsOverlayEnabled", True)), playing, locked, edit_mode=edit_mode)
-                for mname, entry in lyrics_windows.items():
-                    _apply_overlay_entry(
-                        entry,
-                        lyrics_on and (mname in enabled_set),
-                        click_through=not edit_mode,
-                        no_activate=not edit_mode,
-                        zorder="top",
-                    )
+                for mname in monitors_by_name:
+                    want_lyr = lyrics_on and (mname in enabled_set)
+                    entry = _ensure_overlay_window("lyrics", mname) if want_lyr else lyrics_windows.get(mname)
+                    if entry is not None:
+                        _apply_overlay_entry(
+                            entry,
+                            want_lyr,
+                            click_through=not edit_mode,
+                            no_activate=not edit_mode,
+                            zorder="top",
+                        )
 
                 edge_enabled = bool(s.get("edgeGlowEnabled", True)) and str(s.get("edgeGlowMode", "music_sync")) != "off"
                 edge_base_on = should_render_overlay(edge_enabled, playing, locked)
                 show_over_fs = bool(s.get("edgeShowOverFullscreen", False))
-                for mname, entry in edge_windows.items():
+                for mname in monitors_by_name:
                     fs = bool(state["fullscreen"].get(mname, False))
-                    _apply_overlay_entry(
-                        entry,
-                        edge_base_on and (mname in enabled_set) and (show_over_fs or not fs),
-                        click_through=True,
-                        no_activate=True,
-                        zorder="top",
-                    )
+                    want_edge = edge_base_on and (mname in enabled_set) and (show_over_fs or not fs)
+                    entry = _ensure_overlay_window("edge", mname) if want_edge else edge_windows.get(mname)
+                    if entry is not None:
+                        _apply_overlay_entry(
+                            entry,
+                            want_edge,
+                            click_through=True,
+                            no_activate=True,
+                            zorder="top",
+                        )
 
                 stage_on = should_render_overlay(bool(s.get("stageModeEnabled", False)), playing, locked)
-                for mname, entry in stage_windows.items():
-                    _apply_overlay_entry(
-                        entry,
-                        stage_on and (mname in enabled_set),
-                        click_through=True,
-                        no_activate=True,
-                        zorder="bottom",
-                    )
+                for mname in monitors_by_name:
+                    want_stage = stage_on and (mname in enabled_set)
+                    entry = _ensure_overlay_window("stage", mname) if want_stage else stage_windows.get(mname)
+                    if entry is not None:
+                        _apply_overlay_entry(
+                            entry,
+                            want_stage,
+                            click_through=True,
+                            no_activate=True,
+                            zorder="bottom",
+                        )
 
                 isl_on = (widget_style != "off") and not locked
                 _apply_overlay_entry(
@@ -615,13 +641,22 @@ def run_windows_stage() -> None:
         def _attach_loaded_handler(entry: Dict[str, Any], role: str) -> None:
             def _on_loaded() -> None:
                 entry["loaded"] = True
-                entry["hidden_confirmed"] = False
-                entry["hwnd"] = _extract_hwnd(entry["win"])
-                logger.info("WebView2 loaded (%s, hwnd=%s)", role, entry["hwnd"])
+                hwnd = _extract_hwnd(entry["win"])
+                entry["hwnd"] = hwnd
+                if hwnd:
+                    entry["color_key_applied"] = apply_transparency_key_win32(
+                        hwnd, getattr(entry["win"], "native", None)
+                    )
+                logger.info("WebView2 loaded (%s, hwnd=%s)", role, hwnd)
                 sync_overlays()
 
             def _on_shown() -> None:
-                entry["hwnd"] = entry.get("hwnd") or _extract_hwnd(entry["win"])
+                hwnd = entry.get("hwnd") or _extract_hwnd(entry["win"])
+                entry["hwnd"] = hwnd
+                if hwnd and not entry.get("color_key_applied"):
+                    entry["color_key_applied"] = apply_transparency_key_win32(
+                        hwnd, getattr(entry["win"], "native", None)
+                    )
                 if entry.get("desired_visible") is False:
                     entry["visible"] = False
                     try:
@@ -636,12 +671,6 @@ def run_windows_stage() -> None:
                 pass
 
         _attach_loaded_handler(island_ref, "island")
-        for mname, entry in lyrics_windows.items():
-            _attach_loaded_handler(entry, f"lyrics:{mname}")
-        for mname, entry in edge_windows.items():
-            _attach_loaded_handler(entry, f"edge:{mname}")
-        for mname, entry in stage_windows.items():
-            _attach_loaded_handler(entry, f"stage:{mname}")
 
         # Register bridge callbacks
         def on_island_move(x: int, y: int) -> None:

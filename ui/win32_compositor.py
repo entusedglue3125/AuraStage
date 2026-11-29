@@ -37,7 +37,10 @@ SW_HIDE = 0
 SW_SHOWNOACTIVATE = 4
 SW_SHOW = 5
 
+LWA_COLORKEY = 0x00000001
 LWA_ALPHA = 0x00000002
+TRANSPARENT_COLOR_KEY = 0x00010001  # RGB(1, 0, 1) in COLORREF (0x00BBGGRR)
+DWM_BB_ENABLE = 0x00000001
 
 VK_LBUTTON = 0x01
 DESKTOP_SWITCHDESKTOP = 0x0100
@@ -55,21 +58,26 @@ def compute_click_through_ex_style(
     *,
     no_activate: bool = True,
     tool_window: bool = True,
+    use_color_key: bool = True,
 ) -> int:
     """Compute the updated Win32 WS_EX_* bitmask for an overlay window.
 
-    Interactive DWM-transparent WebView2 windows must NOT retain WS_EX_LAYERED
-    (otherwise Windows renders them at alpha=0 when SetLayeredWindowAttributes
-    is not active). Click-through overlays enable both WS_EX_LAYERED and
-    WS_EX_TRANSPARENT paired with LWA_ALPHA=255.
+    When `use_color_key` or `click_through` is True, keeps `WS_EX_LAYERED`
+    enabled alongside LWA_COLORKEY (`TRANSPARENT_COLOR_KEY`) so transparent
+    areas remain punched out on Windows 10/11 while toggling only
+    `WS_EX_TRANSPARENT` for mouse click-through.
     """
     style = int(current_style)
     if tool_window:
         style = (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
-    if click_through:
-        style |= WS_EX_LAYERED | WS_EX_TRANSPARENT
+    if click_through or use_color_key:
+        style |= WS_EX_LAYERED
     else:
-        style &= ~(WS_EX_LAYERED | WS_EX_TRANSPARENT)
+        style &= ~WS_EX_LAYERED
+    if click_through:
+        style |= WS_EX_TRANSPARENT
+    else:
+        style &= ~WS_EX_TRANSPARENT
     if no_activate:
         style |= WS_EX_NOACTIVATE
     else:
@@ -214,12 +222,65 @@ def enum_monitors_win32() -> list[Dict[str, Any]]:
     return monitors
 
 
+def apply_transparency_key_win32(hwnd: int, native_form: Any = None) -> bool:
+    """Switch a pywebview WinForms WebView2 window from DWM blur-behind to LWA_COLORKEY.
+
+    On Windows 11, DwmEnableBlurBehindWindow renders `#181818`/`#242424` frosted
+    backdrops behind transparent WebView2 surfaces on many GPU drivers. Setting
+    WinForms BackColor/TransparencyKey to `#010001` (`TRANSPARENT_COLOR_KEY`)
+    and disabling DwmEnableBlurBehindWindow punches all alpha=0 background
+    pixels 100% transparent and click-through cleanly.
+    """
+    if not _is_windows() or not hwnd:
+        return False
+    try:
+        class _DWM_BLURBEHIND(ctypes.Structure):
+            _fields_ = [
+                ("dwFlags", ctypes.c_uint),
+                ("fEnable", ctypes.c_int),
+                ("hRgnBlur", ctypes.c_void_p),
+                ("fTransitionOnMaximized", ctypes.c_int),
+            ]
+
+        dwmapi = getattr(ctypes.windll, "dwmapi", None)
+        if dwmapi is not None:
+            bb = _DWM_BLURBEHIND(dwFlags=DWM_BB_ENABLE, fEnable=0, hRgnBlur=None, fTransitionOnMaximized=0)
+            dwmapi.DwmEnableBlurBehindWindow(ctypes.c_void_p(hwnd), ctypes.byref(bb))
+
+        if native_form is not None:
+            try:
+                from System import Action  # type: ignore
+                from System.Drawing import Color  # type: ignore
+
+                def _set_form_key() -> None:
+                    key = Color.FromArgb(255, 1, 0, 1)
+                    native_form.AllowTransparency = True
+                    native_form.BackColor = key
+                    native_form.TransparencyKey = key
+
+                if getattr(native_form, "InvokeRequired", False):
+                    native_form.Invoke(Action(_set_form_key))
+                else:
+                    _set_form_key()
+            except Exception:
+                pass
+
+        user32 = ctypes.windll.user32
+        current = _get_window_long_ptr(user32, hwnd, GWL_EXSTYLE)
+        _set_window_long_ptr(user32, hwnd, GWL_EXSTYLE, current | WS_EX_LAYERED)
+        user32.SetLayeredWindowAttributes(ctypes.c_void_p(hwnd), TRANSPARENT_COLOR_KEY, 0, LWA_COLORKEY)
+        return True
+    except Exception:
+        return False
+
+
 def apply_click_through_win32(
     hwnd: int,
     click_through: bool,
     *,
     no_activate: bool = True,
     tool_window: bool = True,
+    use_color_key: bool = True,
 ) -> bool:
     """Toggle WS_EX_TRANSPARENT (click-through) on a Win32 HWND."""
     if not _is_windows() or not hwnd:
@@ -232,12 +293,11 @@ def apply_click_through_win32(
             click_through,
             no_activate=no_activate,
             tool_window=tool_window,
+            use_color_key=use_color_key,
         )
         _set_window_long_ptr(user32, hwnd, GWL_EXSTYLE, updated)
-        if click_through:
-            # Ensure a newly layered click-through window has full alpha visibility
-            # instead of defaulting to bAlpha=0 (completely invisible).
-            user32.SetLayeredWindowAttributes(ctypes.c_void_p(hwnd), 0, 255, LWA_ALPHA)
+        if click_through or use_color_key:
+            user32.SetLayeredWindowAttributes(ctypes.c_void_p(hwnd), TRANSPARENT_COLOR_KEY, 0, LWA_COLORKEY)
         user32.SetWindowPos(
             ctypes.c_void_p(hwnd),
             None,

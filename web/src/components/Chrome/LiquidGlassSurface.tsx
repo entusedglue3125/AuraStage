@@ -158,6 +158,10 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       ? 'active:scale-[0.985] transition-transform duration-150 ease-out'
       : '';
 
+  const isWindowsHost =
+    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
+  const omitOuterShadow = variant === 'standalone' && isWindowsHost;
+
   return (
     <div
       ref={hostRef}
@@ -170,7 +174,9 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         borderRadius: `${cornerRadius}px`,
         boxShadow:
           style?.boxShadow ||
-          '0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.08)',
+          (omitOuterShadow
+            ? 'inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.08)'
+            : '0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.08)'),
         ...style,
       }}
     >
