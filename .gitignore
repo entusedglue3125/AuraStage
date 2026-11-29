@@ -25,3 +25,9 @@ build/
 # Runtime sockets & PID
 *.sock
 *.pid
+
+# Windows packaging build/cache outputs
+windows/prereqs/
+windows/build/
+windows/spec/
+windows/dist/

@@ -1,12 +1,14 @@
 <#
 .SYNOPSIS
-Builds the portable AuraStage Windows bundle and GUI installer (AuraStage-Setup-x64.exe).
+Builds the portable AuraStage Windows bundle and GUI installer (AuraStage-Setup-x64.exe)
+with bundled runtime prerequisites (WebView2 Runtime + VC++ 2015-2022 x64).
 #>
 [CmdletBinding()]
 param(
     [switch]$SkipWebBuild,
     [switch]$SkipRustBuild,
     [switch]$SkipInstaller,
+    [switch]$SkipPrereqs,
     [string]$OutputDir = ""
 )
 
@@ -106,7 +108,28 @@ Copy-Item -Force $DaemonExe (Join-Path $BundleDir "aurastaged.exe")
 Write-Host "`nPortable bundle ready: $BundleDir\AuraStage.exe" -ForegroundColor Green
 
 if (-not $SkipInstaller) {
-    Write-Host "`n[5/5] Building Windows Installer (AuraStage-Setup-x64.exe)..." -ForegroundColor Yellow
+    $PrereqsDir = Join-Path $PSScriptRoot "prereqs"
+    if (-not $SkipPrereqs) {
+        Write-Host "`n[5/6] Downloading Microsoft prerequisite installers into $PrereqsDir..." -ForegroundColor Yellow
+        New-Item -ItemType Directory -Force -Path $PrereqsDir | Out-Null
+
+        $PrereqUrls = @{
+            "MicrosoftEdgeWebView2Setup.exe" = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+            "vc_redist.x64.exe"              = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+        }
+
+        foreach ($Name in $PrereqUrls.Keys) {
+            $Target = Join-Path $PrereqsDir $Name
+            if (-not (Test-Path $Target) -or ((Get-Item $Target).Length -lt 102400)) {
+                Write-Host "  Fetching $Name..."
+                Invoke-WebRequest -Uri $PrereqUrls[$Name] -OutFile $Target -UseBasicParsing
+            } else {
+                Write-Host "  Using cached $Name"
+            }
+        }
+    }
+
+    Write-Host "`n[6/6] Building Windows Installer (AuraStage-Setup-x64.exe)..." -ForegroundColor Yellow
     $IsccCandidates = @(
         (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -119,7 +142,7 @@ if (-not $SkipInstaller) {
         throw "Inno Setup (ISCC.exe) not found. Install Inno Setup 6 (`winget install JRSoftware.InnoSetup`) or pass -SkipInstaller."
     }
 
-    & $Iscc "/DBundleDir=$BundleDir" "/O$OutputDir" (Join-Path $PSScriptRoot "installer.iss")
+    & $Iscc "/DBundleDir=$BundleDir" "/DPrereqsDir=$PrereqsDir" "/O$OutputDir" (Join-Path $PSScriptRoot "installer.iss")
     if ($LASTEXITCODE -ne 0) {
         throw "ISCC.exe exited with code $LASTEXITCODE"
     }

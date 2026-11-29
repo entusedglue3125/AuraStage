@@ -173,9 +173,9 @@ The compiled AppImage bundle will be generated in `dist/AuraStage-x86_64.AppImag
 
 AuraStage also runs natively on Windows 10/11 using **Edge WebView2 (`pywebview`)**, **Win32 layered click-through overlays**, **SMTC (`Windows.Media.Control`)**, **WASAPI loopback FFT**, and local TCP IPC (`127.0.0.1:8766`).
 
-**Prerequisites (Windows)**:
-- Windows 10 (1809+) or Windows 11 with Microsoft Edge WebView2 Runtime (preinstalled on Windows 11)
-- Rust toolchain (`rustup`), Node.js 20+, Python 3.11+, and Inno Setup 6 (`winget install JRSoftware.InnoSetup`) for the graphical installer
+**Prerequisites**:
+- **End Users (`AuraStage-Setup-x64.exe`)**: None required manually — the Windows Setup installer bundles and automatically installs **Microsoft Visual C++ 2015-2022 Redistributable (x64)** and **Microsoft Edge WebView2 Runtime** if missing on Windows 10/11.
+- **Building from Source on Windows**: Rust toolchain (`rustup`), Node.js 20+, Python 3.11+, and Inno Setup 6 (`winget install JRSoftware.InnoSetup`) for the graphical installer.
 
 **Build & Install (PowerShell)**:
 ```powershell
