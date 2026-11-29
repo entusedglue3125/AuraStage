@@ -9,13 +9,16 @@ from __future__ import annotations
 import ctypes
 import os
 import subprocess
+import sys
 import threading
 import time
 from typing import Any, Dict, Iterable, List, Optional, Protocol, Sequence
 
 
 def detect_session_type(env: Optional[Dict[str, str]] = None) -> str:
-    """Return 'wayland', 'xwayland', or 'x11' from session environment variables."""
+    """Return 'windows', 'wayland', 'xwayland', or 'x11' from environment/platform."""
+    if env is None and sys.platform == "win32":
+        return "windows"
     src = env if env is not None else os.environ
     xdg = (src.get("XDG_SESSION_TYPE") or "").strip().lower()
     wayland_disp = (src.get("WAYLAND_DISPLAY") or "").strip()
@@ -53,9 +56,16 @@ def filter_enabled_monitors(
     return mon_list
 
 
-def should_render_overlay(layer_enabled: bool, is_playing: bool, screen_locked: bool) -> bool:
-    """Gate overlay animation/rendering strictly to active unlocked playback."""
-    return bool(layer_enabled) and bool(is_playing) and not bool(screen_locked)
+def should_render_overlay(
+    layer_enabled: bool,
+    is_playing: bool,
+    screen_locked: bool,
+    edit_mode: bool = False,
+) -> bool:
+    """Gate overlay animation/rendering to active unlocked playback (or active edit mode)."""
+    if not bool(layer_enabled) or bool(screen_locked):
+        return False
+    return bool(is_playing) or bool(edit_mode)
 
 
 def configure_no_focus_window(gtk_win: Any) -> None:
@@ -135,6 +145,72 @@ def apply_empty_gdk_input_region(gtk_win: Any, cairo_mod: Any) -> None:
             surf.set_input_region(cairo_mod.Region())
     except Exception:
         pass
+
+
+def apply_full_gdk_input_region(gtk_win: Any, cairo_mod: Any, width: int, height: int) -> None:
+    """Restore a GDK4 Cairo input region covering the window so drag/resize events arrive."""
+    try:
+        surf = gtk_win.get_surface()
+        if surf and hasattr(surf, "set_input_region"):
+            rect = cairo_mod.RectangleInt(0, 0, max(1, int(width)), max(1, int(height)))
+            surf.set_input_region(cairo_mod.Region(rect))
+    except Exception:
+        pass
+
+
+def clear_x11_input_shape(x11: Any, xfixes: Any, disp: Any, xid: int) -> None:
+    """Reset X11 ShapeInput region to None (0) so the window accepts pointer drag/resize."""
+    if not (x11 and xfixes and disp and xid):
+        return
+    try:
+        ShapeInput = 2
+        xfixes.XFixesSetWindowShapeRegion(disp, xid, ShapeInput, 0, 0, 0)
+        x11.XFlush(disp)
+    except Exception:
+        pass
+
+
+def update_wayland_layer_shell_geometry(
+    gtk_win: Any,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    fullscreen: bool = False,
+    monitor_x: int = 0,
+    monitor_y: int = 0,
+) -> bool:
+    """Position and size a Gtk4LayerShell overlay surface on Wayland."""
+    try:
+        import gi
+
+        gi.require_version("Gtk4LayerShell", "1.0")
+        from gi.repository import Gtk4LayerShell  # type: ignore
+
+        if not Gtk4LayerShell.is_layer_window(gtk_win):
+            return False
+        E = Gtk4LayerShell.Edge
+        rel_x = max(0, int(x) - int(monitor_x))
+        rel_y = max(0, int(y) - int(monitor_y))
+        tw = max(300, int(w))
+        th = max(160, int(h))
+        if fullscreen:
+            for edge in (E.TOP, E.BOTTOM, E.LEFT, E.RIGHT):
+                Gtk4LayerShell.set_anchor(gtk_win, edge, True)
+            Gtk4LayerShell.set_margin(gtk_win, E.LEFT, 0)
+            Gtk4LayerShell.set_margin(gtk_win, E.TOP, rel_y)
+        else:
+            Gtk4LayerShell.set_anchor(gtk_win, E.TOP, True)
+            Gtk4LayerShell.set_anchor(gtk_win, E.LEFT, True)
+            Gtk4LayerShell.set_anchor(gtk_win, E.RIGHT, False)
+            Gtk4LayerShell.set_anchor(gtk_win, E.BOTTOM, False)
+            Gtk4LayerShell.set_margin(gtk_win, E.LEFT, rel_x)
+            Gtk4LayerShell.set_margin(gtk_win, E.TOP, rel_y)
+        gtk_win.set_size_request(tw, th)
+        gtk_win.set_default_size(tw, th)
+        return True
+    except Exception:
+        return False
 
 
 class _XSetWinAttrsOverride(ctypes.Structure):

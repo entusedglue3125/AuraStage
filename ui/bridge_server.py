@@ -13,6 +13,7 @@ import http.server
 import json
 import os
 import socketserver
+import sys
 import threading
 import time
 import urllib.parse
@@ -20,17 +21,27 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from ui.ipc_client import AuraStageIpcClient
 
 PORT = 8765
+_FROZEN_DIST = (
+    os.path.join(getattr(sys, "_MEIPASS", ""), "web", "dist")
+    if getattr(sys, "frozen", False)
+    else ""
+)
 DEV_DIST = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "web", "dist"))
 INSTALL_DIST = os.path.expanduser("~/.local/share/aurastage/web/dist")
 ENV_DIST = os.environ.get("AURASTAGE_DIST_DIR")
 if ENV_DIST and os.path.exists(ENV_DIST):
     DIST_DIR = ENV_DIST
+elif _FROZEN_DIST and os.path.exists(_FROZEN_DIST):
+    DIST_DIR = _FROZEN_DIST
 elif os.path.exists(DEV_DIST):
     DIST_DIR = DEV_DIST
 else:
     DIST_DIR = INSTALL_DIST
 
-CONFIG_DIR = os.path.expanduser("~/.config/aurastage")
+if sys.platform == "win32":
+    CONFIG_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "aurastage")
+else:
+    CONFIG_DIR = os.path.expanduser("~/.config/aurastage")
 os.makedirs(CONFIG_DIR, exist_ok=True)
 ISLAND_CONFIG = os.path.join(CONFIG_DIR, "island.json")
 MOTION_SETTINGS_FILE = os.path.join(CONFIG_DIR, "motion_settings.json")
@@ -577,6 +588,10 @@ class X11DisplayManager:
         self._init_xlib()
 
     def _init_xlib(self):
+        if os.name == "nt":
+            self._disp = None
+            self._x11 = None
+            return
         try:
             self._x11 = ctypes.CDLL("libX11.so.6")
             self._x11.XInitThreads()
@@ -590,6 +605,10 @@ class X11DisplayManager:
             self._x11.XMoveWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int]
             self._x11.XResizeWindow.restype = ctypes.c_int
             self._x11.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
+            self._x11.XMoveResizeWindow.restype = ctypes.c_int
+            self._x11.XMoveResizeWindow.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint
+            ]
             self._x11.XDefaultScreen.restype = ctypes.c_int
             self._x11.XDefaultScreen.argtypes = [ctypes.c_void_p]
             self._x11.XDisplayWidth.restype = ctypes.c_int
@@ -807,6 +826,171 @@ class X11DisplayManager:
     def start_window_drag(self, xid: int, root_x: int, root_y: int):
         self.start_server_drag_loop(xid, root_x, root_y)
 
+    def start_override_drag_loop(
+        self,
+        xid: int,
+        orig_x: int,
+        orig_y: int,
+        win_w: int,
+        win_h: int,
+        on_step: Optional[Callable[[int, int], None]] = None,
+        on_done: Optional[Callable[[int, int], None]] = None,
+    ) -> bool:
+        """Hardware-pointer drag loop for override_redirect X11 windows (zero WebKit lag)."""
+        if getattr(self, "_is_dragging", False) or not self._x11 or not xid:
+            return False
+        self._is_dragging = True
+
+        def _worker():
+            drag_disp = None
+            last_x, last_y = int(orig_x), int(orig_y)
+            try:
+                drag_disp = self._x11.XOpenDisplay(None)
+                if not drag_disp:
+                    return
+                root = self._x11.XDefaultRootWindow(drag_disp)
+                root_ret, child_ret = ctypes.c_ulong(), ctypes.c_ulong()
+                rx0, ry0 = ctypes.c_int(), ctypes.c_int()
+                rx, ry = ctypes.c_int(), ctypes.c_int()
+                wx, wy = ctypes.c_int(), ctypes.c_int()
+                mask = ctypes.c_uint()
+
+                self._x11.XQueryPointer(
+                    drag_disp, root,
+                    ctypes.byref(root_ret), ctypes.byref(child_ret),
+                    ctypes.byref(rx0), ctypes.byref(ry0),
+                    ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(mask),
+                )
+                start_rx, start_ry = rx0.value, ry0.value
+                max_x = max(200, self.screen_width - 100)
+                max_y = max(200, self.screen_height - 60)
+                min_x = -max(0, int(win_w) - 100)
+
+                start_ts = time.time()
+                while getattr(self, "_is_dragging", False) and (time.time() - start_ts < 45.0):
+                    time.sleep(0.008)
+                    self._x11.XQueryPointer(
+                        drag_disp, root,
+                        ctypes.byref(root_ret), ctypes.byref(child_ret),
+                        ctypes.byref(rx), ctypes.byref(ry),
+                        ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(mask),
+                    )
+                    if not (mask.value & (1 << 8)):
+                        break
+                    nx = max(min_x, min(max_x, int(orig_x) + (rx.value - start_rx)))
+                    ny = max(0, min(max_y, int(orig_y) + (ry.value - start_ry)))
+                    if nx != last_x or ny != last_y:
+                        self._x11.XMoveWindow(drag_disp, ctypes.c_ulong(xid), ctypes.c_int(nx), ctypes.c_int(ny))
+                        self._x11.XFlush(drag_disp)
+                        last_x, last_y = nx, ny
+                        if on_step:
+                            on_step(nx, ny)
+            except Exception:
+                pass
+            finally:
+                self._is_dragging = False
+                if drag_disp and self._x11:
+                    try:
+                        self._x11.XCloseDisplay(drag_disp)
+                    except Exception:
+                        pass
+                if on_done:
+                    on_done(last_x, last_y)
+
+        threading.Thread(target=_worker, daemon=True, name="AuraStageLyricsDrag").start()
+        return True
+
+    def start_override_resize_loop(
+        self,
+        xid: int,
+        edge: str,
+        orig_x: int,
+        orig_y: int,
+        orig_w: int,
+        orig_h: int,
+        min_w: int = 300,
+        min_h: int = 160,
+        on_step: Optional[Callable[[int, int, int, int], None]] = None,
+        on_done: Optional[Callable[[int, int, int, int], None]] = None,
+    ) -> bool:
+        """Hardware-pointer 8-edge resize loop for override_redirect X11 windows."""
+        if getattr(self, "_is_dragging", False) or not self._x11 or not xid:
+            return False
+        self._is_dragging = True
+
+        def _worker():
+            drag_disp = None
+            last_rect = (int(orig_x), int(orig_y), int(orig_w), int(orig_h))
+            last_gtk_sync = 0.0
+            try:
+                drag_disp = self._x11.XOpenDisplay(None)
+                if not drag_disp:
+                    return
+                root = self._x11.XDefaultRootWindow(drag_disp)
+                root_ret, child_ret = ctypes.c_ulong(), ctypes.c_ulong()
+                rx0, ry0 = ctypes.c_int(), ctypes.c_int()
+                rx, ry = ctypes.c_int(), ctypes.c_int()
+                wx, wy = ctypes.c_int(), ctypes.c_int()
+                mask = ctypes.c_uint()
+
+                self._x11.XQueryPointer(
+                    drag_disp, root,
+                    ctypes.byref(root_ret), ctypes.byref(child_ret),
+                    ctypes.byref(rx0), ctypes.byref(ry0),
+                    ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(mask),
+                )
+                start_rx, start_ry = rx0.value, ry0.value
+
+                start_ts = time.time()
+                while getattr(self, "_is_dragging", False) and (time.time() - start_ts < 45.0):
+                    time.sleep(0.008)
+                    self._x11.XQueryPointer(
+                        drag_disp, root,
+                        ctypes.byref(root_ret), ctypes.byref(child_ret),
+                        ctypes.byref(rx), ctypes.byref(ry),
+                        ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(mask),
+                    )
+                    if not (mask.value & (1 << 8)):
+                        break
+
+                    dx = rx.value - start_rx
+                    dy = ry.value - start_ry
+                    nx, ny, nw, nh = compute_resized_rect(
+                        orig_x, orig_y, orig_w, orig_h,
+                        edge, dx, dy,
+                        self.screen_width, self.screen_height,
+                        min_w, min_h,
+                    )
+                    if (nx, ny, nw, nh) != last_rect:
+                        self._x11.XMoveResizeWindow(
+                            drag_disp,
+                            ctypes.c_ulong(xid),
+                            ctypes.c_int(nx),
+                            ctypes.c_int(ny),
+                            ctypes.c_uint(nw),
+                            ctypes.c_uint(nh),
+                        )
+                        self._x11.XFlush(drag_disp)
+                        last_rect = (nx, ny, nw, nh)
+                        now = time.monotonic()
+                        if on_step and (now - last_gtk_sync >= 0.032):
+                            last_gtk_sync = now
+                            on_step(nx, ny, nw, nh)
+            except Exception:
+                pass
+            finally:
+                self._is_dragging = False
+                if drag_disp and self._x11:
+                    try:
+                        self._x11.XCloseDisplay(drag_disp)
+                    except Exception:
+                        pass
+                if on_done:
+                    on_done(*last_rect)
+
+        threading.Thread(target=_worker, daemon=True, name="AuraStageLyricsResize").start()
+        return True
+
     def get_window_root_pos(self, xid: int) -> Optional[Tuple[int, int]]:
         with self._lock:
             if not self._disp or not self._x11 or not xid:
@@ -902,6 +1086,34 @@ _x11_worker.start()
 
 _primary_monitor_geo: Dict[str, int] = {"x": 1920, "y": 0, "w": 1920, "h": 1080}
 
+WIDGET_GEOMETRIES: Dict[str, Tuple[int, int]] = {
+    "top_island": (320, 76),
+    "minimal_pill": (640, 78),
+    "vinyl_corner": (360, 114),
+    "none": (320, 76),
+}
+
+
+def get_widget_size(widget_style: Optional[str] = None) -> Tuple[int, int]:
+    """Return the standalone window (width, height) for a Now Playing widget style."""
+    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
+    return WIDGET_GEOMETRIES.get(style, WIDGET_GEOMETRIES["minimal_pill"])
+
+
+def get_default_widget_pos(widget_style: Optional[str] = None) -> Dict[str, int]:
+    """Return the default primary-monitor coordinates for a Now Playing widget style."""
+    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
+    px = _primary_monitor_geo.get("x", 0)
+    py = _primary_monitor_geo.get("y", 0)
+    pw = _primary_monitor_geo.get("w", 1920)
+    ph = _primary_monitor_geo.get("h", 1080)
+    w, h = get_widget_size(style)
+    if style == "minimal_pill":
+        return {"x": px + max(0, (pw - w) // 2), "y": py + max(14, ph - h - 24)}
+    if style == "vinyl_corner":
+        return {"x": px + 24, "y": py + max(14, ph - h - 24)}
+    return {"x": px + max(0, (pw - w) // 2), "y": py + 14}
+
 
 def set_primary_display_geometry(x: int, y: int, w: int, h: int):
     """Register primary display bounds so reset and centering stay anchored correctly."""
@@ -912,18 +1124,27 @@ def set_primary_display_geometry(x: int, y: int, w: int, h: int):
             _island_pos = load_island_pos()
 
 
-def load_island_pos():
+def load_widget_pos(widget_style: Optional[str] = None) -> Dict[str, int]:
+    """Load saved coordinates for the given widget style, or fall back to its canonical anchor."""
+    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
     try:
         if os.path.exists(ISLAND_CONFIG):
             with open(ISLAND_CONFIG, "r") as f:
                 d = json.load(f)
-                if "x" in d and "y" in d and int(d["x"]) >= 0 and int(d["y"]) >= 0:
+                widgets = d.get("widgets")
+                if isinstance(widgets, dict) and isinstance(widgets.get(style), dict):
+                    wp = widgets[style]
+                    if "x" in wp and "y" in wp and int(wp["x"]) >= 0 and int(wp["y"]) >= 0:
+                        return {"x": int(wp["x"]), "y": int(wp["y"])}
+                if style == "top_island" and "x" in d and "y" in d and int(d["x"]) >= 0 and int(d["y"]) >= 0:
                     return {"x": int(d["x"]), "y": int(d["y"])}
     except Exception:
         pass
-    px = _primary_monitor_geo.get("x", 1920)
-    pw = _primary_monitor_geo.get("w", 1920)
-    return {"x": px + max(0, (pw - 320) // 2), "y": 14}
+    return get_default_widget_pos(style)
+
+
+def load_island_pos():
+    return load_widget_pos()
 
 
 _pos_lock = threading.RLock()
@@ -932,6 +1153,34 @@ _island_pos = load_island_pos()
 _callbacks_lock = threading.RLock()
 _resize_callbacks: List[Callable[[int, int], None]] = []
 _eval_callbacks: List[Callable[[str], None]] = []
+_island_move_callbacks: List[Callable[[int, int], None]] = []
+_island_drag_callbacks: List[Callable[[int, int], None]] = []
+_lyrics_drag_callbacks: List[Callable[[Optional[str]], bool]] = []
+_lyrics_resize_drag_callbacks: List[Callable[[str, Optional[str]], bool]] = []
+
+
+def register_island_move_callback(cb: Callable[[int, int], None]):
+    with _callbacks_lock:
+        if cb not in _island_move_callbacks:
+            _island_move_callbacks.append(cb)
+
+
+def register_island_drag_callback(cb: Callable[[int, int], None]):
+    with _callbacks_lock:
+        if cb not in _island_drag_callbacks:
+            _island_drag_callbacks.append(cb)
+
+
+def register_lyrics_drag_callback(cb: Callable[[Optional[str]], bool]):
+    with _callbacks_lock:
+        if cb not in _lyrics_drag_callbacks:
+            _lyrics_drag_callbacks.append(cb)
+
+
+def register_lyrics_resize_drag_callback(cb: Callable[[str, Optional[str]], bool]):
+    with _callbacks_lock:
+        if cb not in _lyrics_resize_drag_callbacks:
+            _lyrics_resize_drag_callbacks.append(cb)
 
 
 def register_resize_callback(cb: Callable[[int, int], None]):
@@ -958,33 +1207,54 @@ def eval_island_js(script: str):
             pass
 
 
-_last_persisted_pos: Dict[str, int] = {"x": -1, "y": -1}
+_last_persisted_pos: Dict[str, Tuple[int, int]] = {}
 
 
-def save_island_pos(pos=None):
+def save_island_pos(pos=None, widget_style: Optional[str] = None):
     global _island_pos, _pos_lock, _island_xid, _x11_mgr, _last_persisted_pos
     if _x11_mgr:
         _x11_mgr._is_dragging = False
+    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
     with _pos_lock:
         if pos is not None:
-            target = dict(pos)
-            _island_pos["x"] = int(pos.get("x", _island_pos.get("x", 2720)))
-            _island_pos["y"] = int(pos.get("y", _island_pos.get("y", 14)))
+            target = {"x": int(pos.get("x", _island_pos.get("x", 0))), "y": int(pos.get("y", _island_pos.get("y", 14)))}
+            _island_pos["x"] = target["x"]
+            _island_pos["y"] = target["y"]
         else:
             if _island_xid and _x11_mgr:
                 live = _x11_mgr.get_window_root_pos(_island_xid)
                 if live and (live[0] >= 0 and live[1] >= 0):
                     _island_pos["x"], _island_pos["y"] = live
-            target = dict(_island_pos)
+            target = {"x": int(_island_pos.get("x", 0)), "y": int(_island_pos.get("y", 14))}
 
-        if target.get("x") == _last_persisted_pos.get("x") and target.get("y") == _last_persisted_pos.get("y"):
+        coord = (target["x"], target["y"])
+        if _last_persisted_pos.get(style) == coord:
             return
-        _last_persisted_pos = dict(target)
+        _last_persisted_pos[style] = coord
+
+    existing: Dict[str, Any] = {}
+    try:
+        if os.path.exists(ISLAND_CONFIG):
+            with open(ISLAND_CONFIG, "r") as f:
+                loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    existing = loaded
+    except Exception:
+        existing = {}
+
+    widgets = existing.get("widgets")
+    if not isinstance(widgets, dict):
+        widgets = {}
+    widgets[style] = target
+    existing["widgets"] = widgets
+    if style == "top_island":
+        existing["x"] = target["x"]
+        existing["y"] = target["y"]
 
     tmp_file = ISLAND_CONFIG + ".tmp"
     try:
         with open(tmp_file, "w") as f:
-            json.dump(target, f)
+            json.dump(existing, f)
         os.replace(tmp_file, ISLAND_CONFIG)
     except Exception:
         if os.path.exists(tmp_file):
@@ -1019,15 +1289,21 @@ def start_island_window_drag(screen_x: int, screen_y: int):
     global _island_xid, _x11_mgr, _pos_lock
     with _pos_lock:
         xid = _island_xid
-    if xid and _x11_mgr:
+    if xid and _x11_mgr and _x11_mgr._disp:
         _x11_mgr.start_window_drag(xid, int(screen_x), int(screen_y))
+        return
+    with _callbacks_lock:
+        cbs = list(_island_drag_callbacks)
+    for cb in cbs:
+        try:
+            cb(int(screen_x), int(screen_y))
+        except Exception:
+            pass
 
 
 def set_island_pos(x: int, y: int):
     global _island_xid, _island_pos, _pos_lock, _x11_mgr, _x11_worker
     with _pos_lock:
-        if not _island_xid:
-            return
         xid = _island_xid
         max_x = max(1920, _x11_mgr.screen_width) - 100
         max_y = max(1080, _x11_mgr.screen_height) - 40
@@ -1035,14 +1311,20 @@ def set_island_pos(x: int, y: int):
         _island_pos["y"] = max(0, min(max_y, int(y)))
         target_x, target_y = _island_pos["x"], _island_pos["y"]
 
-    _x11_worker.post(("move", xid, target_x, target_y))
+    if xid and _x11_mgr and _x11_mgr._disp:
+        _x11_worker.post(("move", xid, target_x, target_y))
+    with _callbacks_lock:
+        cbs = list(_island_move_callbacks)
+    for cb in cbs:
+        try:
+            cb(target_x, target_y)
+        except Exception:
+            pass
 
 
 def move_island_window_delta(dx: int, dy: int):
     global _island_xid, _island_pos, _pos_lock, _x11_mgr, _x11_worker
     with _pos_lock:
-        if not _island_xid:
-            return
         xid = _island_xid
         max_x = max(1920, _x11_mgr.screen_width) - 100
         max_y = max(1080, _x11_mgr.screen_height) - 40
@@ -1050,7 +1332,15 @@ def move_island_window_delta(dx: int, dy: int):
         _island_pos["y"] = max(0, min(max_y, _island_pos["y"] + int(dy)))
         target_x, target_y = _island_pos["x"], _island_pos["y"]
 
-    _x11_worker.post(("move", xid, target_x, target_y))
+    if xid and _x11_mgr and _x11_mgr._disp:
+        _x11_worker.post(("move", xid, target_x, target_y))
+    with _callbacks_lock:
+        cbs = list(_island_move_callbacks)
+    for cb in cbs:
+        try:
+            cb(target_x, target_y)
+        except Exception:
+            pass
 
 
 def resize_island_window(w: int, h: int):
@@ -1075,16 +1365,429 @@ def resize_island_window(w: int, h: int):
 
 
 def reset_island_window():
-    px = _primary_monitor_geo.get("x", 1920)
-    pw = _primary_monitor_geo.get("w", 1920)
-    default_x = px + max(0, (pw - 320) // 2)
-    default_y = _primary_monitor_geo.get("y", 0) + 14
-    set_island_pos(default_x, default_y)
-    save_island_pos({"x": default_x, "y": default_y})
+    style = str(load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
+    default_pos = get_default_widget_pos(style)
+    set_island_pos(default_pos["x"], default_pos["y"])
+    save_island_pos(default_pos, widget_style=style)
 
 
 def get_x11_manager() -> X11DisplayManager:
     return _x11_mgr
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3b. LYRICS OVERLAY POSITION, RESIZE & EDIT-MODE COORDINATION
+# ─────────────────────────────────────────────────────────────────────────────
+
+LYRICS_CONFIG = os.path.join(CONFIG_DIR, "lyrics_window.json")
+LYRICS_MIN_W = 300
+LYRICS_MIN_H = 160
+LYRICS_PRESETS: Dict[str, Tuple[int, int]] = {
+    "compact": (520, 240),
+    "medium": (760, 340),
+    "large": (1080, 500),
+}
+
+_lyrics_lock = threading.RLock()
+# Map of monitor_name -> {"xid": int, "x": int, "y": int, "w": int, "h": int, "orig_...": ...}
+_lyrics_overlays: Dict[str, Dict[str, Any]] = {}
+_lyrics_edit_mode: bool = False
+_lyrics_geometry_callbacks: List[Callable[[Dict[str, Dict[str, Any]], bool], None]] = []
+_lyrics_edit_callbacks: List[Callable[[bool], None]] = []
+
+
+def compute_resized_rect(
+    orig_x: int,
+    orig_y: int,
+    orig_w: int,
+    orig_h: int,
+    edge: str,
+    dx: int,
+    dy: int,
+    desktop_w: int,
+    desktop_h: int,
+    min_w: int = LYRICS_MIN_W,
+    min_h: int = LYRICS_MIN_H,
+) -> Tuple[int, int, int, int]:
+    """Compute clamped (x, y, w, h) for 8-edge/corner window resize."""
+    nx, ny, nw, nh = int(orig_x), int(orig_y), int(orig_w), int(orig_h)
+    e = (edge or "se").lower()
+    max_w = max(min_w, int(desktop_w))
+    max_h = max(min_h, int(desktop_h))
+
+    if "e" in e:
+        nw = max(min_w, min(max_w - max(0, nx), orig_w + int(dx)))
+    if "s" in e:
+        nh = max(min_h, min(max_h - max(0, ny), orig_h + int(dy)))
+    if "w" in e:
+        right = orig_x + orig_w
+        cand_w = max(min_w, min(right, orig_w - int(dx)))
+        nx = right - cand_w
+        nw = cand_w
+    if "n" in e:
+        bottom = orig_y + orig_h
+        cand_h = max(min_h, min(bottom, orig_h - int(dy)))
+        ny = bottom - cand_h
+        nh = cand_h
+
+    return clamp_lyrics_geometry(nx, ny, nw, nh, max_w, max_h, min_w, min_h)
+
+
+def clamp_lyrics_geometry(
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    desktop_w: int,
+    desktop_h: int,
+    min_w: int = LYRICS_MIN_W,
+    min_h: int = LYRICS_MIN_H,
+) -> Tuple[int, int, int, int]:
+    """Clamp lyrics overlay box to desktop boundaries with minimum dimensions."""
+    dw = max(min_w, int(desktop_w))
+    dh = max(min_h, int(desktop_h))
+    cw = max(min_w, min(dw, int(w)))
+    ch = max(min_h, min(dh, int(h)))
+    cx = max(-max(0, cw - 100), min(max(0, dw - 100), int(x)))
+    cy = max(0, min(max(0, dh - 60), int(y)))
+    return cx, cy, cw, ch
+
+
+def register_lyrics_geometry_callback(cb: Callable[[Dict[str, Dict[str, Any]], bool], None]) -> None:
+    """Register callback(snapshot, sync_gtk) invoked when any lyrics overlay moves/resizes."""
+    with _callbacks_lock:
+        if cb not in _lyrics_geometry_callbacks:
+            _lyrics_geometry_callbacks.append(cb)
+
+
+def register_lyrics_edit_callback(cb: Callable[[bool], None]) -> None:
+    """Register callback(enabled) invoked when lyrics Move/Resize Edit Mode toggles."""
+    with _callbacks_lock:
+        if cb not in _lyrics_edit_callbacks:
+            _lyrics_edit_callbacks.append(cb)
+
+
+def _notify_lyrics_geometry(snapshot: Dict[str, Dict[str, Any]], sync_gtk: bool = True) -> None:
+    with _callbacks_lock:
+        cbs = list(_lyrics_geometry_callbacks)
+    for cb in cbs:
+        try:
+            cb(snapshot, sync_gtk)
+        except Exception:
+            pass
+
+
+def get_lyrics_edit_mode() -> bool:
+    with _lyrics_lock:
+        return bool(_lyrics_edit_mode)
+
+
+def set_lyrics_edit_mode(enabled: bool) -> bool:
+    """Toggle interactive Move/Resize Edit Mode for the desktop lyrics overlay."""
+    global _lyrics_edit_mode
+    next_val = bool(enabled)
+    with _lyrics_lock:
+        _lyrics_edit_mode = next_val
+    # If turning edit mode on while Desktop Lyrics was off, enable Desktop Lyrics so the user sees it.
+    if next_val and not bool(load_motion_settings().get("lyricsOverlayEnabled", True)):
+        save_motion_settings({"lyricsOverlayEnabled": True})
+    if not next_val:
+        save_lyrics_pos()
+    with _callbacks_lock:
+        cbs = list(_lyrics_edit_callbacks)
+    for cb in cbs:
+        try:
+            cb(next_val)
+        except Exception:
+            pass
+    return next_val
+
+
+def set_lyrics_overlays(overlays: Dict[str, Dict[str, Any]]) -> None:
+    """Register realized lyrics overlays with the bridge (preserves orig_* bounds)."""
+    with _lyrics_lock:
+        _lyrics_overlays.clear()
+        for name, entry in overlays.items():
+            item = dict(entry)
+            item.setdefault("orig_x", item.get("x", 0))
+            item.setdefault("orig_y", item.get("y", 0))
+            item.setdefault("orig_w", item.get("w", 1920))
+            item.setdefault("orig_h", item.get("h", 1080))
+            _lyrics_overlays[name] = item
+
+
+def load_lyrics_pos() -> Dict[str, Dict[str, int]]:
+    """Load persisted per-monitor lyrics box geometries from disk."""
+    try:
+        if os.path.exists(LYRICS_CONFIG):
+            with open(LYRICS_CONFIG, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+                if isinstance(raw, dict):
+                    out: Dict[str, Dict[str, int]] = {}
+                    for k, v in raw.items():
+                        if isinstance(v, dict) and all(fld in v for fld in ("x", "y", "w", "h")):
+                            out[str(k)] = {
+                                "x": int(v["x"]),
+                                "y": int(v["y"]),
+                                "w": max(LYRICS_MIN_W, int(v["w"])),
+                                "h": max(LYRICS_MIN_H, int(v["h"])),
+                            }
+                    return out
+    except Exception:
+        pass
+    return {}
+
+
+def save_lyrics_pos() -> None:
+    """Atomically persist current per-monitor lyrics box geometries."""
+    tmp = f"{LYRICS_CONFIG}.tmp.{os.getpid()}"
+    try:
+        snapshot: Dict[str, Dict[str, int]] = {}
+        with _lyrics_lock:
+            for name, entry in _lyrics_overlays.items():
+                snapshot[name] = {
+                    "x": int(entry.get("x", 0)),
+                    "y": int(entry.get("y", 0)),
+                    "w": int(entry.get("w", 1920)),
+                    "h": int(entry.get("h", 1080)),
+                }
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(snapshot, f)
+        os.replace(tmp, LYRICS_CONFIG)
+    except Exception:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+
+
+def get_lyrics_window_state() -> Dict[str, Any]:
+    """Return current lyrics editMode flag and overlay geometries."""
+    with _lyrics_lock:
+        overlays = {
+            name: {
+                "x": int(e.get("x", 0)),
+                "y": int(e.get("y", 0)),
+                "w": int(e.get("w", 1920)),
+                "h": int(e.get("h", 1080)),
+                "orig_x": int(e.get("orig_x", 0)),
+                "orig_y": int(e.get("orig_y", 0)),
+                "orig_w": int(e.get("orig_w", 1920)),
+                "orig_h": int(e.get("orig_h", 1080)),
+            }
+            for name, e in _lyrics_overlays.items()
+        }
+        return {"editMode": bool(_lyrics_edit_mode), "overlays": overlays}
+
+
+def _target_monitor_names(mon_name: Optional[str]) -> List[str]:
+    if mon_name and mon_name in _lyrics_overlays:
+        return [mon_name]
+    return list(_lyrics_overlays.keys())
+
+
+def start_lyrics_window_drag(mon_name: Optional[str] = None) -> bool:
+    """Start hardware-pointer drag loop for the target lyrics overlay (X11 or platform hook)."""
+    with _lyrics_lock:
+        names = _target_monitor_names(mon_name)
+        if not names:
+            return False
+        target_name = names[0]
+        entry = _lyrics_overlays.get(target_name)
+        if not entry:
+            return False
+        xid = int(entry.get("xid") or 0)
+        ox, oy = int(entry["x"]), int(entry["y"])
+        ow, oh = int(entry["w"]), int(entry["h"])
+
+    if not xid or not _x11_mgr._disp:
+        with _callbacks_lock:
+            cbs = list(_lyrics_drag_callbacks)
+        for cb in cbs:
+            try:
+                if cb(mon_name):
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _on_step(nx: int, ny: int) -> None:
+        with _lyrics_lock:
+            if target_name in _lyrics_overlays:
+                _lyrics_overlays[target_name]["x"] = nx
+                _lyrics_overlays[target_name]["y"] = ny
+
+    def _on_done(fx: int, fy: int) -> None:
+        with _lyrics_lock:
+            if target_name in _lyrics_overlays:
+                _lyrics_overlays[target_name]["x"] = fx
+                _lyrics_overlays[target_name]["y"] = fy
+                snap = {target_name: dict(_lyrics_overlays[target_name])}
+            else:
+                snap = {}
+        save_lyrics_pos()
+        if snap:
+            _notify_lyrics_geometry(snap, sync_gtk=False)
+
+    return _x11_mgr.start_override_drag_loop(xid, ox, oy, ow, oh, on_step=_on_step, on_done=_on_done)
+
+
+def start_lyrics_window_resize(edge: str = "se", mon_name: Optional[str] = None) -> bool:
+    """Start hardware-pointer 8-edge resize loop for the target lyrics overlay (X11 or platform hook)."""
+    with _lyrics_lock:
+        names = _target_monitor_names(mon_name)
+        if not names:
+            return False
+        target_name = names[0]
+        entry = _lyrics_overlays.get(target_name)
+        if not entry:
+            return False
+        xid = int(entry.get("xid") or 0)
+        ox, oy = int(entry["x"]), int(entry["y"])
+        ow, oh = int(entry["w"]), int(entry["h"])
+
+    if not xid or not _x11_mgr._disp:
+        with _callbacks_lock:
+            cbs = list(_lyrics_resize_drag_callbacks)
+        for cb in cbs:
+            try:
+                if cb(edge, mon_name):
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _on_step(nx: int, ny: int, nw: int, nh: int) -> None:
+        with _lyrics_lock:
+            if target_name in _lyrics_overlays:
+                _lyrics_overlays[target_name].update({"x": nx, "y": ny, "w": nw, "h": nh})
+                snap = {target_name: dict(_lyrics_overlays[target_name])}
+            else:
+                snap = {}
+        if snap:
+            _notify_lyrics_geometry(snap, sync_gtk=True)
+
+    def _on_done(fx: int, fy: int, fw: int, fh: int) -> None:
+        with _lyrics_lock:
+            if target_name in _lyrics_overlays:
+                _lyrics_overlays[target_name].update({"x": fx, "y": fy, "w": fw, "h": fh})
+                snap = {target_name: dict(_lyrics_overlays[target_name])}
+            else:
+                snap = {}
+        save_lyrics_pos()
+        if snap:
+            _notify_lyrics_geometry(snap, sync_gtk=True)
+
+    return _x11_mgr.start_override_resize_loop(
+        xid, edge, ox, oy, ow, oh, LYRICS_MIN_W, LYRICS_MIN_H, on_step=_on_step, on_done=_on_done
+    )
+
+
+def move_lyrics_window(delta_x: int, delta_y: int, mon_name: Optional[str] = None) -> None:
+    """Shift target lyrics overlay(s) by (delta_x, delta_y) and notify callbacks."""
+    dw = max(1920, _x11_mgr.screen_width)
+    dh = max(1080, _x11_mgr.screen_height)
+    with _lyrics_lock:
+        snapshot: Dict[str, Dict[str, Any]] = {}
+        for name in _target_monitor_names(mon_name):
+            entry = _lyrics_overlays[name]
+            cx, cy, cw, ch = clamp_lyrics_geometry(
+                int(entry.get("x", 0)) + int(delta_x),
+                int(entry.get("y", 0)) + int(delta_y),
+                int(entry.get("w", 1920)),
+                int(entry.get("h", 1080)),
+                dw,
+                dh,
+            )
+            entry.update({"x": cx, "y": cy, "w": cw, "h": ch})
+            snapshot[name] = dict(entry)
+    if snapshot:
+        _notify_lyrics_geometry(snapshot, sync_gtk=False)
+
+
+def resize_lyrics_window(
+    width: int,
+    height: int,
+    x: Optional[int] = None,
+    y: Optional[int] = None,
+    mon_name: Optional[str] = None,
+) -> None:
+    """Resize target lyrics overlay(s) to (width, height) and optional (x, y)."""
+    dw = max(1920, _x11_mgr.screen_width)
+    dh = max(1080, _x11_mgr.screen_height)
+    with _lyrics_lock:
+        snapshot: Dict[str, Dict[str, Any]] = {}
+        for name in _target_monitor_names(mon_name):
+            entry = _lyrics_overlays[name]
+            nx = int(x) if x is not None else int(entry.get("x", 0))
+            ny = int(y) if y is not None else int(entry.get("y", 0))
+            cx, cy, cw, ch = clamp_lyrics_geometry(nx, ny, int(width), int(height), dw, dh)
+            entry.update({"x": cx, "y": cy, "w": cw, "h": ch})
+            snapshot[name] = dict(entry)
+    if snapshot:
+        _notify_lyrics_geometry(snapshot, sync_gtk=True)
+        save_lyrics_pos()
+
+
+def set_lyrics_preset(preset: str, mon_name: Optional[str] = None) -> None:
+    """Apply a quick size preset ('compact', 'medium', 'large', 'fullscreen')."""
+    key = (preset or "").strip().lower()
+    if key == "fullscreen":
+        snap_lyrics_fullscreen(mon_name=mon_name)
+        return
+    dims = LYRICS_PRESETS.get(key)
+    if not dims:
+        return
+    pw, ph = dims
+    dw = max(1920, _x11_mgr.screen_width)
+    dh = max(1080, _x11_mgr.screen_height)
+    with _lyrics_lock:
+        snapshot: Dict[str, Dict[str, Any]] = {}
+        for name in _target_monitor_names(mon_name):
+            entry = _lyrics_overlays[name]
+            ox = int(entry.get("orig_x", 0))
+            oy = int(entry.get("orig_y", 0))
+            ow = int(entry.get("orig_w", 1920))
+            oh = int(entry.get("orig_h", 1080))
+            # Center around current box center (or monitor center if currently fullscreen)
+            cur_w = int(entry.get("w", ow))
+            cur_h = int(entry.get("h", oh))
+            if cur_w >= ow - 20 and cur_h >= oh - 20:
+                cx_center = ox + ow // 2
+                cy_center = oy + int(oh * 0.52)
+            else:
+                cx_center = int(entry.get("x", ox)) + cur_w // 2
+                cy_center = int(entry.get("y", oy)) + cur_h // 2
+            nx, ny, nw, nh = clamp_lyrics_geometry(
+                cx_center - pw // 2,
+                cy_center - ph // 2,
+                pw,
+                ph,
+                dw,
+                dh,
+            )
+            entry.update({"x": nx, "y": ny, "w": nw, "h": nh})
+            snapshot[name] = dict(entry)
+    if snapshot:
+        _notify_lyrics_geometry(snapshot, sync_gtk=True)
+        save_lyrics_pos()
+
+
+def snap_lyrics_fullscreen(mon_name: Optional[str] = None) -> None:
+    """Restore target lyrics overlay(s) to original full-screen monitor geometry."""
+    with _lyrics_lock:
+        snapshot: Dict[str, Dict[str, Any]] = {}
+        for name in _target_monitor_names(mon_name):
+            entry = _lyrics_overlays[name]
+            entry["x"] = int(entry.get("orig_x", entry.get("x", 0)))
+            entry["y"] = int(entry.get("orig_y", entry.get("y", 0)))
+            entry["w"] = int(entry.get("orig_w", entry.get("w", 1920)))
+            entry["h"] = int(entry.get("orig_h", entry.get("h", 1080)))
+            snapshot[name] = dict(entry)
+    if snapshot:
+        _notify_lyrics_geometry(snapshot, sync_gtk=True)
+        save_lyrics_pos()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1290,6 +1993,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, {"status": "ok", "pos": get_island_pos()})
             return
 
+        if parsed.path == "/api/lyrics_window":
+            self._send_json(200, {"status": "ok", **get_lyrics_window_state()})
+            return
+
         filepath = os.path.join(DIST_DIR, parsed.path.lstrip("/"))
         if not os.path.exists(filepath) and not parsed.path.startswith("/api/"):
             self.path = "/index.html"
@@ -1407,6 +2114,51 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                                 subprocess.run(["xprop", "-id", wid, "-remove", "_NET_WM_STATE"], check=False, timeout=1.0)
                     except Exception:
                         pass
+
+                # ── Lyrics overlay edit mode, move, resize, presets, snap ──
+                elif action == "set_lyrics_edit":
+                    enabled = bool(payload.get("enabled", False)) if isinstance(payload, dict) else bool(payload)
+                    cur = set_lyrics_edit_mode(enabled)
+                    self._send_json(200, {"status": "ok", "dispatched": action, "editMode": cur})
+                    return
+                elif action == "toggle_lyrics_edit":
+                    cur = set_lyrics_edit_mode(not get_lyrics_edit_mode())
+                    self._send_json(200, {"status": "ok", "dispatched": action, "editMode": cur})
+                    return
+                elif action == "start_lyrics_drag":
+                    mon = payload.get("mon") if isinstance(payload, dict) else None
+                    started = start_lyrics_window_drag(mon_name=mon)
+                    self._send_json(200, {"status": "ok", "dispatched": action, "started": started})
+                    return
+                elif action == "start_lyrics_resize" and payload is not None:
+                    mon = payload.get("mon") if isinstance(payload, dict) else None
+                    edge = str(payload.get("edge", "se")) if isinstance(payload, dict) else "se"
+                    started = start_lyrics_window_resize(edge=edge, mon_name=mon)
+                    self._send_json(200, {"status": "ok", "dispatched": action, "started": started})
+                    return
+                elif action == "move_lyrics" and payload is not None:
+                    dx = int(payload.get("deltaX", 0))
+                    dy = int(payload.get("deltaY", 0))
+                    mon = payload.get("mon") if isinstance(payload, dict) else None
+                    move_lyrics_window(dx, dy, mon_name=mon)
+                elif action == "resize_lyrics" and payload is not None:
+                    mon = payload.get("mon") if isinstance(payload, dict) else None
+                    resize_lyrics_window(
+                        int(payload.get("width", 800)),
+                        int(payload.get("height", 400)),
+                        x=payload.get("x"),
+                        y=payload.get("y"),
+                        mon_name=mon,
+                    )
+                elif action == "set_lyrics_preset" and payload is not None:
+                    preset = payload.get("preset", "medium") if isinstance(payload, dict) else str(payload)
+                    mon = payload.get("mon") if isinstance(payload, dict) else None
+                    set_lyrics_preset(str(preset), mon_name=mon)
+                elif action == "save_lyrics_pos":
+                    save_lyrics_pos()
+                elif action == "snap_lyrics_fullscreen":
+                    mon = payload.get("mon") if isinstance(payload, dict) else None
+                    snap_lyrics_fullscreen(mon_name=mon)
 
                 self._send_json(200, {"status": "ok", "dispatched": action})
             except Exception as e:

@@ -3,15 +3,19 @@ import { AlbumCoverBg } from './components/Backgrounds/AlbumCoverBg';
 import { AuraShader } from './components/Backgrounds/AuraShader';
 import { BeatGlowRim } from './components/Backgrounds/BeatGlowRim';
 import { ControlBar } from './components/ControlBar/ControlBar';
-import { FloatingIsland } from './components/Island/FloatingIsland';
 import { LyricsStage } from './components/LyricsStage/LyricsStage';
+import { LyricsDragShell } from './components/LyricsStage/LyricsDragShell';
 import { NowPlayingWidget } from './components/Chrome/NowPlayingWidget';
 import { PreviewWindow } from './components/Preview/PreviewWindow';
 import { extractPaletteFromImage, PRESET_PALETTES } from './services/colorExtractor';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './services/demoData';
 import { ipcService } from './services/ipc';
 import { motionSync } from './services/motionSync';
-import { getOverlayVisibility, resolveCanvasMode } from './services/overlayMode';
+import {
+  getNowPlayingWindowDimensions,
+  getOverlayVisibility,
+  resolveCanvasMode,
+} from './services/overlayMode';
 import { applySyncOffsetMs, reconcileSyncOffsetForTrack } from './services/syncDiagnostics';
 import {
   AudioSpectrum,
@@ -80,11 +84,24 @@ export const App: React.FC = () => {
   const isRawBrowserFallback = !urlParams.get('view');
   const initialMode = (urlParams.get('mode') as IslandMode) || 'compact';
   const [islandMode, setIslandMode] = useState<IslandMode>(initialMode);
+  const [settingsClosing, setSettingsClosing] = useState(false);
+  const [lyricsEditMode, setLyricsEditMode] = useState<boolean>(false);
+  const lyricsMonitorName = urlParams.get('mon') || undefined;
+
+  const handleSetLyricsEditMode = (enabled: boolean) => {
+    const next = Boolean(enabled);
+    setLyricsEditMode(next);
+    motionSync.broadcastLyricsEditMode(next);
+    ipcService.setLyricsEditMode(next);
+  };
 
   // Expose global controller for programmatic IPC control
   useEffect(() => {
     (window as any).setIslandMode = (mode: IslandMode) => {
       setIslandMode(mode);
+    };
+    (window as any).setLyricsEditMode = (enabled: boolean) => {
+      setLyricsEditMode(Boolean(enabled));
     };
   }, []);
   useEffect(() => {
@@ -119,6 +136,8 @@ export const App: React.FC = () => {
       .catch(() => {})
       .finally(() => setSettingsHydrated(true));
 
+    ipcService.getLyricsEditMode().then(enabled => setLyricsEditMode(enabled));
+
     const unsubMotionSettings = motionSync.onSettingsChange(newSettings => {
       setSettings(newSettings);
       setSettingsHydrated(true);
@@ -133,12 +152,16 @@ export const App: React.FC = () => {
     const unsubMotionMode = motionSync.onIslandModeChange(newMode => {
       setIslandMode(newMode);
     });
+    const unsubLyricsEdit = motionSync.onLyricsEditModeChange(enabled => {
+      setLyricsEditMode(enabled);
+    });
 
     return () => {
       unsubMotionSettings();
       unsubMotionPalette();
       unsubIpcSettings();
       unsubMotionMode();
+      unsubLyricsEdit();
     };
   }, []);
 
@@ -160,28 +183,42 @@ export const App: React.FC = () => {
     }
   }, [track.artwork_url, settings.colorPreset]);
 
-  // Centralized window geometry manager for standalone dynamic island window
+  // Centralized window geometry manager for standalone Now Playing Widget / Dynamic Island window
+  const widgetStyle = settings.nowPlayingWidget ?? 'minimal_pill';
+  const prevIslandModeRef = React.useRef<IslandMode>(islandMode);
   useEffect(() => {
+    const prevMode = prevIslandModeRef.current;
+    prevIslandModeRef.current = islandMode;
+
     if (viewMode === 'island') {
-      if (islandMode === 'settings') {
-        ipcService.resizeIsland(540, 640);
-      } else if (islandMode === 'expanded') {
-        ipcService.resizeIsland(480, 350);
-      } else {
+      const { width, height } = getNowPlayingWindowDimensions(widgetStyle, islandMode);
+      const isCollapsingFromModal =
+        islandMode === 'compact' && (prevMode === 'settings' || prevMode === 'expanded');
+
+      if (isCollapsingFromModal) {
         // Delayed resize on collapse allows React modal and pill transitions to animate cleanly
         const timer = window.setTimeout(() => {
-          ipcService.resizeIsland(320, 76);
+          ipcService.resizeIsland(width, height);
         }, 330);
         return () => window.clearTimeout(timer);
       }
+      ipcService.resizeIsland(width, height);
     }
-  }, [islandMode, viewMode]);
+  }, [islandMode, viewMode, widgetStyle]);
 
   const handleToggleSettings = () => {
-    setIslandMode(prev => (prev === 'settings' ? 'compact' : 'settings'));
+    setIslandMode(prev => {
+      if (prev === 'settings') {
+        setSettingsClosing(true);
+        return 'compact';
+      }
+      setSettingsClosing(false);
+      return 'settings';
+    });
   };
 
   const handleCloseSettings = () => {
+    setSettingsClosing(true);
     setIslandMode('compact');
   };
 
@@ -193,10 +230,18 @@ export const App: React.FC = () => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIslandMode('compact');
+        if (lyricsEditMode) {
+          handleSetLyricsEditMode(false);
+        }
         return;
       }
       // Don't intercept other shortcuts if typing/scrubbing inside an input
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      if (e.key === 'm' || e.key === 'M') {
+        handleSetLyricsEditMode(!lyricsEditMode);
+        return;
+      }
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -250,7 +295,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [settings, viewMode, islandMode]);
+  }, [settings, viewMode, islandMode, lyricsEditMode]);
 
   const handleUpdateSettings = (newSettings: AuraStageMotionSettings) => {
     setSettings(newSettings);
@@ -300,26 +345,41 @@ export const App: React.FC = () => {
         spectrum={spectrum}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}
+        lyricsEditMode={lyricsEditMode}
+        onToggleLyricsEditMode={() => handleSetLyricsEditMode(!lyricsEditMode)}
       />
     );
   }
 
-  // ── VIEW 1: STANDALONE FLOATING DYNAMIC ISLAND ────────────────────────────
+  // ── VIEW 1: STANDALONE NOW PLAYING WIDGET / FLOATING DYNAMIC ISLAND ─────────
   if (viewMode === 'island') {
     const isSettingsOpen = islandMode === 'settings';
+    const isTopIsland = widgetStyle === 'top_island';
     return (
-      <main className="relative w-screen h-screen overflow-hidden select-none bg-transparent flex items-start justify-center pt-3 px-2 pb-2">
-        {!isSettingsOpen && (
-          <FloatingIsland
+      <main
+        className={`relative w-screen h-screen overflow-hidden select-none bg-transparent flex ${
+          isSettingsOpen || isTopIsland
+            ? 'items-start justify-center pt-3 px-2 pb-2'
+            : 'items-center justify-center p-2'
+        }`}
+      >
+        {!isSettingsOpen && !settingsClosing && (
+          <NowPlayingWidget
             track={track}
             palette={palette}
             spectrum={spectrum}
             settings={settings}
             isStandaloneWindow={true}
             isExpanded={islandMode === 'expanded'}
+            isSettingsOpen={isSettingsOpen}
+            lyricsEditMode={lyricsEditMode}
+            onToggleLyricsEditMode={() => handleSetLyricsEditMode(!lyricsEditMode)}
             onExpand={() => setIslandMode('expanded')}
             onCollapse={() => setIslandMode('compact')}
-            onOpenSettings={() => setIslandMode('settings')}
+            onOpenSettings={() => {
+              setSettingsClosing(false);
+              setIslandMode('settings');
+            }}
             onPlayPause={() => ipcService.playPause()}
             onNext={() => ipcService.nextTrack()}
             onPrevious={() => ipcService.previousTrack()}
@@ -334,6 +394,9 @@ export const App: React.FC = () => {
           onUpdateSettings={handleUpdateSettings}
           isOpen={isSettingsOpen}
           onClose={handleCloseSettings}
+          onExited={() => setSettingsClosing(false)}
+          lyricsEditMode={lyricsEditMode}
+          onToggleLyricsEditMode={() => handleSetLyricsEditMode(!lyricsEditMode)}
         />
       </main>
     );
@@ -341,20 +404,68 @@ export const App: React.FC = () => {
 
   // ── VIEW 2: DECOUPLED TRANSPARENT DESKTOP LYRICS OVERLAY (Above apps) ─────
   if (viewMode === 'lyrics') {
-    const vis = getOverlayVisibility('lyrics', settings, track.playing || powerState.playing, powerState.screenLocked);
+    const vis = getOverlayVisibility(
+      'lyrics',
+      settings,
+      track.playing || powerState.playing,
+      powerState.screenLocked,
+      lyricsEditMode,
+    );
     if (!vis.renderLyrics) {
       return <main className="relative w-screen h-screen overflow-hidden select-none bg-transparent pointer-events-none" />;
     }
     return (
+      <main
+        className={`relative w-screen h-screen overflow-hidden select-none bg-transparent ${
+          lyricsEditMode ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
+      >
+        <LyricsDragShell
+          editMode={lyricsEditMode}
+          onDone={() => handleSetLyricsEditMode(false)}
+          monitorName={lyricsMonitorName}
+          accentColor={palette.accent}
+          glassEnabled={settings.islandLook !== 'black'}
+        >
+          <LyricsStage
+            lines={lyrics}
+            currentTimeMs={syncedTimeMs}
+            track={track}
+            settings={settings}
+            palette={palette}
+            spectrum={spectrum}
+            onSeek={sec => ipcService.seek(sec)}
+            fitToContainer={true}
+          />
+        </LyricsDragShell>
+      </main>
+    );
+  }
+
+  // ── VIEW 2b: STANDALONE PERIMETER EDGE GLOW OVERLAY (Windows / Non-Cairo) ─
+  if (viewMode === 'edge') {
+    const isActive = (track.playing || powerState.playing) && !powerState.screenLocked;
+    const vis = getOverlayVisibility('edge', settings, track.playing || powerState.playing, powerState.screenLocked);
+    const edgeOff = String(settings.edgeGlowMode ?? '') === 'off';
+    if (!vis.renderBeatRim || edgeOff) {
+      return <main className="relative w-screen h-screen overflow-hidden select-none bg-transparent pointer-events-none" />;
+    }
+    return (
       <main className="relative w-screen h-screen overflow-hidden select-none bg-transparent pointer-events-none">
-        <LyricsStage
-          lines={lyrics}
-          currentTimeMs={syncedTimeMs}
-          track={track}
-          settings={settings}
+        <BeatGlowRim
+          contained={true}
           palette={palette}
           spectrum={spectrum}
-          onSeek={sec => ipcService.seek(sec)}
+          enabled={settings.edgeGlowEnabled && !edgeOff}
+          active={isActive}
+          mode={settings.edgeGlowMode}
+          gradientMode={settings.edgeGradientMode}
+          thickness={settings.edgeThickness}
+          blur={settings.edgeBlur}
+          brightness={settings.edgeBrightness}
+          overrideColors={settings.edgeOverrideColors}
+          color1={settings.edgeColor1}
+          color2={settings.edgeColor2}
         />
       </main>
     );

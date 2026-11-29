@@ -19,7 +19,6 @@ aura-sounds = { path = "../aura-sounds" }
 aura-browser = { path = "../aura-browser" }
 
 tokio = { workspace = true }
-zbus = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
@@ -30,6 +29,9 @@ reqwest = { workspace = true }
 sha2 = "0.10"
 walkdir = "2"
 notify = "6"
+
+[target.'cfg(unix)'.dependencies]
+zbus = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

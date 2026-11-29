@@ -5,8 +5,10 @@ import {
   GitBranch,
   Layers,
   MessageCircle,
+  Move,
   Power,
   Radar,
+  RotateCcw,
   Sliders,
   Sparkles,
   Sticker,
@@ -16,6 +18,7 @@ import {
 import { motionSync } from '../../services/motionSync';
 import { ipcService } from '../../services/ipc';
 import { CURATED_FONTS, clampTextScalePct } from '../../services/typography';
+import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
 import {
   BackgroundMode,
   ColorPalette,
@@ -34,6 +37,8 @@ interface ControlBarProps {
   isOpen: boolean;
   onClose: () => void;
   onExited?: () => void;
+  lyricsEditMode?: boolean;
+  onToggleLyricsEditMode?: () => void;
 }
 
 export const ControlBar: React.FC<ControlBarProps> = ({
@@ -43,6 +48,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   isOpen,
   onClose,
   onExited,
+  lyricsEditMode = false,
+  onToggleLyricsEditMode,
 }) => {
   const [localSettings, setLocalSettings] = useState<AuraStageMotionSettings>({ ...settings });
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
@@ -50,6 +57,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   const [isVisible, setIsVisible] = useState(isOpen);
   const throttleTimer = useRef<number | null>(null);
   const exitTimer = useRef<number | null>(null);
+  const pendingUpdateRef = useRef<AuraStageMotionSettings | null>(null);
   const lastDragTsRef = useRef<number>(0);
 
   useEffect(() => {
@@ -60,9 +68,16 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
   useEffect(() => {
     return () => {
-      if (throttleTimer.current !== null) window.clearTimeout(throttleTimer.current);
+      if (throttleTimer.current !== null) {
+        window.clearTimeout(throttleTimer.current);
+        throttleTimer.current = null;
+        if (pendingUpdateRef.current) {
+          onUpdateSettings(pendingUpdateRef.current);
+          pendingUpdateRef.current = null;
+        }
+      }
     };
-  }, []);
+  }, [onUpdateSettings]);
 
   // Sync incoming external settings to local state (skip during active slider drag)
   useEffect(() => {
@@ -77,18 +92,22 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       exitTimer.current = null;
     }
 
+    let rafId: number | null = null;
     if (isOpen) {
       setIsRendered(true);
-      setIsVisible(true);
+      rafId = window.requestAnimationFrame(() => {
+        setIsVisible(true);
+      });
     } else {
       setIsVisible(false);
       exitTimer.current = window.setTimeout(() => {
         setIsRendered(false);
         onExited?.();
-      }, 180);
+      }, 300);
     }
 
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (exitTimer.current !== null) {
         window.clearTimeout(exitTimer.current);
       }
@@ -135,7 +154,9 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       if (throttleTimer.current !== null) {
         window.clearTimeout(throttleTimer.current);
       }
+      pendingUpdateRef.current = finalUpdated;
       throttleTimer.current = window.setTimeout(() => {
+        pendingUpdateRef.current = null;
         onUpdateSettings(finalUpdated);
         throttleTimer.current = null;
       }, 45);
@@ -181,6 +202,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   ];
 
   if (!isRendered) return null;
+  const useLiquidGlass = localSettings.islandLook !== 'black';
 
   return (
     <div
@@ -189,20 +211,32 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         isVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
     >
-      <div
+      <LiquidGlassSurface
+        enabled={useLiquidGlass}
+        cornerRadius={24}
+        displacementScale={48}
+        blurAmount={0.14}
+        saturation={142}
+        aberrationIntensity={1.6}
+        elasticity={0.03}
+        mode="prominent"
+        tintColor="rgba(16, 16, 22, 0.72)"
         onClick={e => e.stopPropagation()}
-        className={`relative w-full max-w-[500px] h-[590px] max-h-[calc(100vh-20px)] rounded-3xl bg-[#121218] border border-white/15 shadow-2xl flex flex-col text-white overflow-hidden transform transition-[opacity,transform] duration-[300ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`relative w-full max-w-[500px] h-[590px] max-h-[calc(100vh-20px)] rounded-3xl ${
+          useLiquidGlass ? 'border border-white/15' : 'bg-[#121218] border border-white/15'
+        } shadow-2xl text-white overflow-hidden transform transition-[opacity,transform] duration-[300ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isVisible
             ? 'opacity-100 scale-100 translate-y-0'
             : 'opacity-0 scale-[0.92] translate-y-3'
         }`}
+        contentClassName="w-full h-full flex flex-col"
         style={{
           boxShadow: `0 25px 60px rgba(0,0,0,0.9), 0 0 30px ${palette.accent}22`,
           willChange: isVisible ? 'auto' : 'opacity, transform',
         }}
       >
         {/* Header - Pinned at top */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 shrink-0 bg-[#121218]">
+        <div className={`flex items-center justify-between px-5 py-3.5 border-b border-white/10 shrink-0 ${useLiquidGlass ? 'bg-white/[0.04]' : 'bg-[#121218]'}`}>
           <div className="flex items-center space-x-2">
             <Sliders className="w-4 h-4" style={{ color: palette.accent }} />
             <h2 className="text-sm font-bold tracking-tight">AuraStage Settings & Styles</h2>
@@ -523,6 +557,30 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               </div>
             </div>
 
+            {onToggleLyricsEditMode && (
+              <div className="flex items-center gap-2 pt-0.5">
+                <button
+                  onClick={onToggleLyricsEditMode}
+                  className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                    lyricsEditMode
+                      ? 'bg-[#FF5500] border-[#FF5500] text-white shadow'
+                      : 'bg-white/5 border-white/15 text-white/85 hover:bg-white/10'
+                  }`}
+                >
+                  <Move className="w-3.5 h-3.5" />
+                  <span>{lyricsEditMode ? 'Done Moving / Resizing Lyrics' : 'Move & Resize Lyrics Box'}</span>
+                </button>
+                <button
+                  onClick={() => ipcService.snapLyricsFullscreen()}
+                  title="Reset Lyrics Box to Fullscreen"
+                  className="px-2.5 py-2 rounded-xl text-xs font-medium bg-white/5 border border-white/15 text-white/75 hover:text-white hover:bg-white/10 transition-colors flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-col space-y-1.5 pt-1">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">Monitors</span>
@@ -831,7 +889,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         </div>
 
         {/* Footer: Quit App, Instant-Apply Studio & Done */}
-        <div className="px-5 py-2.5 flex items-center justify-between border-t border-white/10 bg-[#0E0E14] shrink-0">
+        <div className={`px-5 py-2.5 flex items-center justify-between border-t border-white/10 shrink-0 ${useLiquidGlass ? 'bg-black/25' : 'bg-[#0E0E14]'}`}>
           <button
             onClick={() => ipcService.quitApp()}
             className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-red-300 bg-red-500/15 hover:bg-red-500/30 border border-red-400/25 flex items-center gap-1.5 transition-colors"
@@ -859,7 +917,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             </button>
           </div>
         </div>
-      </div>
+      </LiquidGlassSurface>
     </div>
   );
 };

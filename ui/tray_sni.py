@@ -90,6 +90,7 @@ DBUSMENU_XML = """
 def build_sni_menu_tree(
     settings: Dict[str, Any],
     displays: List[Dict[str, Any]],
+    lyrics_edit: bool = False,
 ) -> List[Dict[str, Any]]:
     """Build declarative mid-song tray quick-menu structure for SNI & tests."""
     cur_style = str(settings.get("style", "big_words"))
@@ -101,6 +102,24 @@ def build_sni_menu_tree(
     text_scale = int(settings.get("textScalePct", 100))
     mon_sel = str(settings.get("monitorSelection", "all")).lower()
     enabled_mons = [str(m) for m in (settings.get("enabledMonitors") or [])]
+    cur_widget = str(settings.get("nowPlayingWidget", "minimal_pill"))
+
+    widget_children = [
+        {
+            "id": 150 + idx,
+            "label": label,
+            "toggle_type": "radio",
+            "toggle_state": 1 if cur_widget == wid else 0,
+            "action": "set_now_playing_widget",
+            "payload": wid,
+        }
+        for idx, (wid, label) in enumerate((
+            ("none", "None"),
+            ("minimal_pill", "Minimal Pill"),
+            ("vinyl_corner", "Vinyl Corner"),
+            ("top_island", "Top Island"),
+        ))
+    ]
 
     pinned_children: List[Dict[str, Any]] = []
     for idx, style_id in enumerate(pinned, start=100):
@@ -169,12 +188,25 @@ def build_sni_menu_tree(
         {"id": 1, "label": "Open AuraStage", "action": "open_preview"},
         {"id": 2, "type": "separator"},
         {"id": 10, "label": "Pinned Styles", "children": pinned_children},
+        {"id": 15, "label": "Now Playing Widget", "children": widget_children},
         {
             "id": 20,
             "label": "Show/Hide Lyrics",
             "toggle_type": "checkmark",
             "toggle_state": 1 if lyrics_on else 0,
             "action": "toggle_lyrics",
+        },
+        {
+            "id": 23,
+            "label": "Move / Resize Lyrics",
+            "toggle_type": "checkmark",
+            "toggle_state": 1 if lyrics_edit else 0,
+            "action": "toggle_lyrics_edit",
+        },
+        {
+            "id": 24,
+            "label": "Reset Lyrics Position",
+            "action": "reset_lyrics_pos",
         },
         {
             "id": 21,
@@ -205,10 +237,12 @@ class AuraStageSniTray:
         get_settings_fn: Callable[[], Dict[str, Any]],
         get_displays_fn: Callable[[], List[Dict[str, Any]]],
         on_action_fn: Callable[[str, Any], None],
+        get_lyrics_edit_fn: Optional[Callable[[], bool]] = None,
     ) -> None:
         self._get_settings = get_settings_fn
         self._get_displays = get_displays_fn
         self._on_action = on_action_fn
+        self._get_lyrics_edit = get_lyrics_edit_fn or (lambda: False)
         self._revision = 1
         self._conn = None
         self._sni_reg_id = 0
@@ -311,7 +345,11 @@ class AuraStageSniTray:
             pass
 
     def _build_indexed(self) -> List[Dict[str, Any]]:
-        tree = build_sni_menu_tree(self._get_settings() or {}, self._get_displays() or [])
+        tree = build_sni_menu_tree(
+            self._get_settings() or {},
+            self._get_displays() or [],
+            lyrics_edit=bool(self._get_lyrics_edit()),
+        )
         mapping: Dict[int, Dict[str, Any]] = {}
 
         def _index(nodes: List[Dict[str, Any]]) -> None:

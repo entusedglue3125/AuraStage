@@ -12,7 +12,7 @@ use aura_core::{
 };
 use aura_diary::DiaryService;
 use aura_lyrics::LyricsEngine;
-use aura_mpris::poller::MprisPoller;
+use aura_mpris::MprisPoller;
 use aura_sounds::SoundPlayer;
 use aura_tray::TrayManager;
 use aura_weather::{geoclue::get_location, met::fetch_weather, WeatherForecast};
@@ -20,19 +20,22 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
-    fs::Permissions,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
+#[cfg(unix)]
+use std::{fs::Permissions, os::unix::fs::PermissionsExt};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    net::{UnixListener, UnixStream},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     signal,
     sync::{watch, Mutex, RwLock},
     time::interval,
 };
+#[cfg(unix)]
+use tokio::net::UnixListener;
+#[cfg(not(unix))]
+use tokio::net::TcpListener;
 use tracing::{debug, error, info};
 use tracing_subscriber::EnvFilter;
 
@@ -124,6 +127,7 @@ pub struct DaemonContext {
     pub diary: Arc<DiaryService>,
     pub sounds: Arc<Mutex<Option<SoundPlayer>>>,
     pub tray: Arc<TrayManager>,
+    #[cfg(unix)]
     pub mpris_conn: Arc<zbus::Connection>,
 }
 
@@ -140,6 +144,7 @@ async fn main() -> Result<()> {
     let settings = Arc::new(RwLock::new(AuraStageSettings::load()));
     let (mpris_poller, mpris_rx) = MprisPoller::connect().await?;
     tokio::spawn(mpris_poller.run());
+    #[cfg(unix)]
     let mpris_conn = Arc::new(zbus::Connection::session().await?);
 
     let (state_tx, state_rx) = channel();
@@ -188,6 +193,7 @@ async fn main() -> Result<()> {
         diary: diary.clone(),
         sounds: sounds.clone(),
         tray: tray.clone(),
+        #[cfg(unix)]
         mpris_conn: mpris_conn.clone(),
     });
 
@@ -245,39 +251,74 @@ async fn main() -> Result<()> {
         }
     });
 
-    // Setup Unix Domain Socket IPC server
+    // Setup IPC server (Unix Domain Socket on Unix, loopback TCP on Windows)
+    #[cfg(unix)]
     let socket_path = get_socket_path();
-    if socket_path.exists() {
-        let _ = std::fs::remove_file(&socket_path);
-    }
-    if let Some(parent) = socket_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
+    #[cfg(unix)]
+    {
+        if socket_path.exists() {
+            let _ = std::fs::remove_file(&socket_path);
+        }
+        if let Some(parent) = socket_path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
 
-    let listener = UnixListener::bind(&socket_path)?;
-    // Enforce 0600 (owner-only) permissions for security
-    std::fs::set_permissions(&socket_path, Permissions::from_mode(0o600))?;
-    info!(socket = %socket_path.display(), "IPC Unix domain socket listening with 0600 permissions");
+        let listener = UnixListener::bind(&socket_path)?;
+        // Enforce 0600 (owner-only) permissions for security
+        std::fs::set_permissions(&socket_path, Permissions::from_mode(0o600))?;
+        info!(socket = %socket_path.display(), "IPC Unix domain socket listening with 0600 permissions");
 
-    let ctx_ipc = ctx.clone();
-    tokio::spawn(async move {
-        loop {
-            match listener.accept().await {
-                Ok((stream, _)) => {
-                    let client_ctx = ctx_ipc.clone();
-                    tokio::spawn(async move {
-                        if let Err(e) = handle_ipc_client(stream, client_ctx).await {
-                            debug!("IPC client handler ended: {e}");
-                        }
-                    });
-                }
-                Err(e) => {
-                    error!("IPC accept error: {e}");
-                    break;
+        let ctx_ipc = ctx.clone();
+        tokio::spawn(async move {
+            loop {
+                match listener.accept().await {
+                    Ok((stream, _)) => {
+                        let client_ctx = ctx_ipc.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = handle_ipc_client(stream, client_ctx).await {
+                                debug!("IPC client handler ended: {e}");
+                            }
+                        });
+                    }
+                    Err(e) => {
+                        error!("IPC accept error: {e}");
+                        break;
+                    }
                 }
             }
-        }
-    });
+        });
+    }
+
+    #[cfg(not(unix))]
+    {
+        let port: u16 = std::env::var("AURASTAGE_IPC_PORT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(8766);
+        let addr = format!("127.0.0.1:{port}");
+        let listener = TcpListener::bind(&addr).await?;
+        info!(addr = %addr, "IPC loopback TCP socket listening");
+
+        let ctx_ipc = ctx.clone();
+        tokio::spawn(async move {
+            loop {
+                match listener.accept().await {
+                    Ok((stream, _)) => {
+                        let client_ctx = ctx_ipc.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = handle_ipc_client(stream, client_ctx).await {
+                                debug!("IPC client handler ended: {e}");
+                            }
+                        });
+                    }
+                    Err(e) => {
+                        error!("IPC TCP accept error: {e}");
+                        break;
+                    }
+                }
+            }
+        });
+    }
 
     // Wait for SIGINT or SIGTERM so systemd stops & kills exit cleanly with child cleanup
     info!("aurastaged daemon initialized and running");
@@ -296,10 +337,12 @@ async fn main() -> Result<()> {
     }
     info!("Shutting down aurastaged daemon cleanly");
     drop(ctx);
+    #[cfg(unix)]
     let _ = std::fs::remove_file(&socket_path);
     Ok(())
 }
 
+#[cfg(unix)]
 fn get_socket_path() -> PathBuf {
     if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
         PathBuf::from(runtime_dir).join("aurastage.sock")
@@ -309,7 +352,10 @@ fn get_socket_path() -> PathBuf {
     }
 }
 
-async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> Result<()> {
+async fn handle_ipc_client<S>(mut stream: S, ctx: Arc<DaemonContext>) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let mut buf = [0u8; 8192];
     let n = stream.read(&mut buf).await?;
     if n == 0 {
@@ -408,14 +454,17 @@ async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> R
             IpcResponse::Ok(serde_json::json!({"status": "saved"}))
         }
         IpcRequest::PlayerAction(action) => {
-            debug!(action = %action, "Dispatching player action via D-Bus");
+            debug!(action = %action, "Dispatching player action");
             let preferred = ctx
                 .state_rx
                 .borrow()
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
+            #[cfg(unix)]
             let _ = aura_mpris::send_player_action_to(&ctx.mpris_conn, &action, preferred.as_deref()).await;
+            #[cfg(not(unix))]
+            let _ = aura_mpris::send_player_action_to(&action, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"action": action, "status": "dispatched"}))
         }
         IpcRequest::SeekDelta(delta_seconds) => {
@@ -425,7 +474,10 @@ async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> R
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            let _ = aura_mpris::poller::seek_relative_to(&ctx.mpris_conn, delta_seconds, preferred.as_deref()).await;
+            #[cfg(unix)]
+            let _ = aura_mpris::seek_relative_to(&ctx.mpris_conn, delta_seconds, preferred.as_deref()).await;
+            #[cfg(not(unix))]
+            let _ = aura_mpris::seek_relative_to(delta_seconds, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"seek_delta": delta_seconds, "status": "dispatched"}))
         }
         IpcRequest::SetVolume(volume) => {
@@ -435,8 +487,11 @@ async fn handle_ipc_client(mut stream: UnixStream, ctx: Arc<DaemonContext>) -> R
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            let _ = aura_mpris::poller::set_volume_to(&ctx.mpris_conn, volume, preferred.as_deref()).await;
-            IpcResponse::Ok(serde_json::json!({"volume": aura_mpris::poller::clamp_volume(volume), "status": "dispatched"}))
+            #[cfg(unix)]
+            let _ = aura_mpris::set_volume_to(&ctx.mpris_conn, volume, preferred.as_deref()).await;
+            #[cfg(not(unix))]
+            let _ = aura_mpris::set_volume_to(volume, preferred.as_deref()).await;
+            IpcResponse::Ok(serde_json::json!({"volume": aura_mpris::clamp_volume(volume), "status": "dispatched"}))
         }
         IpcRequest::PlaySound { key_type } => {
             let sounds = ctx.sounds.lock().await;

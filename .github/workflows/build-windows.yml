@@ -1,0 +1,96 @@
+name: Build & Test (Linux + Windows)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Web tests & build
+        run: |
+          cd web
+          npm ci
+          npm run build
+          cd ..
+          node --test web/tests/*.test.mjs
+
+      - name: Rust tests
+        run: cargo test --workspace
+
+      - name: Python tests
+        run: |
+          python3 -m py_compile ui/*.py
+          python3 -m unittest discover -s ui/tests -v
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Run Rust workspace tests (Windows SMTC + WASAPI + IPC)
+        run: cargo test --workspace
+
+      - name: Build Windows portable bundle & Setup installer
+        shell: pwsh
+        run: ./windows/build_windows.ps1
+
+      - name: Run Python & Web unit tests
+        run: |
+          python -m unittest discover -s ui/tests -v
+          node --test web/tests/*.test.mjs
+
+      - name: Upload Windows Installer (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AuraStage-Setup-Windows-x64
+          path: windows/dist/AuraStage-Setup-x64.exe
+
+      - name: Upload Windows Portable Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: AuraStage-Portable-Windows-x64
+          path: windows/dist/AuraStage

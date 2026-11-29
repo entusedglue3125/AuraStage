@@ -24,6 +24,9 @@ declare global {
   }
 }
 
+export type LyricsResizeEdge = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+export type LyricsPresetSize = 'compact' | 'medium' | 'large' | 'fullscreen';
+
 export type TrackCallback = (track: TrackState) => void;
 export type LyricsCallback = (lyrics: LyricLine[]) => void;
 export type SpectrumCallback = (spectrum: AudioSpectrum) => void;
@@ -576,6 +579,85 @@ class AuraStageIPCService {
 
   public resetIsland(): void {
     this.sendHttpCommand('reset_island');
+  }
+
+  public setLyricsEditMode(enabled: boolean): void {
+    this.sendHttpCommand('set_lyrics_edit', { enabled: Boolean(enabled) });
+  }
+
+  public toggleLyricsEditMode(): void {
+    this.sendHttpCommand('toggle_lyrics_edit', {});
+  }
+
+  public async getLyricsEditMode(): Promise<boolean> {
+    try {
+      const res = await fetch('http://127.0.0.1:8765/api/lyrics_window', {
+        signal: AbortSignal.timeout(1000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return Boolean(data.editMode);
+      }
+    } catch {}
+    return false;
+  }
+
+  public startLyricsDrag(mon?: string): Promise<boolean> {
+    return fetch('http://127.0.0.1:8765/api/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'start_lyrics_drag', payload: { mon: mon || null } }),
+      signal: AbortSignal.timeout(800),
+    })
+      .then(res => res.json())
+      .then(data => Boolean(data?.started))
+      .catch(() => false);
+  }
+
+  public startLyricsResize(edge: LyricsResizeEdge, mon?: string): Promise<boolean> {
+    return fetch('http://127.0.0.1:8765/api/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'start_lyrics_resize', payload: { edge, mon: mon || null } }),
+      signal: AbortSignal.timeout(800),
+    })
+      .then(res => res.json())
+      .then(data => Boolean(data?.started))
+      .catch(() => false);
+  }
+
+  public setLyricsPreset(preset: LyricsPresetSize, mon?: string): void {
+    this.sendHttpCommand('set_lyrics_preset', { preset, mon: mon || null });
+  }
+
+  /** Move the lyrics overlay window by (deltaX, deltaY) pixels (Wayland/fallback). */
+  public moveLyrics(deltaX: number, deltaY: number, mon?: string): void {
+    this.sendHttpCommand('move_lyrics', {
+      deltaX: Math.round(deltaX),
+      deltaY: Math.round(deltaY),
+      mon: mon || null,
+    });
+  }
+
+  /** Resize the lyrics overlay window to (width × height) pixels (Wayland/fallback). */
+  public resizeLyrics(width: number, height: number, x?: number, y?: number, mon?: string): void {
+    this.sendHttpCommand('resize_lyrics', {
+      width: Math.round(width),
+      height: Math.round(height),
+      ...(x !== undefined ? { x: Math.round(x) } : {}),
+      ...(y !== undefined ? { y: Math.round(y) } : {}),
+      mon: mon || null,
+    });
+  }
+
+  /** Persist the current lyrics window position to disk. */
+  public saveLyricsPos(): void {
+    this.sendHttpCommand('save_lyrics_pos', {});
+  }
+
+  /** Snap the lyrics overlay back to its original full-screen geometry. */
+  public snapLyricsFullscreen(mon?: string): void {
+    this.sendHttpCommand('snap_lyrics_fullscreen', { mon: mon || null });
   }
 
   public openPreviewWindow(): void {

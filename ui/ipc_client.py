@@ -1,21 +1,35 @@
 """
-AuraStage IPC Client: connects to aurastaged Unix Domain Socket.
-Provides low-latency IPC requests to the aurastaged daemon and redundant
-direct D-Bus fallback to Spotify/MPRIS.
+AuraStage IPC Client: connects to aurastaged daemon.
+- On Unix/Linux: Unix Domain Socket ($XDG_RUNTIME_DIR/aurastage.sock) + optional D-Bus fallback.
+- On Windows: Loopback TCP socket (127.0.0.1:8766 or AURASTAGE_IPC_PORT).
 """
 
 import json
 import os
 import socket
+import sys
 from typing import Any, Dict, Optional
 
 
-class AuraStageIpcClient:
-    """Client for communicating with the aurastaged daemon over a Unix Domain Socket."""
+def _default_config_dir() -> str:
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "aurastage")
+    return os.path.expanduser("~/.config/aurastage")
 
-    def __init__(self, socket_path: Optional[str] = None):
+
+class AuraStageIpcClient:
+    """Cross-platform client for communicating with the aurastaged daemon."""
+
+    def __init__(self, socket_path: Optional[str] = None, tcp_port: Optional[int] = None):
+        self.is_windows = sys.platform == "win32"
+        self.tcp_host = os.environ.get("AURASTAGE_IPC_HOST", "127.0.0.1")
+        self.tcp_port = int(tcp_port or os.environ.get("AURASTAGE_IPC_PORT", "8766"))
+
         if socket_path:
             self.socket_path = socket_path
+        elif self.is_windows:
+            self.socket_path = ""
         elif "XDG_RUNTIME_DIR" in os.environ:
             self.socket_path = os.path.join(
                 os.environ["XDG_RUNTIME_DIR"], "aurastage.sock"
@@ -24,14 +38,23 @@ class AuraStageIpcClient:
             user = os.environ.get("USER", "default")
             self.socket_path = f"/tmp/aurastage-{user}.sock"
 
+    def _connect_socket(self, timeout: float = 0.5) -> socket.socket:
+        if self.is_windows or not self.socket_path:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(timeout)
+            s.connect((self.tcp_host, self.tcp_port))
+            return s
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(timeout)
+        s.connect(self.socket_path)
+        return s
+
     def is_daemon_running(self) -> bool:
-        """Check if daemon socket exists and is accepting connections."""
-        if not os.path.exists(self.socket_path):
+        """Check if daemon socket/port is accepting connections."""
+        if not self.is_windows and self.socket_path and not os.path.exists(self.socket_path):
             return False
         try:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                s.settimeout(0.15)
-                s.connect(self.socket_path)
+            with self._connect_socket(timeout=0.15):
                 return True
         except Exception:
             return False
@@ -42,13 +65,11 @@ class AuraStageIpcClient:
         if payload is not None:
             req["payload"] = payload
 
-        if not os.path.exists(self.socket_path):
+        if not self.is_windows and self.socket_path and not os.path.exists(self.socket_path):
             return {"status": "error", "data": "Daemon not running"}
 
         try:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-                s.settimeout(0.5)
-                s.connect(self.socket_path)
+            with self._connect_socket(timeout=0.5) as s:
                 req_bytes = json.dumps(req).encode("utf-8")
                 s.sendall(req_bytes)
                 s.shutdown(socket.SHUT_WR)
@@ -80,7 +101,7 @@ class AuraStageIpcClient:
         return {}
 
     def get_beat(self) -> Dict[str, Any]:
-        """Fetch real-time PipeWire audio beat telemetry."""
+        """Fetch real-time audio beat telemetry."""
         resp = self.send_request("get_beat")
         if resp.get("status") == "ok" and isinstance(resp.get("data"), dict):
             return resp["data"]
@@ -94,7 +115,7 @@ class AuraStageIpcClient:
         }
 
     def get_diagnostics(self) -> Optional[Dict[str, Any]]:
-        """Fetch MPRIS, lyrics sync mode, and audio diagnostics from daemon (None if unsupported/offline)."""
+        """Fetch media, lyrics sync mode, and audio diagnostics from daemon."""
         resp = self.send_request("get_diagnostics")
         if resp.get("status") == "ok" and isinstance(resp.get("data"), dict):
             return resp["data"]
@@ -120,8 +141,7 @@ class AuraStageIpcClient:
         if resp.get("status") == "ok":
             return resp.get("data", {})
 
-        # Fallback to direct reading of settings.json
-        settings_path = os.path.expanduser("~/.config/aurastage/settings.json")
+        settings_path = os.path.join(_default_config_dir(), "settings.json")
         if os.path.exists(settings_path):
             try:
                 with open(settings_path, "r", encoding="utf-8") as f:
@@ -137,12 +157,12 @@ class AuraStageIpcClient:
 
     def player_action(self, action: str) -> bool:
         """Trigger a player action (e.g. 'play_pause', 'next', 'previous')."""
-        # Try daemon IPC request
         resp = self.send_request("player_action", action)
         if resp.get("status") == "ok":
             return True
+        if self.is_windows:
+            return False
 
-        # Redundant D-Bus fallback directly to MPRIS player(s)
         action_map = {
             "play_pause": "PlayPause",
             "play": "Play",
@@ -185,6 +205,8 @@ class AuraStageIpcClient:
 
     def seek(self, offset_us: int) -> bool:
         """Seek player by offset microseconds."""
+        if self.is_windows:
+            return self.seek_delta(offset_us / 1_000_000.0)
         dest = self._resolve_active_mpris_dest() or "org.mpris.MediaPlayer2.spotify"
         import subprocess
         try:
@@ -218,10 +240,12 @@ class AuraStageIpcClient:
         resp = self.send_request("seek_delta", delta)
         if resp.get("status") == "ok":
             return True
+        if self.is_windows:
+            return False
         return self.seek(int(delta * 1_000_000))
 
     def set_volume(self, volume: float) -> bool:
-        """Set normalized MPRIS player volume [0.0, 1.0]."""
+        """Set normalized player volume [0.0, 1.0]."""
         import math
         try:
             v = float(volume)
@@ -233,6 +257,8 @@ class AuraStageIpcClient:
         resp = self.send_request("set_volume", clamped)
         if resp.get("status") == "ok":
             return True
+        if self.is_windows:
+            return False
         dest = self._resolve_active_mpris_dest() or "org.mpris.MediaPlayer2.spotify"
         import subprocess
         try:

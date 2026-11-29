@@ -18,6 +18,7 @@ import {
   Layers,
   MessageCircle,
   Monitor,
+  Move,
   Palette,
   Pause,
   Pin,
@@ -57,6 +58,8 @@ import { motionSync } from '../../services/motionSync';
 import { AlbumCoverBg } from '../Backgrounds/AlbumCoverBg';
 import { AuraShader } from '../Backgrounds/AuraShader';
 import { BeatGlowRim } from '../Backgrounds/BeatGlowRim';
+import { NowPlayingWidget } from '../Chrome/NowPlayingWidget';
+import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
 import { LyricsStage } from '../LyricsStage/LyricsStage';
 
 interface PreviewWindowProps {
@@ -66,6 +69,8 @@ interface PreviewWindowProps {
   spectrum: AudioSpectrum;
   settings: AuraStageMotionSettings;
   onUpdateSettings: (next: AuraStageMotionSettings) => void;
+  lyricsEditMode?: boolean;
+  onToggleLyricsEditMode?: () => void;
 }
 
 type PopoverKey = 'size' | 'font' | 'screen' | 'aesthetics' | 'diagnostics' | null;
@@ -91,6 +96,8 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   spectrum,
   settings,
   onUpdateSettings,
+  lyricsEditMode = false,
+  onToggleLyricsEditMode,
 }) => {
   const [openPopover, setOpenPopover] = useState<PopoverKey>(null);
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
@@ -105,14 +112,17 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   const [forceDemo, setForceDemo] = useState(false);
   const [demoPaused, setDemoPaused] = useState(false);
   const [demoPosSec, setDemoPosSec] = useState(1.2);
+  const [islandPreviewExpanded, setIslandPreviewExpanded] = useState(false);
   const [localSettings, setLocalSettings] = useState<AuraStageMotionSettings>(settings);
   const demoRafRef = useRef<number | null>(null);
   const demoLastTsRef = useRef<number>(performance.now());
   const barRef = useRef<HTMLDivElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const syncTimerRef = useRef<number | null>(null);
+  const lastDragTsRef = useRef<number>(0);
 
   useEffect(() => {
+    if (Date.now() - lastDragTsRef.current < 320) return;
     setLocalSettings(settings);
   }, [settings]);
 
@@ -218,6 +228,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     : (localSettings.syncOffsetTrackKey || '');
 
   const nudgeSync = (nextMs: number, immediate = false) => {
+    lastDragTsRef.current = Date.now();
     const clamped = clampSyncOffsetMs(nextMs);
     const updated: AuraStageMotionSettings = {
       ...localSettings,
@@ -241,13 +252,25 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     }, 45);
   };
 
+  const useLiquidGlass = localSettings.islandLook !== 'black';
+
   return (
     <div className="w-screen h-screen bg-[#0B0B10] text-white flex flex-col overflow-hidden select-none p-3 sm:p-4 gap-3">
       {/* ── Top Bar: Brand + Status Dot + 4 Compact Popovers ── */}
-      <div
-        ref={barRef}
-        className="relative z-40 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#14141C] border border-white/10 shadow-xl shrink-0"
-      >
+      <div ref={barRef} className="relative z-40 shrink-0">
+        <LiquidGlassSurface
+          enabled={useLiquidGlass}
+          cornerRadius={16}
+          displacementScale={40}
+          blurAmount={0.12}
+          saturation={140}
+          aberrationIntensity={1.5}
+          elasticity={0.02}
+          mode="prominent"
+          tintColor="rgba(20, 20, 28, 0.72)"
+          className={`rounded-2xl ${useLiquidGlass ? 'border border-white/15' : 'bg-[#14141C] border border-white/10'} shadow-xl`}
+          contentClassName="w-full h-full flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+        >
         <div className="flex items-center gap-3 min-w-0">
           <div
             className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -319,10 +342,21 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
             <span>Quit</span>
           </button>
         </div>
+        </LiquidGlassSurface>
 
         {/* ── Popover Panels ── */}
         {openPopover === 'diagnostics' && (
-          <div className="absolute top-full left-3 mt-2 w-[360px] max-w-[92vw] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-3 z-50">
+          <div className="absolute top-full left-3 mt-2 w-[360px] max-w-[92vw] z-50">
+            <LiquidGlassSurface
+              enabled={useLiquidGlass}
+              cornerRadius={16}
+              displacementScale={44}
+              blurAmount={0.14}
+              elasticity={0.04}
+              tintColor="rgba(20, 20, 30, 0.78)"
+              className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
+              contentClassName="w-full h-full p-3.5 space-y-3"
+            >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <Activity className="w-4 h-4 text-emerald-400" />
@@ -399,11 +433,22 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                 </button>
               </div>
             </div>
+            </LiquidGlassSurface>
           </div>
         )}
 
         {openPopover === 'size' && (
-          <div className="absolute top-full right-3 mt-2 w-[300px] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-2.5 z-50">
+          <div className="absolute top-full right-3 mt-2 w-[300px] z-50">
+            <LiquidGlassSurface
+              enabled={useLiquidGlass}
+              cornerRadius={16}
+              displacementScale={44}
+              blurAmount={0.14}
+              elasticity={0.04}
+              tintColor="rgba(20, 20, 30, 0.78)"
+              className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
+              contentClassName="w-full h-full p-3.5 space-y-2.5"
+            >
             <div className="flex justify-between items-center text-xs">
               <span className="font-bold">Text Size Scale</span>
               <span className="font-mono text-white/85">{clampTextScalePct(localSettings.textScalePct)}%</span>
@@ -434,11 +479,22 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                 Reset
               </button>
             </div>
+            </LiquidGlassSurface>
           </div>
         )}
 
         {openPopover === 'font' && (
-          <div className="absolute top-full right-3 mt-2 w-[340px] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-2 z-50">
+          <div className="absolute top-full right-3 mt-2 w-[340px] z-50">
+            <LiquidGlassSurface
+              enabled={useLiquidGlass}
+              cornerRadius={16}
+              displacementScale={44}
+              blurAmount={0.14}
+              elasticity={0.04}
+              tintColor="rgba(20, 20, 30, 0.78)"
+              className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
+              contentClassName="w-full h-full p-3.5 space-y-2"
+            >
             <span className="text-xs font-bold block">7 Curated Typefaces</span>
             <div className="grid grid-cols-2 gap-1.5">
               {CURATED_FONTS.map(f => {
@@ -459,11 +515,22 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                 );
               })}
             </div>
+            </LiquidGlassSurface>
           </div>
         )}
 
         {openPopover === 'screen' && (
-          <div className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-3 z-50">
+          <div className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] z-50">
+            <LiquidGlassSurface
+              enabled={useLiquidGlass}
+              cornerRadius={16}
+              displacementScale={44}
+              blurAmount={0.14}
+              elasticity={0.04}
+              tintColor="rgba(20, 20, 30, 0.78)"
+              className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
+              contentClassName="w-full h-full p-3.5 space-y-3"
+            >
             <span className="text-xs font-bold block">Overlays, Displays & Power</span>
             <div className="grid grid-cols-2 gap-1.5">
               {([
@@ -506,6 +573,30 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                 );
               })}
             </div>
+
+            {onToggleLyricsEditMode && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={onToggleLyricsEditMode}
+                  className={`flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] font-semibold border transition-colors ${
+                    lyricsEditMode
+                      ? 'bg-[#FF5500] border-[#FF5500] text-white'
+                      : 'bg-white/5 border-white/15 text-white/85 hover:bg-white/10'
+                  }`}
+                >
+                  <Move className="w-3.5 h-3.5" />
+                  <span>{lyricsEditMode ? 'Done Moving Lyrics' : 'Move & Resize Lyrics'}</span>
+                </button>
+                <button
+                  onClick={() => ipcService.snapLyricsFullscreen()}
+                  title="Reset Lyrics Box to Fullscreen"
+                  className="px-2.5 py-2 rounded-xl text-[11px] font-medium bg-white/5 border border-white/15 text-white/75 hover:text-white hover:bg-white/10 flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <span className="text-[10px] font-semibold text-white/50 uppercase">Monitors</span>
@@ -570,11 +661,22 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                 ))}
               </div>
             </div>
+            </LiquidGlassSurface>
           </div>
         )}
 
         {openPopover === 'aesthetics' && (
-          <div className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] rounded-2xl bg-[#161620] border border-white/15 shadow-2xl p-3.5 space-y-3 z-50">
+          <div className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] z-50">
+            <LiquidGlassSurface
+              enabled={useLiquidGlass}
+              cornerRadius={16}
+              displacementScale={44}
+              blurAmount={0.14}
+              elasticity={0.04}
+              tintColor="rgba(20, 20, 30, 0.78)"
+              className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
+              contentClassName="w-full h-full p-3.5 space-y-3"
+            >
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold">Aesthetics & Edge Lighting</span>
               <button
@@ -655,6 +757,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                 ))}
               </div>
             </div>
+            </LiquidGlassSurface>
           </div>
         )}
       </div>
@@ -699,19 +802,58 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           }}
         />
 
-        {/* Mini Demo Transport Overlay */}
-        <div className="absolute bottom-3 left-3 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-xs">
-          <button
-            onClick={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
-            className="w-6 h-6 rounded-full flex items-center justify-center text-white"
-            style={{ backgroundColor: previewPalette.accent }}
-            title="Play/Pause Preview"
-          >
-            {previewTrack.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-          </button>
-          <span className="font-semibold truncate max-w-[160px]">{previewTrack.title}</span>
-          <span className="text-white/55 truncate max-w-[120px]">{previewTrack.artist}</span>
-        </div>
+        <NowPlayingWidget
+          track={previewTrack}
+          palette={previewPalette}
+          spectrum={previewSpectrum}
+          settings={localSettings}
+          contained={true}
+          isExpanded={islandPreviewExpanded}
+          lyricsEditMode={lyricsEditMode}
+          onToggleLyricsEditMode={onToggleLyricsEditMode}
+          onExpand={() => setIslandPreviewExpanded(true)}
+          onCollapse={() => setIslandPreviewExpanded(false)}
+          onOpenSettings={() => setOpenPopover('screen')}
+          onPlayPause={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
+          onNext={() => (usingDemo ? setDemoPosSec(0) : ipcService.nextTrack())}
+          onPrevious={() => (usingDemo ? setDemoPosSec(0) : ipcService.previousTrack())}
+          onSeek={sec => (usingDemo ? setDemoPosSec(sec) : ipcService.seek(sec))}
+          onSeekDelta={delta => {
+            if (usingDemo) {
+              setDemoPosSec(p => Math.max(0, Math.min(previewTrack.duration, p + delta)));
+            } else {
+              ipcService.seekDelta(delta);
+            }
+          }}
+          onVolumeChange={vol => ipcService.setVolume(vol)}
+        />
+
+        {/* Mini Demo Transport Overlay (shown when Now Playing Widget is set to None) */}
+        {(localSettings.nowPlayingWidget ?? 'minimal_pill') === 'none' && (
+          <div className="absolute bottom-3 left-3 z-20">
+            <LiquidGlassSurface
+              enabled={useLiquidGlass}
+              cornerRadius={999}
+              displacementScale={38}
+              blurAmount={0.12}
+              elasticity={0.08}
+              tintColor="rgba(12, 12, 18, 0.56)"
+              className={`rounded-full border border-white/15 shadow-lg ${useLiquidGlass ? '' : 'bg-black/60'}`}
+              contentClassName="w-full h-full flex items-center gap-2 px-3 py-1.5 text-xs"
+            >
+              <button
+                onClick={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
+                className="w-6 h-6 rounded-full flex items-center justify-center text-white"
+                style={{ backgroundColor: previewPalette.accent }}
+                title="Play/Pause Preview"
+              >
+                {previewTrack.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+              </button>
+              <span className="font-semibold truncate max-w-[160px]">{previewTrack.title}</span>
+              <span className="text-white/55 truncate max-w-[120px]">{previewTrack.artist}</span>
+            </LiquidGlassSurface>
+          </div>
+        )}
       </div>
 
       {/* ── Compact Style Tile Grid with Select + Pin to Tray ── */}

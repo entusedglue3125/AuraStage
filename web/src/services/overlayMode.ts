@@ -1,4 +1,4 @@
-export type CanvasViewMode = 'lyrics' | 'stage' | 'island' | 'preview';
+export type CanvasViewMode = 'lyrics' | 'stage' | 'island' | 'preview' | 'edge';
 
 export interface OverlayLayerSettings {
   lyricsOverlayEnabled?: boolean;
@@ -25,6 +25,7 @@ export function resolveCanvasMode(search: string): CanvasViewMode {
   if (raw === 'lyrics') return 'lyrics';
   if (raw === 'island') return 'island';
   if (raw === 'preview') return 'preview';
+  if (raw === 'edge') return 'edge';
   if (raw === 'stage' || raw === 'background') return 'stage';
   return 'stage';
 }
@@ -34,13 +35,24 @@ export function getOverlayVisibility(
   settings: OverlayLayerSettings,
   isPlaying: boolean,
   screenLocked: boolean,
+  lyricsEditMode = false,
 ): OverlayVisibility {
   const active = isPlaying && !screenLocked;
   if (viewMode === 'lyrics') {
     return {
-      renderLyrics: active && settings.lyricsOverlayEnabled !== false,
+      renderLyrics:
+        !screenLocked &&
+        settings.lyricsOverlayEnabled !== false &&
+        (active || Boolean(lyricsEditMode)),
       renderStageBackground: false,
       renderBeatRim: false,
+    };
+  }
+  if (viewMode === 'edge') {
+    return {
+      renderLyrics: false,
+      renderStageBackground: false,
+      renderBeatRim: !screenLocked && settings.edgeGlowEnabled !== false,
     };
   }
   if (viewMode === 'stage') {
@@ -62,6 +74,25 @@ export function getOverlayVisibility(
     renderStageBackground: false,
     renderBeatRim: false,
   };
+}
+
+export function getNowPlayingWindowDimensions(
+  widgetStyle: string | undefined,
+  islandMode: 'compact' | 'expanded' | 'settings',
+): { width: number; height: number } {
+  if (islandMode === 'settings') {
+    return { width: 540, height: 640 };
+  }
+  if (widgetStyle === 'top_island') {
+    return islandMode === 'expanded' ? { width: 480, height: 350 } : { width: 320, height: 76 };
+  }
+  if (widgetStyle === 'minimal_pill') {
+    return { width: 640, height: 78 };
+  }
+  if (widgetStyle === 'vinyl_corner') {
+    return { width: 360, height: 114 };
+  }
+  return { width: 320, height: 76 };
 }
 
 export function shouldTickAnimation(input: AnimationActivityInput): boolean {

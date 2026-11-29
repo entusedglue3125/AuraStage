@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import {
   resolveCanvasMode,
   getOverlayVisibility,
+  getNowPlayingWindowDimensions,
   shouldTickAnimation,
 } from '../src/services/overlayMode.ts';
 
 test('resolveCanvasMode maps query view modes cleanly with independent overlays', () => {
   assert.equal(resolveCanvasMode('?view=lyrics'), 'lyrics');
+  assert.equal(resolveCanvasMode('?view=edge'), 'edge');
   assert.equal(resolveCanvasMode('?view=stage'), 'stage');
   assert.equal(resolveCanvasMode('?view=background'), 'stage');
   assert.equal(resolveCanvasMode('?view=island'), 'island');
@@ -28,6 +30,19 @@ test('getOverlayVisibility decouples lyrics, edge glow, and stage mode visibilit
   assert.equal(lyricsVis.renderStageBackground, false);
   assert.equal(lyricsVis.renderBeatRim, false);
 
+  const edgeVis = getOverlayVisibility('edge', settings, true, false);
+  assert.equal(edgeVis.renderBeatRim, true);
+  assert.equal(edgeVis.renderLyrics, false);
+  assert.equal(edgeVis.renderStageBackground, false);
+
+  const edgeDisabledVis = getOverlayVisibility(
+    'edge',
+    { ...settings, edgeGlowEnabled: false },
+    true,
+    false
+  );
+  assert.equal(edgeDisabledVis.renderBeatRim, false);
+
   const stageVis = getOverlayVisibility('stage', settings, true, false);
   assert.equal(stageVis.renderLyrics, false);
   assert.equal(stageVis.renderStageBackground, false);
@@ -40,6 +55,15 @@ test('getOverlayVisibility decouples lyrics, edge glow, and stage mode visibilit
   );
   assert.equal(stageEnabledVis.renderStageBackground, true);
   assert.equal(stageEnabledVis.renderLyrics, false);
+
+  const lyricsPausedNormal = getOverlayVisibility('lyrics', settings, false, false, false);
+  assert.equal(lyricsPausedNormal.renderLyrics, false);
+
+  const lyricsPausedEdit = getOverlayVisibility('lyrics', settings, false, false, true);
+  assert.equal(lyricsPausedEdit.renderLyrics, true);
+
+  const lyricsLockedEdit = getOverlayVisibility('lyrics', settings, false, true, true);
+  assert.equal(lyricsLockedEdit.renderLyrics, false);
 });
 
 test('shouldTickAnimation halts on pause, screen lock, or hidden document', () => {
@@ -49,4 +73,13 @@ test('shouldTickAnimation halts on pause, screen lock, or hidden document', () =
   assert.equal(shouldTickAnimation({ playing: true, screenLocked: false, documentHidden: true, isPreview: false }), false);
   // Preview window uses demo track and ticks when visible & active even if player is paused
   assert.equal(shouldTickAnimation({ playing: false, screenLocked: false, documentHidden: false, isPreview: true }), true);
+});
+
+test('getNowPlayingWindowDimensions resolves standalone dimensions for all widget styles', () => {
+  assert.deepEqual(getNowPlayingWindowDimensions('minimal_pill', 'compact'), { width: 640, height: 78 });
+  assert.deepEqual(getNowPlayingWindowDimensions('vinyl_corner', 'compact'), { width: 360, height: 114 });
+  assert.deepEqual(getNowPlayingWindowDimensions('top_island', 'compact'), { width: 320, height: 76 });
+  assert.deepEqual(getNowPlayingWindowDimensions('top_island', 'expanded'), { width: 480, height: 350 });
+  assert.deepEqual(getNowPlayingWindowDimensions('minimal_pill', 'settings'), { width: 540, height: 640 });
+  assert.deepEqual(getNowPlayingWindowDimensions('vinyl_corner', 'settings'), { width: 540, height: 640 });
 });

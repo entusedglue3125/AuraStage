@@ -20,7 +20,8 @@ export type SyncMessageType =
   | 'PALETTE_UPDATE'
   | 'WINDOW_RESIZE_REQUEST'
   | 'ISLAND_MODE_UPDATE'
-  | 'ISLAND_TAB_UPDATE';
+  | 'ISLAND_TAB_UPDATE'
+  | 'LYRICS_EDIT_MODE_UPDATE';
 
 export interface SyncMessage<T = unknown> {
   type: SyncMessageType;
@@ -33,6 +34,7 @@ type SettingsListener = (settings: AuraStageMotionSettings) => void;
 type PaletteListener = (palette: ColorPalette) => void;
 type IslandModeListener = (mode: 'compact' | 'expanded' | 'settings') => void;
 type IslandTabListener = (tab: 'player' | 'weather') => void;
+type LyricsEditModeListener = (enabled: boolean) => void;
 
 class MotionSyncService {
   private channel: BroadcastChannel | null = null;
@@ -41,6 +43,7 @@ class MotionSyncService {
   private paletteListeners: Set<PaletteListener> = new Set();
   private islandModeListeners: Set<IslandModeListener> = new Set();
   private islandTabListeners: Set<IslandTabListener> = new Set();
+  private lyricsEditListeners: Set<LyricsEditModeListener> = new Set();
 
   constructor() {
     this.initChannel();
@@ -92,6 +95,15 @@ class MotionSyncService {
               cb(tab);
             } catch (err) {
               console.error('[MotionSync] Error in island tab listener:', err);
+            }
+          });
+        } else if (msg.type === 'LYRICS_EDIT_MODE_UPDATE') {
+          const enabled = Boolean(msg.payload);
+          this.lyricsEditListeners.forEach(cb => {
+            try {
+              cb(enabled);
+            } catch (err) {
+              console.error('[MotionSync] Error in lyrics edit listener:', err);
             }
           });
         }
@@ -244,6 +256,23 @@ class MotionSyncService {
     return () => this.islandTabListeners.delete(cb);
   }
 
+  public broadcastLyricsEditMode(enabled: boolean): void {
+    if (this.channel) {
+      const msg: SyncMessage<boolean> = {
+        type: 'LYRICS_EDIT_MODE_UPDATE',
+        payload: Boolean(enabled),
+        timestamp: performance.now(),
+        senderId: this.clientId,
+      };
+      this.channel.postMessage(msg);
+    }
+  }
+
+  public onLyricsEditModeChange(cb: LyricsEditModeListener): () => void {
+    this.lyricsEditListeners.add(cb);
+    return () => this.lyricsEditListeners.delete(cb);
+  }
+
   public destroy(): void {
     if (this.channel) {
       this.channel.close();
@@ -253,6 +282,7 @@ class MotionSyncService {
     this.paletteListeners.clear();
     this.islandModeListeners.clear();
     this.islandTabListeners.clear();
+    this.lyricsEditListeners.clear();
   }
 }
 

@@ -81,6 +81,7 @@ fn count_sound_files(dir: &PathBuf, prefix: &str) -> usize {
         .count()
 }
 
+#[cfg(not(target_os = "windows"))]
 fn play_ogg(path: &PathBuf) -> Result<()> {
     // Use `paplay` (PulseAudio) or `pw-play` (PipeWire) or `aplay` as fallback.
     let path_str = path.to_string_lossy();
@@ -95,5 +96,21 @@ fn play_ogg(path: &PathBuf) -> Result<()> {
         }
     }
     warn!("No audio playback tool found (pw-play, paplay, aplay)");
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn play_ogg(path: &PathBuf) -> Result<()> {
+    // On Windows, attempt silent PowerShell WPF/MediaPlayer or WinMM fallback when .wav exists.
+    let wav_path = path.with_extension("wav");
+    if wav_path.exists() {
+        let ps_cmd = format!(
+            "(New-Object Media.SoundPlayer '{}').PlaySync()",
+            wav_path.to_string_lossy().replace('\'', "''")
+        );
+        let _ = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_cmd])
+            .status();
+    }
     Ok(())
 }

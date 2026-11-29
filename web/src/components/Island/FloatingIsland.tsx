@@ -6,6 +6,7 @@ import {
   GripHorizontal,
   Layers,
   Maximize2,
+  Move,
   Music2,
   Pause,
   Play,
@@ -22,6 +23,7 @@ import {
 import { ipcService } from '../../services/ipc';
 import { motionSync } from '../../services/motionSync';
 import { AudioSpectrum, ColorPalette, AuraStageMotionSettings, TrackState } from '../../types/aurastage';
+import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
 
 interface FloatingIslandProps {
   track: TrackState;
@@ -29,6 +31,7 @@ interface FloatingIslandProps {
   spectrum: AudioSpectrum;
   settings: AuraStageMotionSettings;
   isStandaloneWindow?: boolean;
+  contained?: boolean;
   isExpanded?: boolean;
   onExpand?: () => void;
   onCollapse?: () => void;
@@ -40,6 +43,8 @@ interface FloatingIslandProps {
   onSeekDelta?: (deltaSeconds: number) => void;
   onVolumeChange?: (volume: number) => void;
   onToggleFullscreen?: () => void;
+  lyricsEditMode?: boolean;
+  onToggleLyricsEditMode?: () => void;
 }
 
 function formatTime(secs: number): string {
@@ -54,6 +59,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   spectrum,
   settings,
   isStandaloneWindow = false,
+  contained = false,
   isExpanded,
   onExpand,
   onCollapse,
@@ -65,6 +71,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   onSeekDelta,
   onVolumeChange,
   onToggleFullscreen,
+  lyricsEditMode = false,
+  onToggleLyricsEditMode,
 }) => {
   const [localExpanded, setLocalExpanded] = useState(false);
   const isControlledExpanded = isExpanded !== undefined;
@@ -100,8 +108,17 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   const [isDragging, setIsDragging] = useState(false);
 
   const isFloating = settings.islandShape === 'floating';
-  const isGlass = settings.islandLook === 'glass';
+  const isGlass = settings.islandLook !== 'black';
   const progressPercent = track.duration > 0 ? (track.position / track.duration) * 100 : 0;
+  const dragCleanupRef = React.useRef<(() => void) | null>(null);
+  const artworkBg = track.artwork_url ? `url("${encodeURI(track.artwork_url)}")` : undefined;
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
 
   // Freely movable Dynamic Island position (with persistent localStorage memory)
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
@@ -136,8 +153,11 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
     // Don't drag if clicking buttons, inputs, slider, etc.
     if ((e.target as HTMLElement).closest('button, input, a, [role="button"]')) return;
 
+    dragCleanupRef.current?.();
     const startClientX = e.clientX;
     const startClientY = e.clientY;
+    let lastClientX = e.clientX;
+    let lastClientY = e.clientY;
     let hasStartedDrag = false;
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
@@ -151,10 +171,13 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
         }
       }
 
-      if (hasStartedDrag && !isStandaloneWindow) {
-        // Fallback for browser preview mode
-        const dx = moveEvent.clientX - startClientX;
-        const dy = moveEvent.clientY - startClientY;
+      const dx = moveEvent.clientX - lastClientX;
+      const dy = moveEvent.clientY - lastClientY;
+      lastClientX = moveEvent.clientX;
+      lastClientY = moveEvent.clientY;
+
+      if (hasStartedDrag && !isStandaloneWindow && !contained && (dx !== 0 || dy !== 0)) {
+        // Fallback for browser preview mode (incremental delta)
         setPos(prev => ({
           x: Math.max(100, Math.min(window.innerWidth - 100, prev.x + dx)),
           y: Math.max(10, Math.min(window.innerHeight - 70, prev.y + dy)),
@@ -166,6 +189,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
       window.removeEventListener('blur', handleBlurOrCancel);
+      dragCleanupRef.current = null;
     };
 
     const handleMouseUp = (upEvent: MouseEvent) => {
@@ -179,7 +203,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
         } else if ((upEvent.target as HTMLElement)?.closest('.grip-handle, [data-grip]')) {
           setExpanded(false);
         }
-      } else {
+      } else if (!contained) {
         if (isStandaloneWindow) {
           ipcService.saveIslandPos();
         } else {
@@ -201,6 +225,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
       }
     };
 
+    dragCleanupRef.current = cleanupDragListeners;
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
     window.addEventListener('blur', handleBlurOrCancel);
@@ -236,10 +261,14 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
     <div
       onMouseDown={handleStartDrag}
       className={`${
-        isStandaloneWindow ? 'relative' : 'fixed z-50'
-      } select-none ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
-      style={
         isStandaloneWindow
+          ? 'relative'
+          : contained
+          ? 'absolute top-3 left-1/2 -translate-x-1/2 z-30'
+          : 'fixed z-50'
+      } select-none ${contained ? 'cursor-pointer' : isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+      style={
+        isStandaloneWindow || contained
           ? {
               transition: isDragging
                 ? 'none'
@@ -255,28 +284,29 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
             }
       }
     >
-      <div
+      <LiquidGlassSurface
+        enabled={isGlass}
+        variant={isStandaloneWindow ? 'standalone' : 'stage'}
+        cornerRadius={expanded ? 28 : 22}
+        displacementScale={52}
+        blurAmount={0.12}
+        saturation={150}
+        elasticity={isDragging || isStandaloneWindow ? 0.03 : 0.1}
         className={`relative overflow-hidden transition-[width,height,border-radius,box-shadow,background-color] duration-[350ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           expanded
             ? 'w-[420px] h-[286px] rounded-[28px]'
             : 'w-[290px] h-11 rounded-full'
         } ${
-          isStandaloneWindow
-            ? 'bg-[#0E0E12] border border-white/15'
-            : isGlass
-            ? 'bg-black/40 backdrop-blur-2xl border border-white/15'
+          isGlass
+            ? 'border border-white/15'
             : 'bg-[#0E0E12] border border-white/10'
         }`}
         style={{
           boxShadow: expanded
-            ? `0 24px 60px -12px rgba(0, 0, 0, 0.65), 0 12px 28px -6px rgba(0, 0, 0, 0.4), 0 0 36px -4px ${palette.accent}28, inset 0 1px 0 rgba(255, 255, 255, 0.16)`
+            ? `0 24px 60px -12px rgba(0, 0, 0, 0.65), 0 12px 28px -6px rgba(0, 0, 0, 0.4), 0 0 36px -4px ${palette.accent}28, inset 0 1px 0 rgba(255, 255, 255, 0.24)`
             : isDragging
-            ? `0 18px 40px -6px rgba(0, 0, 0, 0.55), 0 8px 20px -4px rgba(0, 0, 0, 0.35), 0 0 24px -2px ${palette.accent}30, inset 0 1px 0 rgba(255, 255, 255, 0.22)`
-            : `0 10px 30px -4px rgba(0, 0, 0, 0.45), 0 4px 12px -2px rgba(0, 0, 0, 0.3), 0 0 16px -2px ${palette.accent}20, inset 0 1px 0 rgba(255, 255, 255, 0.15)`,
-          background:
-            isGlass && expanded && !isStandaloneWindow
-              ? 'linear-gradient(145deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 100%)'
-              : undefined,
+            ? `0 18px 40px -6px rgba(0, 0, 0, 0.55), 0 8px 20px -4px rgba(0, 0, 0, 0.35), 0 0 24px -2px ${palette.accent}30, inset 0 1px 0 rgba(255, 255, 255, 0.28)`
+            : `0 10px 30px -4px rgba(0, 0, 0, 0.45), 0 4px 12px -2px rgba(0, 0, 0, 0.3), 0 0 16px -2px ${palette.accent}20, inset 0 1px 0 rgba(255, 255, 255, 0.24)`,
           willChange: isDragging ? 'auto' : 'width, height, border-radius, box-shadow',
           transform: 'translateZ(0)',
           backfaceVisibility: 'hidden',
@@ -301,9 +331,9 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
 
           {/* Mini vinyl thumbnail (position-synced to avoid 144Hz CSS keyframe compositing) */}
           <div
-            className="w-7 h-7 rounded-full overflow-hidden bg-cover bg-center border border-white/20 flex-shrink-0"
+            className="w-7 h-7 rounded-full overflow-hidden bg-cover bg-center border border-white/20 flex-shrink-0 bg-[#1a1b24]"
             style={{
-              backgroundImage: `url(${track.artwork_url})`,
+              backgroundImage: artworkBg,
               transform: `rotate(${(track.position * 60) % 360}deg)`,
             }}
           />
@@ -346,9 +376,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
           style={{ willChange: 'opacity, transform' }}
           onClick={e => e.stopPropagation()}
         >
-          {/* Top Drag Grip Bar */}
+          {/* Top Drag Grip Bar (outer div handles mousedown drag so we don't register twice) */}
           <div
-            onMouseDown={handleStartDrag}
             data-grip="true"
             className="grip-handle w-full flex items-center justify-center -mt-1 pb-1 cursor-grab active:cursor-grabbing text-white/25 hover:text-white/60 transition-colors"
             title="Drag to move, click to minimize"
@@ -386,6 +415,24 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
               </div>
 
               <div className="flex items-center space-x-1.5">
+                {onToggleLyricsEditMode && (
+                  <button
+                    onClick={onToggleLyricsEditMode}
+                    title={
+                      lyricsEditMode
+                        ? 'Lock Lyrics Position & Size (Done)'
+                        : 'Move & Resize Desktop Lyrics (M)'
+                    }
+                    className={`p-1.5 rounded-full transition-colors ${
+                      lyricsEditMode
+                        ? 'bg-[#FF5500] text-white shadow'
+                        : 'hover:bg-white/10 text-white/40 hover:text-white'
+                    }`}
+                  >
+                    <Move className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
                 {/* Reset to top-center button */}
                 <button
                   onClick={handleResetPosition}
@@ -452,8 +499,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                 {/* Artwork + Title + Artist */}
                 <div className="flex items-center space-x-4">
                   <div
-                    className="relative w-16 h-16 rounded-2xl overflow-hidden shadow-lg border border-white/20 flex-shrink-0 bg-cover bg-center"
-                    style={{ backgroundImage: `url(${track.artwork_url})` }}
+                    className="relative w-16 h-16 rounded-2xl overflow-hidden shadow-lg border border-white/20 flex-shrink-0 bg-cover bg-center bg-[#1a1b24]"
+                    style={{ backgroundImage: artworkBg }}
                   >
                     <div
                       className="absolute inset-0 bg-black/25 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
@@ -662,7 +709,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
               </div>
             )}
           </div>
-      </div>
+      </LiquidGlassSurface>
     </div>
   );
 };

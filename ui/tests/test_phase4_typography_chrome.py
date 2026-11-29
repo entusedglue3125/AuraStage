@@ -38,6 +38,47 @@ class Phase4TypographyChromeTests(unittest.TestCase):
         self.assertGreaterEqual(norm["textScalePct"], 60)
         self.assertEqual(norm["nowPlayingWidget"], "minimal_pill")
 
+    def test_per_widget_geometry_and_saved_positions(self):
+        import json
+        import tempfile
+
+        self.assertEqual(bridge_server.get_widget_size("top_island"), (320, 76))
+        self.assertEqual(bridge_server.get_widget_size("minimal_pill"), (640, 78))
+        self.assertEqual(bridge_server.get_widget_size("vinyl_corner"), (360, 114))
+
+        orig_config = bridge_server.ISLAND_CONFIG
+        orig_geo = dict(bridge_server._primary_monitor_geo)
+        orig_persisted = dict(bridge_server._last_persisted_pos)
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                bridge_server.ISLAND_CONFIG = os.path.join(tmpdir, "island.json")
+                bridge_server._last_persisted_pos.clear()
+                bridge_server.set_primary_display_geometry(0, 0, 1920, 1080)
+
+                pill_def = bridge_server.get_default_widget_pos("minimal_pill")
+                vinyl_def = bridge_server.get_default_widget_pos("vinyl_corner")
+                island_def = bridge_server.get_default_widget_pos("top_island")
+
+                self.assertEqual(pill_def, {"x": 640, "y": 978})
+                self.assertEqual(vinyl_def, {"x": 24, "y": 942})
+                self.assertEqual(island_def, {"x": 800, "y": 14})
+
+                bridge_server.save_island_pos({"x": 100, "y": 900}, widget_style="vinyl_corner")
+                bridge_server.save_island_pos({"x": 700, "y": 950}, widget_style="minimal_pill")
+
+                self.assertEqual(bridge_server.load_widget_pos("vinyl_corner"), {"x": 100, "y": 900})
+                self.assertEqual(bridge_server.load_widget_pos("minimal_pill"), {"x": 700, "y": 950})
+                self.assertEqual(bridge_server.load_widget_pos("top_island"), island_def)
+
+                with open(bridge_server.ISLAND_CONFIG, "r") as f:
+                    saved = json.load(f)
+                self.assertIn("widgets", saved)
+        finally:
+            bridge_server.ISLAND_CONFIG = orig_config
+            bridge_server._primary_monitor_geo = orig_geo
+            bridge_server._last_persisted_pos.clear()
+            bridge_server._last_persisted_pos.update(orig_persisted)
+
 
 if __name__ == "__main__":
     unittest.main()

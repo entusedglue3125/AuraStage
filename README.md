@@ -169,6 +169,26 @@ To produce a portable standalone AppImage:
 ```
 The compiled AppImage bundle will be generated in `dist/AuraStage-x86_64.AppImage`.
 
+### Windows 10 / 11 Build & Setup
+
+AuraStage also runs natively on Windows 10/11 using **Edge WebView2 (`pywebview`)**, **Win32 layered click-through overlays**, **SMTC (`Windows.Media.Control`)**, **WASAPI loopback FFT**, and local TCP IPC (`127.0.0.1:8766`).
+
+**Prerequisites (Windows)**:
+- Windows 10 (1809+) or Windows 11 with Microsoft Edge WebView2 Runtime (preinstalled on Windows 11)
+- Rust toolchain (`rustup`), Node.js 20+, Python 3.11+, and Inno Setup 6 (`winget install JRSoftware.InnoSetup`) for the graphical installer
+
+**Build & Install (PowerShell)**:
+```powershell
+# Build Windows Setup Installer (windows\dist\AuraStage-Setup-x64.exe) + portable bundle
+./windows/build_windows.ps1
+
+# Or build portable bundle only (without Inno Setup):
+./windows/build_windows.ps1 -SkipInstaller
+
+# Or install the portable bundle directly for the current user:
+./windows/install.ps1
+```
+
 ---
 
 ## Controls & Usage

@@ -1,7 +1,7 @@
-//! GeoClue2 D-Bus client for getting device location on Linux.
+//! GeoClue2 D-Bus client for getting device location on Linux,
+//! with graceful no-op fallback on non-Unix platforms (handled by IP geolocation).
 
-use anyhow::{anyhow, Result};
-use zbus::Connection;
+use anyhow::Result;
 
 /// GPS/WiFi location coordinates.
 #[derive(Debug, Clone, Copy)]
@@ -11,9 +11,11 @@ pub struct Location {
     pub accuracy: f64,
 }
 
-/// Get the current location via GeoClue2.
-/// Falls back gracefully: if GeoClue2 is unavailable, returns None.
+#[cfg(unix)]
 pub async fn get_location() -> Result<Option<Location>> {
+    use anyhow::anyhow;
+    use zbus::Connection;
+
     let conn = Connection::system().await?;
 
     // Create a GeoClue2 Manager client via raw D-Bus call
@@ -71,4 +73,9 @@ pub async fn get_location() -> Result<Option<Location>> {
     let accuracy: f64 = loc.get_property("Accuracy").await?;
 
     Ok(Some(Location { latitude, longitude, accuracy }))
+}
+
+#[cfg(not(unix))]
+pub async fn get_location() -> Result<Option<Location>> {
+    Ok(None)
 }

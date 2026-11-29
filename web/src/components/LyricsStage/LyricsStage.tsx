@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AudioSpectrum, ColorPalette, LyricLine, AuraStageMotionSettings, TrackState } from '../../types/aurastage';
 import { clampTextScalePct, resolveFontStack, resolveKineticColors } from '../../services/typography';
 import { BigWordsMode } from './BigWordsMode';
@@ -21,6 +21,7 @@ interface LyricsStageProps {
   palette: ColorPalette;
   spectrum: AudioSpectrum;
   onSeek?: (seconds: number) => void;
+  fitToContainer?: boolean;
 }
 
 export const LyricsStage: React.FC<LyricsStageProps> = ({
@@ -31,7 +32,28 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
   palette,
   spectrum,
   onSeek,
+  fitToContainer = false,
 }) => {
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
+  const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+
+  useEffect(() => {
+    if (!fitToContainer || typeof ResizeObserver === 'undefined') return;
+    const el = stageContainerRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      setBoxSize(prev =>
+        prev.w === Math.round(rect.width) && prev.h === Math.round(rect.height)
+          ? prev
+          : { w: Math.round(rect.width), h: Math.round(rect.height) },
+      );
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitToContainer]);
   const effectivePalette = useMemo(
     () =>
       resolveKineticColors({
@@ -54,9 +76,17 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
 
   const fontStack = useMemo(() => resolveFontStack(settings.fontFamily), [settings.fontFamily]);
   const textScale = clampTextScalePct(settings.textScalePct) / 100;
+  const fitScale = useMemo(() => {
+    if (!fitToContainer || boxSize.w <= 0 || boxSize.h <= 0) return 1;
+    if (boxSize.w >= 860 && boxSize.h >= 460) return 1;
+    return Math.max(0.36, Math.min(1, boxSize.w / 860, boxSize.h / 460));
+  }, [fitToContainer, boxSize.w, boxSize.h]);
+  const combinedScale = textScale * fitScale;
+  const virtualSpanPct = fitScale < 0.999 ? `${(100 / fitScale).toFixed(3)}%` : '100%';
 
   return (
     <div
+      ref={stageContainerRef}
       className="relative w-full h-full flex items-center justify-center overflow-hidden"
       style={{
         zIndex: 10,
@@ -69,11 +99,13 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         className="w-full h-full flex items-center justify-center animate-node-enter"
       >
         <div
-          className="w-full h-full flex items-center justify-center"
+          className="flex items-center justify-center flex-shrink-0"
           style={{
-            transform: `scale(${textScale.toFixed(3)}) translateZ(0)`,
+            width: virtualSpanPct,
+            height: virtualSpanPct,
+            transform: `scale(${combinedScale.toFixed(4)}) translateZ(0)`,
             transformOrigin: 'center center',
-            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
       {settings.style === 'big_words' && (

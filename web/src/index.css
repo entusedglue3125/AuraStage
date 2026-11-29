@@ -167,3 +167,34 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
 }
+
+/* ── Liquid Glass Surface (Apple-style Fresnel specular + cursor sheen) ─── */
+.aura-liquid-glass {
+  --lg-x: 50%;
+  --lg-y: 18%;
+  --lg-angle: 135deg;
+  isolation: isolate;
+}
+
+.aura-liquid-sheen {
+  background: radial-gradient(
+    240px circle at var(--lg-x) var(--lg-y),
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.06) 38%,
+    transparent 70%
+  );
+  transition: opacity 200ms ease-out;
+}
+
+.aura-liquid-rim {
+  background: linear-gradient(
+    var(--lg-angle),
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.04) 32%,
+    rgba(255, 255, 255, 0) 62%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.10),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
