@@ -277,7 +277,7 @@ fn get_core_audio_volume(preferred_app: Option<&str>) -> f64 {
                 return clamp_volume(v as f64);
             }
         }
-        if let Ok(ep): Result<IAudioEndpointVolume, _> = device.Activate(CLSCTX_ALL, None) {
+        if let Ok(ep) = device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
             if let Ok(v) = ep.GetMasterVolumeLevelScalar() {
                 return clamp_volume(v as f64);
             }

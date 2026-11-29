@@ -41,6 +41,7 @@ jobs:
 
       - name: Python tests
         run: |
+          python3 -m pip install pillow
           python3 -m py_compile ui/*.py
           python3 -m unittest discover -s ui/tests -v
 
