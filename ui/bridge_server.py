@@ -9,6 +9,7 @@ deque-based FIFO head-coalescing and atomic motion settings persistence.
 import atexit
 import collections
 import ctypes
+import hashlib
 import http.server
 import json
 import os
@@ -17,8 +18,40 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from ui.ipc_client import AuraStageIpcClient
+
+_ARTWORK_LOCK = threading.Lock()
+_ARTWORK_ALLOWLIST: "collections.OrderedDict[str, str]" = collections.OrderedDict()
+
+
+def _register_artwork_url(raw_url: str) -> str:
+    """Rewrite file:// artwork URLs to /api/artwork/<token> so WebView2/Chromium can load them."""
+    if not raw_url or not raw_url.startswith("file://"):
+        return raw_url
+    parsed = urllib.parse.urlparse(raw_url)
+    local_path = urllib.request.url2pathname(parsed.path)
+    if not local_path:
+        return raw_url
+    token = hashlib.sha1(local_path.encode("utf-8", errors="ignore")).hexdigest()[:20]
+    with _ARTWORK_LOCK:
+        _ARTWORK_ALLOWLIST[token] = local_path
+        _ARTWORK_ALLOWLIST.move_to_end(token)
+        while len(_ARTWORK_ALLOWLIST) > 32:
+            _ARTWORK_ALLOWLIST.popitem(last=False)
+    return f"/api/artwork/{token}"
+
+
+def _sniff_image_mime(data: bytes, path: str) -> str:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    ext = os.path.splitext(path)[1].lower()
+    return {".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}.get(ext, "image/jpeg")
 
 PORT = 8765
 _FROZEN_DIST = (
@@ -1913,7 +1946,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     "duration": float(t.get("duration") or 240),
                     "position": float(t.get("position") or 0),
                     "playing": bool(t.get("playing", False)),
-                    "artwork_url": t.get("artwork_url") or "",
+                    "artwork_url": _register_artwork_url(t.get("artwork_url") or ""),
                     "volume": float(t.get("volume", 1.0)),
                     "source": "spotify_mpris",
                 }
@@ -1927,6 +1960,26 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 "settings": load_motion_settings(),
                 "powerState": get_power_state(),
             })
+            return
+
+        if parsed.path.startswith("/api/artwork/"):
+            token = parsed.path[len("/api/artwork/"):].strip("/")
+            with _ARTWORK_LOCK:
+                local_path = _ARTWORK_ALLOWLIST.get(token)
+            if not local_path or not os.path.isfile(local_path):
+                self.send_error(404, "Artwork not found")
+                return
+            try:
+                with open(local_path, "rb") as f:
+                    data = f.read()
+                mime = _sniff_image_mime(data, local_path)
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except Exception:
+                self.send_error(404, "Artwork unreadable")
             return
 
         if parsed.path == "/api/displays":

@@ -37,6 +37,8 @@ SW_HIDE = 0
 SW_SHOWNOACTIVATE = 4
 SW_SHOW = 5
 
+LWA_ALPHA = 0x00000002
+
 VK_LBUTTON = 0x01
 DESKTOP_SWITCHDESKTOP = 0x0100
 
@@ -54,14 +56,20 @@ def compute_click_through_ex_style(
     no_activate: bool = True,
     tool_window: bool = True,
 ) -> int:
-    """Compute the updated Win32 WS_EX_* bitmask for an overlay window."""
-    style = int(current_style) | WS_EX_LAYERED
+    """Compute the updated Win32 WS_EX_* bitmask for an overlay window.
+
+    Interactive DWM-transparent WebView2 windows must NOT retain WS_EX_LAYERED
+    (otherwise Windows renders them at alpha=0 when SetLayeredWindowAttributes
+    is not active). Click-through overlays enable both WS_EX_LAYERED and
+    WS_EX_TRANSPARENT paired with LWA_ALPHA=255.
+    """
+    style = int(current_style)
     if tool_window:
         style = (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
     if click_through:
-        style |= WS_EX_TRANSPARENT
+        style |= WS_EX_LAYERED | WS_EX_TRANSPARENT
     else:
-        style &= ~WS_EX_TRANSPARENT
+        style &= ~(WS_EX_LAYERED | WS_EX_TRANSPARENT)
     if no_activate:
         style |= WS_EX_NOACTIVATE
     else:
@@ -226,6 +234,10 @@ def apply_click_through_win32(
             tool_window=tool_window,
         )
         _set_window_long_ptr(user32, hwnd, GWL_EXSTYLE, updated)
+        if click_through:
+            # Ensure a newly layered click-through window has full alpha visibility
+            # instead of defaulting to bAlpha=0 (completely invisible).
+            user32.SetLayeredWindowAttributes(ctypes.c_void_p(hwnd), 0, 255, LWA_ALPHA)
         user32.SetWindowPos(
             ctypes.c_void_p(hwnd),
             None,

@@ -88,6 +88,13 @@ if (Test-Path $IconPath) {
 }
 $PyInstallerArgs += @(
     "--hidden-import", "webview",
+    "--hidden-import", "webview.platforms.winforms",
+    "--hidden-import", "webview.platforms.edgechromium",
+    "--hidden-import", "clr",
+    "--hidden-import", "clr_loader",
+    "--hidden-import", "pythonnet",
+    "--hidden-import", "bottle",
+    "--hidden-import", "proxy_tools",
     "--hidden-import", "pystray",
     "--hidden-import", "PIL.Image",
     "--hidden-import", "PIL.ImageDraw",

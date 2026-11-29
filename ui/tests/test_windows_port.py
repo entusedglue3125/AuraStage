@@ -10,6 +10,7 @@ from unittest.mock import patch
 from ui import bridge_server
 from ui.compositor import detect_session_type
 from ui.ipc_client import AuraStageIpcClient
+from ui.win_aurastage import _NullSafeStream, _to_logical, build_view_url
 from ui.win32_compositor import (
     WS_EX_APPWINDOW,
     WS_EX_LAYERED,
@@ -36,7 +37,8 @@ class WindowsPortTests(unittest.TestCase):
         self.assertFalse(ct & WS_EX_APPWINDOW)
 
         interactive = compute_click_through_ex_style(ct, click_through=False, no_activate=False, tool_window=True)
-        self.assertTrue(interactive & WS_EX_LAYERED)
+        # Interactive DWM-transparent WebView2 windows must NOT carry WS_EX_LAYERED or WS_EX_TRANSPARENT
+        self.assertFalse(interactive & WS_EX_LAYERED)
         self.assertFalse(interactive & WS_EX_TRANSPARENT)
         self.assertFalse(interactive & WS_EX_NOACTIVATE)
         self.assertTrue(interactive & WS_EX_TOOLWINDOW)
@@ -118,6 +120,19 @@ class WindowsPortTests(unittest.TestCase):
             bridge_server._lyrics_resize_drag_callbacks[:] = orig_resize
             bridge_server._island_move_callbacks[:] = orig_move
             bridge_server._island_drag_callbacks[:] = orig_idrag
+
+    def test_logical_dpi_scaling_and_artwork_rewrite(self) -> None:
+        self.assertEqual(_to_logical(1920, 1.5), 1280)
+        self.assertEqual(_to_logical(640, 1.0), 640)
+        self.assertEqual(build_view_url(8765, "edge", "DISPLAY1"), "http://127.0.0.1:8765/index.html?view=edge&monitor=DISPLAY1")
+
+        stream = _NullSafeStream(None)
+        self.assertEqual(stream.write("hello"), 5)
+        stream.flush()
+
+        rewritten = bridge_server._register_artwork_url("file:///tmp/test_album.png")
+        self.assertTrue(rewritten.startswith("/api/artwork/"))
+        self.assertEqual(bridge_server._register_artwork_url("https://example.com/art.jpg"), "https://example.com/art.jpg")
 
 
 if __name__ == "__main__":
