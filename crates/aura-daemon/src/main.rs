@@ -36,7 +36,7 @@ use tokio::{
 use tokio::net::UnixListener;
 #[cfg(not(unix))]
 use tokio::net::TcpListener;
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 use tracing_subscriber::EnvFilter;
 
 /// IPC request sent from client to daemon.
@@ -207,24 +207,47 @@ async fn main() -> Result<()> {
         let mut timer = interval(Duration::from_secs(1800));
         loop {
             timer.tick().await;
-            let (lat, lon) = match get_location().await {
-                Ok(Some(loc)) => (loc.latitude, loc.longitude),
+            let (lat, lon, detected_city) = match get_location().await {
+                Ok(Some(loc)) => (loc.latitude, loc.longitude, None),
                 _ => {
-                    // Fallback to IP geolocation or detected coordinates
-                    if let Ok(resp) = client.get("http://ip-api.com/json").timeout(Duration::from_secs(3)).send().await {
-                        if let Ok(json) = resp.json::<serde_json::Value>().await {
-                            let lat = json["lat"].as_f64().unwrap_or(13.0895);
-                            let lon = json["lon"].as_f64().unwrap_or(80.2739);
-                            (lat, lon)
-                        } else {
-                            (13.0895, 80.2739)
+                    // Fallback to HTTPS IP geolocation. If that fails, skip this
+                    // cycle rather than showing hardcoded fallback coordinates.
+                    async fn ip_geo(client: &reqwest::Client) -> Option<(f64, f64, Option<String>)> {
+                        // Primary: ipwho.is (supports HTTPS without API key)
+                        if let Ok(r) = client.get("https://ipwho.is/").timeout(Duration::from_secs(5)).send().await {
+                            if let Ok(j) = r.json::<serde_json::Value>().await {
+                                if j["success"].as_bool().unwrap_or(true) {
+                                    if let (Some(la), Some(lo)) = (j["latitude"].as_f64(), j["longitude"].as_f64()) {
+                                        let city = j["city"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
+                                        return Some((la, lo, city));
+                                    }
+                                }
+                            }
                         }
-                    } else {
-                        (13.0895, 80.2739)
+                        // Secondary: ipapi.co (returns latitude/longitude/city over HTTPS)
+                        if let Ok(r) = client.get("https://ipapi.co/json/").timeout(Duration::from_secs(5)).send().await {
+                            if let Ok(j) = r.json::<serde_json::Value>().await {
+                                if let (Some(la), Some(lo)) = (j["latitude"].as_f64(), j["longitude"].as_f64()) {
+                                    let city = j["city"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
+                                    return Some((la, lo, city));
+                                }
+                            }
+                        }
+                        None
+                    }
+                    match ip_geo(&client).await {
+                        Some(coords) => coords,
+                        None => {
+                            warn!("IP geolocation failed — skipping weather cycle");
+                            continue;
+                        }
                     }
                 }
             };
-            if let Ok(forecast) = fetch_weather(&client, lat, lon).await {
+            if let Ok(mut forecast) = fetch_weather(&client, lat, lon).await {
+                if forecast.city.is_none() {
+                    forecast.city = detected_city;
+                }
                 let temp = forecast.current_temp_c;
                 let mut w = weather_clone.write().await;
                 *w = Some(forecast);
@@ -233,19 +256,45 @@ async fn main() -> Result<()> {
         }
     });
 
-    // Start inotify asset watcher (monitoring config and data dirs)
-    let config_dir = dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("~/.config"))
-        .join("aurastage");
-    let asset_watcher = Arc::new(AssetWatcher::new(config_dir));
+    // Start asset & configuration watcher (reloads settings.json on external edits)
+    let config_dir = AuraStageSettings::path()
+        .parent()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            dirs::config_dir()
+                .or_else(|| std::env::var("APPDATA").ok().map(PathBuf::from))
+                .unwrap_or_else(std::env::temp_dir)
+                .join("aurastage")
+        });
+    let asset_watcher = Arc::new(AssetWatcher::new(config_dir.clone()));
+    let _ = asset_watcher.scan_and_update().await;
     let watcher_clone = asset_watcher.clone();
+    let ctx_watcher = ctx.clone();
+    let settings_file_path = AuraStageSettings::path();
     tokio::spawn(async move {
         let mut timer = interval(Duration::from_secs(5));
+        let mut last_settings_hash = AssetWatcher::hash_file(&settings_file_path).ok();
         loop {
             timer.tick().await;
             if let Ok(changed) = watcher_clone.scan_and_update().await {
                 if changed {
                     info!("Asset or configuration change detected by watcher");
+                    let cur_hash = AssetWatcher::hash_file(&settings_file_path).ok();
+                    if cur_hash != last_settings_hash {
+                        last_settings_hash = cur_hash;
+                        let reloaded = AuraStageSettings::load();
+                        let prev_sounds = {
+                            let mut s = ctx_watcher.settings.write().await;
+                            let prev = s.michael_sounds.clone();
+                            *s = reloaded.clone();
+                            prev
+                        };
+                        if prev_sounds != reloaded.michael_sounds {
+                            let mut snd = ctx_watcher.sounds.lock().await;
+                            *snd = SoundPlayer::new(&reloaded.michael_sounds).ok();
+                        }
+                        info!("Reloaded settings from disk via watcher");
+                    }
                 }
             }
         }
@@ -290,14 +339,41 @@ async fn main() -> Result<()> {
     }
 
     #[cfg(not(unix))]
+    let ipc_port_file = config_dir.join("ipc.port");
+    #[cfg(not(unix))]
     {
-        let port: u16 = std::env::var("AURASTAGE_IPC_PORT")
+        let base_port: u16 = std::env::var("AURASTAGE_IPC_PORT")
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(8766);
-        let addr = format!("127.0.0.1:{port}");
-        let listener = TcpListener::bind(&addr).await?;
-        info!(addr = %addr, "IPC loopback TCP socket listening");
+
+        let mut bound_listener: Option<(TcpListener, u16)> = None;
+        let mut last_err: Option<std::io::Error> = None;
+        for candidate in base_port..=base_port.saturating_add(2) {
+            let addr = format!("127.0.0.1:{candidate}");
+            match TcpListener::bind(&addr).await {
+                Ok(l) => {
+                    bound_listener = Some((l, candidate));
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+                    warn!(port = candidate, "IPC TCP port in use, trying fallback port");
+                    last_err = Some(e);
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let (listener, bound_port) = match bound_listener {
+            Some(pair) => pair,
+            None => {
+                return Err(last_err
+                    .map(anyhow::Error::from)
+                    .unwrap_or_else(|| anyhow::anyhow!("Failed to bind IPC TCP port")));
+            }
+        };
+        let _ = std::fs::create_dir_all(&config_dir);
+        let _ = std::fs::write(&ipc_port_file, bound_port.to_string());
+        info!(port = bound_port, "IPC loopback TCP socket listening");
 
         let ctx_ipc = ctx.clone();
         tokio::spawn(async move {
@@ -320,7 +396,7 @@ async fn main() -> Result<()> {
         });
     }
 
-    // Wait for SIGINT or SIGTERM so systemd stops & kills exit cleanly with child cleanup
+    // Wait for SIGINT or SIGTERM (or parent stdin EOF when managed by Windows GUI)
     info!("aurastaged daemon initialized and running");
     #[cfg(unix)]
     {
@@ -333,12 +409,33 @@ async fn main() -> Result<()> {
     }
     #[cfg(not(unix))]
     {
-        signal::ctrl_c().await?;
+        let watch_parent_stdin = std::env::var("AURASTAGE_SHUTDOWN_STDIN").ok().as_deref() == Some("1");
+        if watch_parent_stdin {
+            tokio::select! {
+                _ = signal::ctrl_c() => {},
+                _ = async {
+                    let mut stdin = tokio::io::stdin();
+                    let mut tmp = [0u8; 16];
+                    loop {
+                        match stdin.read(&mut tmp).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) => continue,
+                        }
+                    }
+                } => {
+                    info!("Parent GUI closed stdin pipe; shutting down daemon");
+                },
+            }
+        } else {
+            signal::ctrl_c().await?;
+        }
     }
     info!("Shutting down aurastaged daemon cleanly");
     drop(ctx);
     #[cfg(unix)]
     let _ = std::fs::remove_file(&socket_path);
+    #[cfg(not(unix))]
+    let _ = std::fs::remove_file(&ipc_port_file);
     Ok(())
 }
 

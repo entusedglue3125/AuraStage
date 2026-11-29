@@ -173,10 +173,20 @@ def tick_power_state(
 def _wake_existing_instance(port: int) -> bool:
     """Signal an already-running AuraStage instance to raise Studio Preview."""
     try:
+        headers = {"Content-Type": "application/json"}
+        token_path = os.path.join(CONFIG_DIR, "bridge.token")
+        if os.path.isfile(token_path):
+            try:
+                with open(token_path, "r", encoding="utf-8") as f:
+                    tok = f.read().strip()
+                if tok:
+                    headers["X-Aura-Token"] = tok
+            except OSError:
+                pass
         req = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/command",
             data=json.dumps({"action": "open_preview"}).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=headers,
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=1.5) as resp:
@@ -251,11 +261,10 @@ def _find_daemon_executable() -> Optional[Path]:
 
 
 def _ensure_daemon_running(logger: logging.Logger) -> Optional[subprocess.Popen[Any]]:
+    from ui.ipc_client import _discover_windows_ipc_port
+
     ipc_host = os.environ.get("AURASTAGE_IPC_HOST", "127.0.0.1")
-    try:
-        ipc_port = int(os.environ.get("AURASTAGE_IPC_PORT", "8766"))
-    except ValueError:
-        ipc_port = 8766
+    ipc_port = _discover_windows_ipc_port(8766)
 
     if _is_ipc_port_open(ipc_host, ipc_port):
         logger.info("Connected to existing aurastaged daemon on %s:%s", ipc_host, ipc_port)
@@ -267,17 +276,23 @@ def _ensure_daemon_running(logger: logging.Logger) -> Optional[subprocess.Popen[
         return None
 
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    child_env = dict(os.environ)
+    # Keep stdin pipe open so aurastaged exits automatically if AuraStage.exe crashes/closes.
+    child_env["AURASTAGE_SHUTDOWN_STDIN"] = "1"
     try:
         logger.info("Starting daemon: %s", exe)
         proc = subprocess.Popen(
             [str(exe)],
+            stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env=child_env,
             creationflags=creationflags,
         )
         for _ in range(15):
-            if _is_ipc_port_open(ipc_host, ipc_port, timeout=0.15):
-                logger.info("aurastaged daemon ready on %s:%s", ipc_host, ipc_port)
+            cur_port = _discover_windows_ipc_port(ipc_port)
+            if _is_ipc_port_open(ipc_host, cur_port, timeout=0.15):
+                logger.info("aurastaged daemon ready on %s:%s", ipc_host, cur_port)
                 break
             time.sleep(0.1)
         return proc
@@ -933,11 +948,20 @@ def run_windows_stage() -> None:
                     tray_ref["icon"].stop()
                 except Exception:
                     pass
-            if daemon_proc is not None and daemon_proc.poll() is None:
-                try:
-                    daemon_proc.terminate()
-                except Exception:
-                    pass
+            if daemon_proc is not None:
+                if daemon_proc.stdin is not None:
+                    try:
+                        daemon_proc.stdin.close()
+                    except Exception:
+                        pass
+                if daemon_proc.poll() is None:
+                    try:
+                        daemon_proc.wait(timeout=1.0)
+                    except Exception:
+                        try:
+                            daemon_proc.terminate()
+                        except Exception:
+                            pass
             for win in [
                 *[e["win"] for e in lyrics_windows.values()],
                 *[e["win"] for e in edge_windows.values()],

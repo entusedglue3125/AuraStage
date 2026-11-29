@@ -31,8 +31,14 @@ export interface LiquidGlassSurfaceProps {
  * since SVG `filter: url(#...)` + `backdrop-filter` backdrop-refraction is Blink-only
  * and causes compositing blank-outs in WebKitGTK 6.0 / Safari.
  */
+function isReducedMotionPreferred(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (document.documentElement?.dataset?.reduceMotion === '1') return true;
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+}
+
 function supportsSvgBackdropRefraction(): boolean {
-  if (typeof navigator === 'undefined') return false;
+  if (typeof navigator === 'undefined' || isReducedMotionPreferred()) return false;
   const ua = navigator.userAgent || '';
   const isChromium = /Chrome\/|Chromium\/|Edg\//.test(ua);
   return isChromium;
@@ -108,7 +114,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   }, [isStandaloneGlass, backdropVersion]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isReducedMotionPreferred()) return;
     const el = hostRef.current;
     if (!el) return;
 

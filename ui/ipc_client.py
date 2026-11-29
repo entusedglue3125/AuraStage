@@ -18,13 +18,33 @@ def _default_config_dir() -> str:
     return os.path.expanduser("~/.config/aurastage")
 
 
+def _discover_windows_ipc_port(default_port: int = 8766) -> int:
+    """Resolve the daemon IPC TCP port from AURASTAGE_IPC_PORT or ipc.port."""
+    env_port = os.environ.get("AURASTAGE_IPC_PORT")
+    if env_port:
+        try:
+            return int(env_port)
+        except ValueError:
+            pass
+    port_file = os.path.join(_default_config_dir(), "ipc.port")
+    if os.path.isfile(port_file):
+        try:
+            with open(port_file, "r", encoding="utf-8") as f:
+                val = int(f.read().strip())
+                if 1 <= val <= 65535:
+                    return val
+        except (OSError, ValueError):
+            pass
+    return default_port
+
+
 class AuraStageIpcClient:
     """Cross-platform client for communicating with the aurastaged daemon."""
 
     def __init__(self, socket_path: Optional[str] = None, tcp_port: Optional[int] = None):
         self.is_windows = sys.platform == "win32"
         self.tcp_host = os.environ.get("AURASTAGE_IPC_HOST", "127.0.0.1")
-        self.tcp_port = int(tcp_port or os.environ.get("AURASTAGE_IPC_PORT", "8766"))
+        self.tcp_port = int(tcp_port) if tcp_port is not None else _discover_windows_ipc_port(8766)
 
         if socket_path:
             self.socket_path = socket_path

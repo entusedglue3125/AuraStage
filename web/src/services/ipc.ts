@@ -13,6 +13,7 @@ import { clampVolumeLevel, computeScrubTargetSeconds } from './typography';
 
 declare global {
   interface Window {
+    __AURASTAGE_TOKEN?: string;
     auraBridge?: {
       getState: () => string; // returns JSON of TrackState
       getLyrics: () => string; // returns raw LRC string
@@ -22,6 +23,25 @@ declare global {
       onSpectrumUpdate?: (bands: number[]) => void;
     };
   }
+}
+
+export function getBridgeOrigin(): string {
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') &&
+    window.location.port
+  ) {
+    return window.location.origin;
+  }
+  return 'http://127.0.0.1:8765';
+}
+
+export function getBridgeHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...extra };
+  if (typeof window !== 'undefined' && window.__AURASTAGE_TOKEN) {
+    headers['X-Aura-Token'] = window.__AURASTAGE_TOKEN;
+  }
+  return headers;
 }
 
 export type LyricsResizeEdge = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -159,15 +179,16 @@ class AuraStageIPCService {
       const pausedOrDisabledLyrics =
         this.viewParam === 'lyrics' &&
         (!this.lyricsOverlayActive || this.currentPowerState.screenLocked || (!this.currentTrack.playing && !this.currentPowerState.playing));
+      const origin = getBridgeOrigin();
       const url = this.isIslandView || pausedOrDisabledLyrics
-        ? 'http://127.0.0.1:8765/api/state?lite=1'
-        : 'http://127.0.0.1:8765/api/state';
+        ? `${origin}/api/state?lite=1`
+        : `${origin}/api/state`;
       const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(1000) });
       if (res.ok) {
         const data = await res.json();
         const isIdlePlaceholder =
           data.track?.source === 'mpris' &&
-          data.track?.title === 'AuraStage' &&
+          (data.track?.title === 'Verse' || data.track?.title === 'AuraStage') &&
           !data.track?.playing;
         if (
           data.track &&
@@ -363,7 +384,7 @@ class AuraStageIPCService {
         if (!this.isIslandView && !this.isSimulation && !this.beatFetchInFlight && now - this.lastBeatFetchTime >= 66) {
           this.lastBeatFetchTime = now;
           this.beatFetchInFlight = true;
-          fetch('http://127.0.0.1:8765/api/beat', { method: 'GET', signal: AbortSignal.timeout(400) })
+          fetch(`${getBridgeOrigin()}/api/beat`, { method: 'GET', signal: AbortSignal.timeout(400) })
             .then(r => (r.ok ? r.json() : null))
             .then(res => {
               if (res && res.beat && typeof res.beat === 'object') {
@@ -409,7 +430,7 @@ class AuraStageIPCService {
 
   public async getDisplays(): Promise<DisplayInfo[]> {
     try {
-      const res = await fetch('http://127.0.0.1:8765/api/displays', {
+      const res = await fetch(`${getBridgeOrigin()}/api/displays`, {
         signal: AbortSignal.timeout(1000),
       });
       if (res.ok) {
@@ -429,7 +450,7 @@ class AuraStageIPCService {
     audioCaptureActive: boolean;
   }> {
     try {
-      const res = await fetch('http://127.0.0.1:8765/api/diagnostics', {
+      const res = await fetch(`${getBridgeOrigin()}/api/diagnostics`, {
         signal: AbortSignal.timeout(1000),
       });
       if (res.ok) {
@@ -467,23 +488,24 @@ class AuraStageIPCService {
   }
 
   private sendHttpCommand(action: string, payload?: any): void {
-    fetch('http://127.0.0.1:8765/api/command', {
+    fetch(`${getBridgeOrigin()}/api/command`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getBridgeHeaders(),
       body: JSON.stringify({ action, payload }),
     }).catch(() => {});
   }
 
   public playPause(): void {
     if (window.auraBridge) {
+      // Native bridge handles both the IPC command and state update — no HTTP needed.
       window.auraBridge.sendCommand('play_pause');
     } else {
       this.currentTrack.playing = !this.currentTrack.playing;
       this.playbackClock.setPlaying(this.currentTrack.playing);
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
       this.syncLoopActivity();
+      this.sendHttpCommand('play_pause');
     }
-    this.sendHttpCommand('play_pause');
   }
 
   public nextTrack(): void {
@@ -493,8 +515,8 @@ class AuraStageIPCService {
       this.playbackClock.seek(0);
       this.currentTrack.position = 0;
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+      this.sendHttpCommand('next');
     }
-    this.sendHttpCommand('next');
   }
 
   public previousTrack(): void {
@@ -504,8 +526,8 @@ class AuraStageIPCService {
       this.playbackClock.seek(0);
       this.currentTrack.position = 0;
       this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+      this.sendHttpCommand('previous');
     }
-    this.sendHttpCommand('previous');
   }
 
   public seek(positionSeconds: number): void {
@@ -515,8 +537,9 @@ class AuraStageIPCService {
     this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
     if (window.auraBridge) {
       window.auraBridge.sendCommand('seek', clamped.toString());
+    } else {
+      this.sendHttpCommand('seek', clamped);
     }
-    this.sendHttpCommand('seek', clamped);
   }
 
   public seekDelta(deltaSeconds: number): void {
@@ -560,15 +583,17 @@ class AuraStageIPCService {
     } catch {}
     if (window.auraBridge) {
       window.auraBridge.sendCommand('save_settings', JSON.stringify(settings));
+    } else {
+      this.sendHttpCommand('save_settings', settings);
     }
-    this.sendHttpCommand('save_settings', settings);
   }
 
   public setWindowLevel(level: 'below' | 'normal'): void {
     if (window.auraBridge) {
       window.auraBridge.sendCommand('set_window_level', level);
+    } else {
+      this.sendHttpCommand('set_window_level', level);
     }
-    this.sendHttpCommand('set_window_level', level);
   }
 
   public setIslandPos(x: number, y: number): void {
@@ -605,7 +630,7 @@ class AuraStageIPCService {
 
   public async getLyricsEditMode(): Promise<boolean> {
     try {
-      const res = await fetch('http://127.0.0.1:8765/api/lyrics_window', {
+      const res = await fetch(`${getBridgeOrigin()}/api/lyrics_window`, {
         signal: AbortSignal.timeout(1000),
       });
       if (res.ok) {
@@ -617,9 +642,9 @@ class AuraStageIPCService {
   }
 
   public startLyricsDrag(mon?: string): Promise<boolean> {
-    return fetch('http://127.0.0.1:8765/api/command', {
+    return fetch(`${getBridgeOrigin()}/api/command`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getBridgeHeaders(),
       body: JSON.stringify({ action: 'start_lyrics_drag', payload: { mon: mon || null } }),
       signal: AbortSignal.timeout(800),
     })
@@ -629,9 +654,9 @@ class AuraStageIPCService {
   }
 
   public startLyricsResize(edge: LyricsResizeEdge, mon?: string): Promise<boolean> {
-    return fetch('http://127.0.0.1:8765/api/command', {
+    return fetch(`${getBridgeOrigin()}/api/command`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getBridgeHeaders(),
       body: JSON.stringify({ action: 'start_lyrics_resize', payload: { edge, mon: mon || null } }),
       signal: AbortSignal.timeout(800),
     })
@@ -683,9 +708,9 @@ class AuraStageIPCService {
   }
 
   public saveSyncOffset(syncOffsetMs: number, syncOffsetTrackKey: string): void {
-    fetch('http://127.0.0.1:8765/api/sync-offset', {
+    fetch(`${getBridgeOrigin()}/api/sync-offset`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getBridgeHeaders(),
       body: JSON.stringify({ syncOffsetMs, syncOffsetTrackKey }),
       signal: AbortSignal.timeout(1000),
     }).catch(() => {});
@@ -693,7 +718,7 @@ class AuraStageIPCService {
 
   public async getIslandPos(): Promise<{ x: number; y: number } | null> {
     try {
-      const res = await fetch('http://127.0.0.1:8765/api/island_pos', {
+      const res = await fetch(`${getBridgeOrigin()}/api/island_pos`, {
         signal: AbortSignal.timeout(1000),
       });
       if (res.ok) {

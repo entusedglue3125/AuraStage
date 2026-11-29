@@ -9,7 +9,7 @@ import { NowPlayingWidget } from './components/Chrome/NowPlayingWidget';
 import { PreviewWindow } from './components/Preview/PreviewWindow';
 import { extractPaletteFromImage, PRESET_PALETTES } from './services/colorExtractor';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './services/demoData';
-import { ipcService } from './services/ipc';
+import { getBridgeOrigin, ipcService } from './services/ipc';
 import { motionSync } from './services/motionSync';
 import {
   getNowPlayingWindowDimensions,
@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   pinnedStyles: ['big_words', 'ship', 'branches', 'bubble'],
   syncOffsetMs: 0,
   syncOffsetTrackKey: '',
+  reduceMotion: false,
 };
 
 export type IslandMode = 'compact' | 'expanded' | 'settings';
@@ -109,6 +110,12 @@ export const App: React.FC = () => {
   }, [settings.lyricsOverlayEnabled]);
 
   useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.reduceMotion = settings.reduceMotion ? '1' : '0';
+    }
+  }, [settings.reduceMotion]);
+
+  useEffect(() => {
     const unsubTrack = ipcService.onTrackChange(t => setTrack(t));
     const unsubLyrics = ipcService.onLyricsChange(l => setLyrics(l));
     const unsubSpectrum = ipcService.onSpectrumUpdate(s => setSpectrum(s));
@@ -125,7 +132,7 @@ export const App: React.FC = () => {
   // Zero-latency cross-window synchronization via BroadcastChannel (< 1ms) and HTTP bridge
   useEffect(() => {
     // Initial fetch from backend bridge
-    fetch('http://127.0.0.1:8765/api/settings')
+    fetch(`${getBridgeOrigin()}/api/settings`)
       .then(res => res.json())
       .then(data => {
         if (data.settings) {
@@ -237,6 +244,7 @@ export const App: React.FC = () => {
       }
       // Don't intercept other shortcuts if typing/scrubbing inside an input
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if ((e.target as HTMLElement)?.isContentEditable) return;
 
       if (e.key === 'm' || e.key === 'M') {
         handleSetLyricsEditMode(!lyricsEditMode);
@@ -307,7 +315,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const isAuthoritativeView = viewMode === 'lyrics' || isRawBrowserFallback;
     if (!isAuthoritativeView || !settingsHydrated) return;
-    if (!track.title || !track.artist || track.source !== 'spotify_mpris') return;
+    if (!track.title || !track.artist || !track.source) return;
     const key = `${track.title}::${track.artist}`;
     const next = reconcileSyncOffsetForTrack(key, {
       syncOffsetMs: settings.syncOffsetMs ?? 0,

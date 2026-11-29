@@ -427,6 +427,38 @@ fn cache_thumbnail(
     }
     let path = art_dir.join(format!("art_{hash:016x}.img"));
     std::fs::write(&path, &bytes).ok()?;
+
+    // Evict old cache entries: keep only the 50 most-recently-modified files,
+    // and delete anything older than 7 days, to prevent unbounded growth.
+    if let Ok(entries) = std::fs::read_dir(art_dir) {
+        let seven_days = std::time::Duration::from_secs(7 * 24 * 3600);
+        let now = std::time::SystemTime::now();
+        let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> = entries
+            .flatten()
+            .filter(|e| {
+                e.path().extension().map(|x| x == "img").unwrap_or(false)
+                    && e.file_name().to_string_lossy().starts_with("art_")
+            })
+            .filter_map(|e| {
+                let mtime = e.metadata().ok()?.modified().ok()?;
+                Some((mtime, e.path()))
+            })
+            .collect();
+        // Delete files older than 7 days
+        files.retain(|(mtime, p)| {
+            let old = now.duration_since(*mtime).map(|d| d > seven_days).unwrap_or(false);
+            if old { let _ = std::fs::remove_file(p); }
+            !old
+        });
+        // If still over 50 entries, delete the oldest ones
+        if files.len() > 50 {
+            files.sort_by_key(|(mtime, _)| *mtime);
+            for (_, p) in files.iter().take(files.len() - 50) {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+
     let normalized = path.to_string_lossy().replace('\\', "/");
     Some(format!("file:///{normalized}"))
 }
@@ -494,8 +526,17 @@ pub async fn seek_relative_to(delta_seconds: f64, preferred_app: Option<&str>) -
 
 pub async fn set_volume_to(volume: f64, preferred_app: Option<&str>) -> anyhow::Result<()> {
     let pref = preferred_app.map(|s| s.to_string());
-    let _ = tokio::task::spawn_blocking(move || set_core_audio_volume(volume, pref.as_deref())).await;
-    Ok(())
+    match tokio::task::spawn_blocking(move || set_core_audio_volume(volume, pref.as_deref())).await {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => {
+            tracing::warn!("WASAPI volume change failed: {e}");
+            Err(e)
+        }
+        Err(e) => {
+            tracing::warn!("WASAPI volume task panicked/cancelled: {e}");
+            Err(anyhow::anyhow!("WASAPI volume task failed: {e}"))
+        }
+    }
 }
 
 #[cfg(test)]

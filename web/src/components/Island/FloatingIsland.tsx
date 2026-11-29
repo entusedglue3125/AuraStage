@@ -20,7 +20,7 @@ import {
   Volume2,
   Wind,
 } from 'lucide-react';
-import { ipcService } from '../../services/ipc';
+import { getBridgeOrigin, ipcService } from '../../services/ipc';
 import { motionSync } from '../../services/motionSync';
 import { AudioSpectrum, ColorPalette, AuraStageMotionSettings, TrackState } from '../../types/aurastage';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
@@ -94,6 +94,32 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
     } catch {}
     return 'player';
   });
+
+  // Live weather data fetched from the daemon via /api/weather
+  interface WeatherData {
+    current_temp_c: number;
+    current_symbol: string;
+    high_c: number;
+    low_c: number;
+    city: string | null;
+    hours: Array<{ hour_offset: number; temp_c: number; symbol: string }>;
+  }
+  const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
+
+  useEffect(() => {
+    if (!settings.weatherEnabled) return;
+    const fetchWeather = () => {
+      fetch(`${getBridgeOrigin()}/api/weather`)
+        .then(r => r.ok ? r.json() : null)
+        .then(json => {
+          if (json?.weather) setWeatherData(json.weather);
+        })
+        .catch(() => {});
+    };
+    fetchWeather();
+    const id = setInterval(fetchWeather, 10 * 60 * 1000); // refresh every 10 mins
+    return () => clearInterval(id);
+  }, [settings.weatherEnabled]);
 
   useEffect(() => {
     (window as any).setIslandTab = (tab: 'player' | 'weather') => {
@@ -455,7 +481,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                   onClick={toggleDesktopMode}
                   title={
                     isDesktopMode
-                      ? 'Desktop Wallpaper Mode: ON (AuraStage is behind desktop windows)'
+                      ? 'Desktop Wallpaper Mode: ON (Verse is behind desktop windows)'
                       : 'Set as Desktop Wallpaper (Pin behind windows)'
                   }
                   className={`p-1.5 rounded-full transition-colors ${
@@ -485,7 +511,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
 
                 <button
                   onClick={() => ipcService.quitApp()}
-                  title="Quit AuraStage"
+                  title="Quit Verse"
                   className="p-1.5 rounded-full hover:bg-red-500/20 text-white/45 hover:text-red-300 transition-colors"
                 >
                   <Power className="w-3.5 h-3.5" />
@@ -631,90 +657,98 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                 </div>
               </>
             ) : (
-              /* WEATHER VIEW (Balanced vertical spacing, rich presentation, zero awkward voids) */
-              <div className="flex-1 flex flex-col justify-between pt-2 pb-0.5 text-white animate-fadeIn">
-                {/* 1. Hero Section: Temperature, Condition, City & Animated Weather Icon */}
-                <div className="flex items-center justify-between px-1">
-                  <div className="flex flex-col">
-                    <div className="flex items-baseline space-x-2.5">
-                      <span className="text-3xl font-bold tracking-tight text-white drop-shadow-sm">
-                        22°
-                      </span>
-                      <span className="text-xs font-semibold text-amber-300 bg-amber-400/15 px-2.5 py-0.5 rounded-full border border-amber-400/30">
-                        Partly Cloudy
-                      </span>
-                    </div>
-                    <div className="flex items-center space-x-2 text-xs text-white/60 mt-1">
-                      <span className="font-medium text-white/85">Mumbai</span>
-                      <span>•</span>
-                      <span>H: 26° L: 19°</span>
-                    </div>
-                  </div>
-
-                  {/* Animated Glowing Weather Icon */}
-                  <div className="relative flex items-center justify-center p-2.5 rounded-2xl bg-white/5 border border-white/10 shadow-lg group">
-                    <div
-                      className="absolute inset-0 rounded-2xl opacity-25 blur-md pointer-events-none transition-opacity duration-500 group-hover:opacity-40"
-                      style={{ backgroundColor: '#FBBF24' }}
-                    />
-                    <CloudSun className="relative w-8 h-8 text-amber-400 transition-transform duration-500 ease-out group-hover:scale-110" />
-                  </div>
-                </div>
-
-                {/* 2. Environmental Metrics Row: Humidity, Wind, UV Index */}
-                <div className="grid grid-cols-3 gap-2 px-0.5">
-                  <div className="flex items-center space-x-2 py-1.5 px-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
-                    <Droplets className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-[9px] uppercase font-semibold text-white/40 tracking-wider truncate">
-                        Humidity
-                      </span>
-                      <span className="text-xs font-semibold text-white/90">64%</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center space-x-2 py-1.5 px-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
-                    <Wind className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-[9px] uppercase font-semibold text-white/40 tracking-wider truncate">
-                        Wind
-                      </span>
-                      <span className="text-xs font-semibold text-white/90">12 km/h</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center space-x-2 py-1.5 px-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
-                    <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-[9px] uppercase font-semibold text-white/40 tracking-wider truncate">
-                        UV Index
-                      </span>
-                      <span className="text-xs font-semibold text-white/90">3 Mod</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Hourly Forecast Row (5 Time Slots) */}
-                <div className="p-2 rounded-2xl bg-white/5 border border-white/10 shadow-sm">
-                  <div className="flex items-center justify-between text-center px-1">
-                    {[
-                      { time: 'NOW', temp: '22°', icon: <CloudSun className="w-4 h-4 text-amber-400" /> },
-                      { time: '12:00', temp: '25°', icon: <Sun className="w-4 h-4 text-amber-300" /> },
-                      { time: '15:00', temp: '26°', icon: <Sun className="w-4 h-4 text-amber-300" /> },
-                      { time: '18:00', temp: '23°', icon: <CloudSun className="w-4 h-4 text-amber-400" /> },
-                      { time: '21:00', temp: '20°', icon: <Cloud className="w-4 h-4 text-slate-300" /> },
-                    ].map((slot, idx) => (
-                      <div key={idx} className="flex flex-col items-center space-y-0.5">
-                        <span className="text-[10px] font-medium tracking-wider text-white/45">
-                          {slot.time}
-                        </span>
-                        <div className="py-0.5">{slot.icon}</div>
-                        <span className="text-xs font-semibold text-white/90">{slot.temp}</span>
+              /* WEATHER VIEW — data from /api/weather via daemon; falls back to placeholder */
+              (() => {
+                const wtemp = weatherData ? `${Math.round(weatherData.current_temp_c)}°` : '—';
+                const wcond = weatherData
+                  ? weatherData.current_symbol.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+                  : 'Loading…';
+                const wcity = weatherData?.city ?? '—';
+                const whigh = weatherData ? `${Math.round(weatherData.high_c)}°` : '—';
+                const wlow = weatherData ? `${Math.round(weatherData.low_c)}°` : '—';
+                // Build 5 hourly forecast slots from live data, or fallback placeholders
+                const hourSlots: Array<{ time: string; temp: string; icon: React.ReactNode }> =
+                  weatherData && weatherData.hours.length > 0
+                    ? weatherData.hours.slice(0, 5).map((h, i) => {
+                        const sym = h.symbol || '';
+                        const isRainy = /rain|sleet|snow|thunder/i.test(sym);
+                        const isCloudy = /cloud|partly/i.test(sym);
+                        const icon = isRainy
+                          ? <Cloud className="w-4 h-4 text-sky-300" />
+                          : isCloudy
+                          ? <CloudSun className="w-4 h-4 text-amber-400" />
+                          : <Sun className="w-4 h-4 text-amber-300" />;
+                        const label = i === 0
+                          ? 'NOW'
+                          : (() => {
+                              const d = new Date();
+                              d.setHours(d.getHours() + h.hour_offset);
+                              return `${String(d.getHours()).padStart(2,'0')}:00`;
+                            })();
+                        return { time: label, temp: `${Math.round(h.temp_c)}°`, icon };
+                      })
+                    : [
+                        { time: 'NOW', temp: wtemp, icon: <CloudSun className="w-4 h-4 text-amber-400" /> },
+                        { time: '+3h', temp: '—', icon: <Sun className="w-4 h-4 text-amber-300" /> },
+                        { time: '+6h', temp: '—', icon: <Sun className="w-4 h-4 text-amber-300" /> },
+                        { time: '+9h', temp: '—', icon: <CloudSun className="w-4 h-4 text-amber-400" /> },
+                        { time: '+12h', temp: '—', icon: <Cloud className="w-4 h-4 text-slate-300" /> },
+                      ];
+                return (
+                  <div className="flex-1 flex flex-col justify-between pt-2 pb-0.5 text-white animate-fadeIn">
+                    {/* 1. Hero Section */}
+                    <div className="flex items-center justify-between px-1">
+                      <div className="flex flex-col">
+                        <div className="flex items-baseline space-x-2.5">
+                          <span className="text-3xl font-bold tracking-tight text-white drop-shadow-sm">{wtemp}</span>
+                          <span className="text-xs font-semibold text-amber-300 bg-amber-400/15 px-2.5 py-0.5 rounded-full border border-amber-400/30">
+                            {wcond}
+                          </span>
+                        </div>
+                        <div className="flex items-center space-x-2 text-xs text-white/60 mt-1">
+                          <span className="font-medium text-white/85">{wcity}</span>
+                          <span>•</span>
+                          <span>H: {whigh} L: {wlow}</span>
+                        </div>
                       </div>
-                    ))}
+                      <div className="relative flex items-center justify-center p-2.5 rounded-2xl bg-white/5 border border-white/10 shadow-lg group">
+                        <div className="absolute inset-0 rounded-2xl opacity-25 blur-md pointer-events-none transition-opacity duration-500 group-hover:opacity-40" style={{ backgroundColor: '#FBBF24' }} />
+                        <CloudSun className="relative w-8 h-8 text-amber-400 transition-transform duration-500 ease-out group-hover:scale-110" />
+                      </div>
+                    </div>
+
+                    {/* 2. Metrics row (static — API doesn't expose humidity/wind/UV yet) */}
+                    <div className="grid grid-cols-3 gap-2 px-0.5">
+                      {[
+                        { icon: <Droplets className="w-3.5 h-3.5 text-sky-400 shrink-0" />, label: 'Humidity', value: '—' },
+                        { icon: <Wind className="w-3.5 h-3.5 text-teal-300 shrink-0" />, label: 'Wind', value: '—' },
+                        { icon: <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />, label: 'UV Index', value: '—' },
+                      ].map(m => (
+                        <div key={m.label} className="flex items-center space-x-2 py-1.5 px-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
+                          {m.icon}
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-[9px] uppercase font-semibold text-white/40 tracking-wider truncate">{m.label}</span>
+                            <span className="text-xs font-semibold text-white/90">{m.value}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* 3. Hourly Forecast Row */}
+                    <div className="p-2 rounded-2xl bg-white/5 border border-white/10 shadow-sm">
+                      <div className="flex items-center justify-between text-center px-1">
+                        {hourSlots.map((slot, idx) => (
+                          <div key={idx} className="flex flex-col items-center space-y-0.5">
+                            <span className="text-[10px] font-medium tracking-wider text-white/45">{slot.time}</span>
+                            <div className="py-0.5">{slot.icon}</div>
+                            <span className="text-xs font-semibold text-white/90">{slot.temp}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()
             )}
           </div>
       </LiquidGlassSurface>

@@ -119,6 +119,7 @@ export interface AuraStageMotionSettings {
   pinnedStyles?: LyricStyle[];
   syncOffsetMs?: number;
   syncOffsetTrackKey?: string;
+  reduceMotion?: boolean;
 }
 
 export interface WeatherData {

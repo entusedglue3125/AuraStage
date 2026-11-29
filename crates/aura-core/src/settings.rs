@@ -1,6 +1,7 @@
 //! AuraStageSettings: persisted user preferences.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Island display shape.
@@ -135,6 +136,9 @@ pub struct AuraStageSettings {
     pub diary_enabled: bool,
     pub license_code: Option<String>,
     pub auto_update: bool,
+    /// Preserve unknown/frontend-specific settings (e.g., edgeGlowMode, colorPreset) across daemon round-trips.
+    #[serde(flatten)]
+    pub extra: HashMap<String, serde_json::Value>,
 }
 
 impl Default for AuraStageSettings {
@@ -171,6 +175,7 @@ impl Default for AuraStageSettings {
             diary_enabled: true,
             license_code: None,
             auto_update: true,
+            extra: HashMap::new(),
         }
     }
 }
@@ -180,7 +185,9 @@ impl AuraStageSettings {
     #[must_use]
     pub fn path() -> PathBuf {
         dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from("~/.config"))
+            .or_else(|| std::env::var("APPDATA").ok().map(PathBuf::from))
+            .or_else(|| std::env::var("XDG_CONFIG_HOME").ok().map(PathBuf::from))
+            .unwrap_or_else(std::env::temp_dir)
             .join("aurastage")
             .join("settings.json")
     }
@@ -247,5 +254,22 @@ mod tests {
         assert_eq!(parsed.now_playing_widget, "minimal_pill");
         assert_eq!(parsed.pinned_styles, default_pinned_styles());
         assert_eq!(parsed.sync_offset_ms, 0);
+    }
+
+    #[test]
+    fn test_settings_preserves_unknown_frontend_fields() {
+        let raw = r#"{
+            "island_shape": "floating",
+            "colorPreset": "album",
+            "edgeGlowMode": "music_sync",
+            "edgeThickness": 6,
+            "reduceMotion": true
+        }"#;
+        let parsed: AuraStageSettings = serde_json::from_str(raw).expect("parse with extra fields");
+        let reserialized = serde_json::to_value(&parsed).expect("serialize");
+        assert_eq!(reserialized["colorPreset"], "album");
+        assert_eq!(reserialized["edgeGlowMode"], "music_sync");
+        assert_eq!(reserialized["edgeThickness"], 6);
+        assert_eq!(reserialized["reduceMotion"], true);
     }
 }

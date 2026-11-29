@@ -188,7 +188,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
   const presets: { id: ColorPreset; label: string; color: string }[] = [
     { id: 'album', label: 'Album Palette', color: palette.accent },
-    { id: 'orange', label: 'AuraStage Orange', color: '#FF5500' },
+    { id: 'orange', label: 'Verse Orange', color: '#FF5500' },
     { id: 'monochrome', label: 'Monochrome', color: '#FFFFFF' },
     { id: 'neon', label: 'Neon Cyan', color: '#00F0FF' },
     { id: 'sunset', label: 'Sunset Coral', color: '#FF3366' },
@@ -239,7 +239,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         <div className={`flex items-center justify-between px-5 py-3.5 border-b border-white/10 shrink-0 ${useLiquidGlass ? 'bg-white/[0.04]' : 'bg-[#121218]'}`}>
           <div className="flex items-center space-x-2">
             <Sliders className="w-4 h-4" style={{ color: palette.accent }} />
-            <h2 className="text-sm font-bold tracking-tight">AuraStage Settings & Styles</h2>
+            <h2 className="text-sm font-bold tracking-tight">Verse Settings & Styles</h2>
           </div>
           <button
             onClick={handleRequestClose}
@@ -639,7 +639,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                   </div>
                 ) : (
                   <p className="text-[10px] text-white/45">
-                    No display list reported in browser mode. Use All or Primary, or open via native AuraStage host.
+                    No display list reported in browser mode. Use All or Primary, or open via native Verse host.
                   </p>
                 )
               )}
@@ -870,15 +870,26 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               </div>
             </div>
 
-            {/* Weather Toggle */}
-            <div className="flex flex-col justify-between p-2 rounded-2xl bg-white/5 border border-white/10">
-              <span className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">Weather Island</span>
+            {/* Weather & Performance Toggles */}
+            <div className="flex flex-col justify-between p-2 rounded-2xl bg-white/5 border border-white/10 space-y-1.5">
+              <span className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">Weather & GPU</span>
               <div className="flex items-center justify-between pt-0.5">
-                <span className="text-[11px] text-white/70">MET Norway</span>
+                <span className="text-[11px] text-white/70">Weather Tab</span>
                 <button
                   onClick={() => update('weatherEnabled', !localSettings.weatherEnabled)}
                   className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
                     localSettings.weatherEnabled ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                  }`}
+                >
+                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+                </button>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-white/70" title="Disable heavy SVG glass distortion filters on low-end GPUs or VMs">Reduce Glass</span>
+                <button
+                  onClick={() => update('reduceMotion', !localSettings.reduceMotion)}
+                  className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                    localSettings.reduceMotion ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
                   }`}
                 >
                   <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
@@ -893,7 +904,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           <button
             onClick={() => ipcService.quitApp()}
             className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-red-300 bg-red-500/15 hover:bg-red-500/30 border border-red-400/25 flex items-center gap-1.5 transition-colors"
-            title="Close & Quit AuraStage"
+            title="Close & Quit Verse"
           >
             <Power className="w-3.5 h-3.5" />
             <span>Quit App</span>

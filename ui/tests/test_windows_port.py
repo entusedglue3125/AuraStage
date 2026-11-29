@@ -241,6 +241,53 @@ class WindowsPortTests(unittest.TestCase):
         resource_warnings = [w for w in caught if issubclass(w.category, ResourceWarning)]
         self.assertEqual(resource_warnings, [])
 
+    def test_ipc_port_discovery_and_bridge_security(self) -> None:
+        from ui.ipc_client import _discover_windows_ipc_port
+        import io
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with patch("ui.ipc_client._default_config_dir", return_value=tmpdir), patch.dict(
+                os.environ, {}, clear=False
+            ):
+                os.environ.pop("AURASTAGE_IPC_PORT", None)
+                self.assertEqual(_discover_windows_ipc_port(8766), 8766)
+                with open(os.path.join(tmpdir, "ipc.port"), "w", encoding="utf-8") as f:
+                    f.write("8767\n")
+                self.assertEqual(_discover_windows_ipc_port(8766), 8767)
+
+        self.assertTrue(bridge_server._is_loopback_origin("http://127.0.0.1:8765"))
+        self.assertTrue(bridge_server._is_loopback_origin("http://localhost:5173"))
+        self.assertFalse(bridge_server._is_loopback_origin("https://evil.example.com"))
+        self.assertTrue(bridge_server._is_benign_socket_error(ConnectionAbortedError("win10053")))
+
+        class _AuthCheckHandler(bridge_server.AuraStageBridgeHandler):
+            def __init__(self, headers, body_bytes=b'{"action":"open_preview"}'):
+                self.path = "/api/command"
+                self.client_address = ("127.0.0.1", 51234)
+                self.headers = {"Content-Length": str(len(body_bytes)), **headers}
+                self.rfile = io.BytesIO(body_bytes)
+                self.status_code = None
+                self.body_bytes = b""
+
+            def _send_json(self, status, payload):
+                self.status_code = status
+                self.body_bytes = json.dumps(payload).encode("utf-8")
+
+        h_evil = _AuthCheckHandler({"Origin": "https://evil.example.com"})
+        h_evil.do_POST()
+        self.assertEqual(h_evil.status_code, 403)
+
+        h_no_tok = _AuthCheckHandler({"Origin": "http://127.0.0.1:8765"})
+        h_no_tok.do_POST()
+        self.assertEqual(h_no_tok.status_code, 401)
+
+        h_ok = _AuthCheckHandler({
+            "Origin": "http://127.0.0.1:8765",
+            "X-Aura-Token": bridge_server._BRIDGE_TOKEN,
+        })
+        h_ok.do_POST()
+        self.assertEqual(h_ok.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

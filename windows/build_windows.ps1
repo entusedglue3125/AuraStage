@@ -22,6 +22,22 @@ Write-Host "==> Building AuraStage for Windows..." -ForegroundColor Cyan
 Write-Host "Repo root : $RepoRoot"
 Write-Host "Output dir: $OutputDir"
 
+# Verify toolchain prerequisites (Python >= 3.11, Node >= 20)
+$PyVer = python -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
+if (-not $PyVer) { throw "Python 3.11+ is required on PATH." }
+$PyParts = $PyVer.Split('.')
+if ([int]$PyParts[0] -lt 3 -or ([int]$PyParts[0] -eq 3 -and [int]$PyParts[1] -lt 11)) {
+    throw "Python 3.11+ is required (found $PyVer)."
+}
+if (-not $SkipWebBuild) {
+    $NodeVer = (node -v) 2>$null
+    if (-not $NodeVer) { throw "Node.js 20+ is required on PATH." }
+    $NodeMajor = [int]($NodeVer.TrimStart('v').Split('.')[0])
+    if ($NodeMajor -lt 20) {
+        throw "Node.js 20+ is required (found $NodeVer)."
+    }
+}
+
 if (-not $SkipWebBuild) {
     Write-Host "`n[1/5] Building Web UI (web/dist)..." -ForegroundColor Yellow
     Push-Location (Join-Path $RepoRoot "web")

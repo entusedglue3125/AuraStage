@@ -10,9 +10,12 @@ import atexit
 import collections
 import ctypes
 import hashlib
+import hmac
 import http.server
 import json
 import os
+import re
+import secrets
 import socketserver
 import sys
 import threading
@@ -25,6 +28,34 @@ from ui.ipc_client import AuraStageIpcClient
 
 _ARTWORK_LOCK = threading.Lock()
 _ARTWORK_ALLOWLIST: "collections.OrderedDict[str, str]" = collections.OrderedDict()
+_BRIDGE_TOKEN = secrets.token_hex(24)
+_LOOPBACK_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d{1,5})?$")
+
+
+def _is_loopback_origin(origin: str) -> bool:
+    return bool(origin and _LOOPBACK_ORIGIN_RE.match(origin.strip()))
+
+
+def _is_benign_socket_error(exc: BaseException) -> bool:
+    if isinstance(exc, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)):
+        return True
+    if isinstance(exc, OSError) and getattr(exc, "winerror", None) in (10053, 10054, 10058):
+        return True
+    if isinstance(exc, OSError) and getattr(exc, "errno", None) in (32, 104):
+        return True
+    return False
+
+
+def _write_bridge_token() -> None:
+    try:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        token_path = os.path.join(CONFIG_DIR, "bridge.token")
+        with open(token_path, "w", encoding="utf-8") as f:
+            f.write(_BRIDGE_TOKEN)
+        if os.name == "posix":
+            os.chmod(token_path, 0o600)
+    except OSError:
+        pass
 
 
 def _register_artwork_url(raw_url: str) -> str:
@@ -2007,9 +2038,12 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
     def end_headers(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin", "")
+        if _is_loopback_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Aura-Token, Authorization")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
         self.send_header("Connection", "close")
@@ -2017,17 +2051,45 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_OPTIONS(self):
+        origin = self.headers.get("Origin", "")
+        if origin and not _is_loopback_origin(origin):
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self.send_response(200)
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def _send_json(self, status_code: int, data: Any):
         payload = json.dumps(data).encode("utf-8")
-        self.send_response(status_code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.send_response(status_code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+        except OSError as exc:
+            if not _is_benign_socket_error(exc):
+                raise
+
+    def _authorize_post(self) -> bool:
+        """Enforce loopback Origin and per-process bridge token for real HTTP POSTs."""
+        if not hasattr(self, "client_address"):
+            return True
+        origin = self.headers.get("Origin", "")
+        if origin and not _is_loopback_origin(origin):
+            self._send_json(403, {"status": "error", "message": "Forbidden origin"})
+            return False
+        token = self.headers.get("X-Aura-Token", "").strip()
+        if not token:
+            auth = self.headers.get("Authorization", "").strip()
+            if auth.lower().startswith("bearer "):
+                token = auth[7:].strip()
+        if not token or not hmac.compare_digest(token, _BRIDGE_TOKEN):
+            self._send_json(401, {"status": "error", "message": "Unauthorized"})
+            return False
+        return True
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -2046,7 +2108,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 wordsync_lines = _parse_wordsync_cached(lyrics_data.get("lyricsfile"))
 
             track_dict = {
-                "title": "AuraStage",
+                "title": "Verse",
                 "artist": "Ambient Record Player",
                 "album": "Ready for Spotify",
                 "duration": 240,
@@ -2121,6 +2183,15 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             })
             return
 
+        if parsed.path == "/api/weather":
+            ipc = AuraStageIpcClient()
+            weather_data = ipc.get_weather()
+            self._send_json(200, {
+                "status": "ok",
+                "weather": weather_data,
+            })
+            return
+
         if parsed.path == "/api/power-state":
             self._send_json(200, {
                 "status": "ok",
@@ -2186,9 +2257,38 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         if not os.path.exists(filepath) and not parsed.path.startswith("/api/"):
             self.path = "/index.html"
 
-        super().do_GET()
+        req_path = urllib.parse.urlparse(self.path).path
+        if req_path in ("/", "/index.html"):
+            index_path = os.path.join(DIST_DIR, "index.html")
+            if os.path.isfile(index_path):
+                try:
+                    with open(index_path, "r", encoding="utf-8") as f:
+                        html = f.read()
+                    token_script = f"<script>window.__AURASTAGE_TOKEN={json.dumps(_BRIDGE_TOKEN)};</script>"
+                    if "</head>" in html:
+                        html = html.replace("</head>", f"{token_script}</head>", 1)
+                    else:
+                        html = token_script + html
+                    body = html.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                except OSError as exc:
+                    if _is_benign_socket_error(exc):
+                        return
+
+        try:
+            super().do_GET()
+        except OSError as exc:
+            if not _is_benign_socket_error(exc):
+                raise
 
     def do_POST(self):
+        if not self._authorize_post():
+            return
         parsed = urllib.parse.urlparse(self.path)
 
         if parsed.path == "/api/sync-offset":
@@ -2371,6 +2471,12 @@ class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
+    def handle_error(self, request, client_address):
+        _exc_type, exc, _tb = sys.exc_info()
+        if exc is not None and _is_benign_socket_error(exc):
+            return
+        super().handle_error(request, client_address)
+
 
 _server_lock = threading.Lock()
 _server_instance: Optional[ThreadedTCPServer] = None
@@ -2381,6 +2487,7 @@ def start_bridge_server(port: int = PORT) -> ThreadedTCPServer:
     with _server_lock:
         if _server_instance is not None:
             return _server_instance
+        _write_bridge_token()
         server = ThreadedTCPServer(("127.0.0.1", port), AuraStageBridgeHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True, name="AuraStageBridgeServer")
         thread.start()
@@ -2389,7 +2496,7 @@ def start_bridge_server(port: int = PORT) -> ThreadedTCPServer:
 
 
 if __name__ == "__main__":
-    print(f"Starting AuraStage Bridge Server on http://127.0.0.1:{PORT} (Serving {DIST_DIR})")
+    print(f"Starting Verse Bridge Server on http://127.0.0.1:{PORT} (Serving {DIST_DIR})")
     srv = start_bridge_server(PORT)
     try:
         while True:
