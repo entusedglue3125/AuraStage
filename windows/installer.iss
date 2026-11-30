@@ -11,6 +11,9 @@
 #ifndef PrereqsDir
   #define PrereqsDir "prereqs"
 #endif
+#ifndef SetupIcon
+  #define SetupIcon "aurastage.ico"
+#endif
 
 #define MyAppName "Verse"
 #define MyAppPublisher "Verse"
@@ -32,7 +35,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 DisableProgramGroupPage=yes
 OutputDir=dist
 OutputBaseFilename=AuraStage-Setup-x64
-SetupIconFile=verse.ico
+SetupIconFile={#SetupIcon}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/ultra64
 SolidCompression=yes

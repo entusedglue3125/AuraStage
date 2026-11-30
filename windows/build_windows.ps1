@@ -143,7 +143,7 @@ if (-not $SkipInstaller) {
         throw "Inno Setup (ISCC.exe) not found. Install Inno Setup 6 (`winget install JRSoftware.InnoSetup`) or pass -SkipInstaller."
     }
 
-    & $Iscc "/DBundleDir=$BundleDir" "/DPrereqsDir=$PrereqsDir" "/O$OutputDir" (Join-Path $PSScriptRoot "installer.iss")
+    & $Iscc "/DBundleDir=$BundleDir" "/DPrereqsDir=$PrereqsDir" "/DSetupIcon=$IconPath" "/O$OutputDir" (Join-Path $PSScriptRoot "installer.iss")
     if ($LASTEXITCODE -ne 0) {
         throw "ISCC.exe exited with code $LASTEXITCODE"
     }
