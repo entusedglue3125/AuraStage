@@ -59,6 +59,10 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   const exitTimer = useRef<number | null>(null);
   const pendingUpdateRef = useRef<AuraStageMotionSettings | null>(null);
   const lastDragTsRef = useRef<number>(0);
+  const onUpdateSettingsRef = useRef(onUpdateSettings);
+  onUpdateSettingsRef.current = onUpdateSettings;
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
 
   useEffect(() => {
     if (isOpen) {
@@ -72,12 +76,12 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         window.clearTimeout(throttleTimer.current);
         throttleTimer.current = null;
         if (pendingUpdateRef.current) {
-          onUpdateSettings(pendingUpdateRef.current);
+          onUpdateSettingsRef.current(pendingUpdateRef.current);
           pendingUpdateRef.current = null;
         }
       }
     };
-  }, [onUpdateSettings]);
+  }, []);
 
   // Sync incoming external settings to local state (skip during active slider drag)
   useEffect(() => {
@@ -86,6 +90,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   }, [settings]);
 
   // Spring enter/exit animation lifecycle (cubic-bezier(0.16, 1, 0.3, 1))
+  // Only depends on `isOpen` so high-frequency playback/spectrum updates in App never cancel exitTimer.
   useEffect(() => {
     if (exitTimer.current !== null) {
       window.clearTimeout(exitTimer.current);
@@ -101,8 +106,9 @@ export const ControlBar: React.FC<ControlBarProps> = ({
     } else {
       setIsVisible(false);
       exitTimer.current = window.setTimeout(() => {
+        exitTimer.current = null;
         setIsRendered(false);
-        onExited?.();
+        onExitedRef.current?.();
       }, 300);
     }
 
@@ -110,11 +116,20 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (exitTimer.current !== null) {
         window.clearTimeout(exitTimer.current);
+        exitTimer.current = null;
       }
     };
-  }, [isOpen, onExited]);
+  }, [isOpen]);
 
   const handleRequestClose = () => {
+    if (throttleTimer.current !== null) {
+      window.clearTimeout(throttleTimer.current);
+      throttleTimer.current = null;
+      if (pendingUpdateRef.current) {
+        onUpdateSettingsRef.current(pendingUpdateRef.current);
+        pendingUpdateRef.current = null;
+      }
+    }
     onClose();
   };
 
@@ -157,11 +172,11 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       pendingUpdateRef.current = finalUpdated;
       throttleTimer.current = window.setTimeout(() => {
         pendingUpdateRef.current = null;
-        onUpdateSettings(finalUpdated);
+        onUpdateSettingsRef.current(finalUpdated);
         throttleTimer.current = null;
       }, 45);
     } else {
-      onUpdateSettings(updated);
+      onUpdateSettingsRef.current(updated);
     }
   };
 

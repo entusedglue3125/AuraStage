@@ -115,3 +115,55 @@ test('Electron bridge serves index token, enforces POST auth, and roundtrips set
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Electron bridge samples track state after getLyrics and interpolates captured_at safely', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aurastage-sync-test-'));
+  const distDir = path.join(tmpDir, 'dist');
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.writeFileSync(path.join(distDir, 'index.html'), '<html><head></head><body>OK</body></html>', 'utf8');
+
+  let lyricsResolved = false;
+  let capturedAtNow = Date.now() / 1000 - 2.0;
+  const mockIpc = {
+    getLyrics: async () => {
+      await new Promise(r => setTimeout(r, 30));
+      lyricsResolved = true;
+      return { raw_lrc: '[00:01.00]Synced', lyrics_sync_mode: 'line_sync' };
+    },
+    getState: async () => {
+      assert.equal(lyricsResolved, true, 'getState must run after getLyrics completes');
+      capturedAtNow = Date.now() / 1000 - 1.5;
+      return {
+        track: {
+          title: 'Sync Song',
+          artist: 'Tester',
+          playing: true,
+          duration: 200,
+          position: 10.0,
+          captured_at: capturedAtNow,
+        },
+      };
+    },
+    getBeat: async () => ({ amplitude: 0, bass: 0, mid: 0, treble: 0, beat_env: 0, active_capture: false }),
+    getDiagnostics: async () => ({}),
+    getWeather: async () => null,
+    saveSettings: async () => true,
+    playerAction: async () => true,
+    seek: async () => true,
+    seekDelta: async () => true,
+    setVolume: async () => true,
+  };
+
+  const server = new BridgeServer({ port: 0, distDir, configDir: tmpDir, ipc: mockIpc });
+  await server.start();
+  const actualPort = server.server.address().port;
+  try {
+    const res = await fetch(`http://127.0.0.1:${actualPort}/api/state`);
+    const json = await res.json();
+    assert.equal(json.lrc, '[00:01.00]Synced');
+    assert.ok(json.track.position >= 11.4 && json.track.position <= 12.2, `unexpected interpolated position ${json.track.position}`);
+  } finally {
+    await server.stop();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

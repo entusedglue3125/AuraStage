@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlbumCoverBg } from './components/Backgrounds/AlbumCoverBg';
 import { AuraShader } from './components/Backgrounds/AuraShader';
 import { BeatGlowRim } from './components/Backgrounds/BeatGlowRim';
@@ -213,7 +213,7 @@ export const App: React.FC = () => {
     }
   }, [islandMode, viewMode, widgetStyle]);
 
-  const handleToggleSettings = () => {
+  const handleToggleSettings = useCallback(() => {
     setIslandMode(prev => {
       if (prev === 'settings') {
         setSettingsClosing(true);
@@ -222,12 +222,16 @@ export const App: React.FC = () => {
       setSettingsClosing(false);
       return 'settings';
     });
-  };
+  }, []);
 
-  const handleCloseSettings = () => {
+  const handleCloseSettings = useCallback(() => {
     setSettingsClosing(true);
     setIslandMode('compact');
-  };
+  }, []);
+
+  const handleSettingsExited = useCallback(() => {
+    setSettingsClosing(false);
+  }, []);
 
   const trackPosRef = React.useRef(track.position);
   trackPosRef.current = track.position;
@@ -236,7 +240,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIslandMode('compact');
+        if (islandMode === 'settings') {
+          handleCloseSettings();
+        } else {
+          setIslandMode('compact');
+        }
         if (lyricsEditMode) {
           handleSetLyricsEditMode(false);
         }
@@ -305,11 +313,11 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [settings, viewMode, islandMode, lyricsEditMode]);
 
-  const handleUpdateSettings = (newSettings: AuraStageMotionSettings) => {
+  const handleUpdateSettings = useCallback((newSettings: AuraStageMotionSettings) => {
     setSettings(newSettings);
     motionSync.broadcastSettings(newSettings);
     ipcService.saveSettings(newSettings);
-  };
+  }, []);
 
   // Auto-reset per-song sync offset whenever active MPRIS track changes (authoritative view only)
   useEffect(() => {
@@ -463,7 +471,7 @@ export const App: React.FC = () => {
           onUpdateSettings={handleUpdateSettings}
           isOpen={isSettingsOpen}
           onClose={handleCloseSettings}
-          onExited={() => setSettingsClosing(false)}
+          onExited={handleSettingsExited}
           lyricsEditMode={lyricsEditMode}
           onToggleLyricsEditMode={() => handleSetLyricsEditMode(!lyricsEditMode)}
         />

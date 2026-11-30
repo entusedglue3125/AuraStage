@@ -161,6 +161,7 @@ let playbackPlaying = false;
 let screenLocked = false;
 let awakeBlockerId = null;
 let currentWidgetStyle = 'minimal_pill';
+let currentIslandMode = 'compact';
 let islandDesiredVisible = true;
 let activeDragInterval = null;
 let watchTimer = null;
@@ -171,6 +172,33 @@ function clampIslandBounds(x, y, w, h) {
   const cx = Math.max(pri.x, Math.min(pri.x + pri.width - w, Math.trunc(x)));
   const cy = Math.max(pri.y, Math.min(pri.y + pri.height - h, Math.trunc(y)));
   return { x: cx, y: cy, width: Math.trunc(w), height: Math.trunc(h) };
+}
+
+function setIslandBounds(x, y, w, h) {
+  if (!islandWin || islandWin.isDestroyed()) return null;
+  const clamped = clampIslandBounds(x, y, w, h);
+  try {
+    // On Windows Electron, resizing a frameless `resizable: false` BrowserWindow can be ignored
+    // or clamped unless temporarily unlocked around `setBounds`.
+    if (!islandWin.isResizable()) islandWin.setResizable(true);
+    islandWin.setMinimumSize(1, 1);
+    islandWin.setMaximumSize(0, 0);
+  } catch {
+    // ignore
+  }
+  islandWin.setBounds(clamped);
+  try {
+    islandWin.setResizable(false);
+  } catch {
+    // ignore
+  }
+  if (islandDesiredVisible && !islandWin.isVisible()) {
+    islandWin.showInactive();
+  }
+  if (islandDesiredVisible) {
+    islandWin.setAlwaysOnTop(true, 'screen-saver');
+  }
+  return clamped;
 }
 
 function stopActiveDrag() {
@@ -291,9 +319,11 @@ function syncOverlays() {
   if (islandWin && !islandWin.isDestroyed()) {
     if (nextStyle !== currentWidgetStyle && !['none', 'off', ''].includes(nextStyle)) {
       currentWidgetStyle = nextStyle;
-      const [nw, nh] = getWidgetSize(nextStyle);
-      const saved = bridge.loadWidgetPos(nextStyle);
-      islandWin.setBounds(clampIslandBounds(saved.x, saved.y, nw, nh));
+      if (currentIslandMode === 'compact') {
+        const [nw, nh] = getWidgetSize(nextStyle);
+        const saved = bridge.loadWidgetPos(nextStyle);
+        setIslandBounds(saved.x, saved.y, nw, nh);
+      }
     } else {
       currentWidgetStyle = nextStyle;
     }
@@ -661,29 +691,50 @@ app.whenReady().then(async () => {
         },
         onResizeIsland: (w, h) => {
           if (!islandWin || islandWin.isDestroyed()) return;
+          const tw = Math.trunc(Number(w) || 0);
+          const th = Math.trunc(Number(h) || 0);
+          if (tw <= 0 || th <= 0) return;
+          const [cw, ch] = getWidgetSize(currentWidgetStyle);
+          const isCompactSize = tw === cw && th === ch;
+          if (tw === 540 && th === 640) {
+            currentIslandMode = 'settings';
+          } else if (tw === 480 && th === 350) {
+            currentIslandMode = 'expanded';
+          } else if (isCompactSize) {
+            currentIslandMode = 'compact';
+          }
           const b = islandWin.getBounds();
-          if (b.width === Math.trunc(w) && b.height === Math.trunc(h)) return;
-          islandWin.setBounds(clampIslandBounds(b.x, b.y, w, h));
+          const anchor = isCompactSize ? bridge.loadWidgetPos(currentWidgetStyle) : { x: b.x, y: b.y };
+          const target = clampIslandBounds(anchor.x, anchor.y, tw, th);
+          if (b.x === target.x && b.y === target.y && b.width === target.width && b.height === target.height) {
+            if (islandDesiredVisible && !islandWin.isVisible()) islandWin.showInactive();
+            return;
+          }
+          setIslandBounds(target.x, target.y, target.width, target.height);
         },
         onResetIsland: () => {
           if (!islandWin || islandWin.isDestroyed()) return;
           const b = islandWin.getBounds();
           const pri = bridge.primaryMon;
-          const clamped = clampIslandBounds(
+          const clamped = setIslandBounds(
             pri.x + Math.floor((pri.width - b.width) / 2),
             pri.y + 14,
             b.width,
             b.height,
           );
-          islandWin.setBounds(clamped);
-          bridge.saveWidgetPos({ x: clamped.x, y: clamped.y }, currentWidgetStyle);
+          if (clamped) {
+            bridge.saveWidgetPos({ x: clamped.x, y: clamped.y }, currentWidgetStyle);
+          }
         },
         onSetIslandMode: mode => {
+          currentIslandMode = mode === 'settings' || mode === 'expanded' ? mode : 'compact';
           const dims =
             mode === 'settings' ? [540, 640] : mode === 'expanded' ? [480, 350] : getWidgetSize(currentWidgetStyle);
           if (islandWin && !islandWin.isDestroyed()) {
             const b = islandWin.getBounds();
-            islandWin.setBounds(clampIslandBounds(b.x, b.y, dims[0], dims[1]));
+            const anchor =
+              currentIslandMode === 'compact' ? bridge.loadWidgetPos(currentWidgetStyle) : { x: b.x, y: b.y };
+            setIslandBounds(anchor.x, anchor.y, dims[0], dims[1]);
           }
           evalAllWindows(`window.setIslandMode && window.setIslandMode(${JSON.stringify(mode)});`);
         },

@@ -6,7 +6,7 @@
 
 use aura_core::{
     state::{channel, NowPlayingState},
-    track::Track,
+    track::{SmtcTimelineTracker, Track},
 };
 use std::{
     path::PathBuf,
@@ -125,6 +125,7 @@ impl MprisPoller {
         let mut last_art_key = String::new();
         let mut last_art_url: Option<String> = None;
         let mut last_active_app: Option<String> = None;
+        let mut timeline_tracker = SmtcTimelineTracker::new();
 
         loop {
             let art_dir = self.art_cache_dir.clone();
@@ -138,11 +139,20 @@ impl MprisPoller {
             .await;
 
             let is_playing = match poll_res {
-                Ok(Ok((state, art_key, art_url, active_app))) => {
+                Ok(Ok((mut state, art_key, art_url, active_app))) => {
                     last_art_key = art_key;
                     last_art_url = art_url;
                     if active_app.is_some() {
                         last_active_app = active_app;
+                    }
+                    let now = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map(|d| d.as_secs_f64())
+                        .unwrap_or(0.0);
+                    if let Some(ref mut track) = state.track {
+                        timeline_tracker.normalize(track, now);
+                    } else {
+                        timeline_tracker.clear();
                     }
                     let playing = state.track.as_ref().is_some_and(|t| t.playing);
                     let _ = self.tx.send(state);
@@ -150,6 +160,7 @@ impl MprisPoller {
                 }
                 Ok(Err(e)) => {
                     warn!("SMTC poll error: {e}");
+                    timeline_tracker.clear();
                     let _ = self.tx.send(NowPlayingState::default());
                     false
                 }

@@ -139,7 +139,7 @@ async fn main() -> Result<()> {
         )
         .init();
 
-    info!("Starting aurastaged daemon (AuraStage v1.1.1 native)");
+    info!("Starting aurastaged daemon (Verse v1.1.1 native)");
 
     let settings = Arc::new(RwLock::new(AuraStageSettings::load()));
     let (mpris_poller, mpris_rx) = MprisPoller::connect().await?;
@@ -449,6 +449,23 @@ fn get_socket_path() -> PathBuf {
     }
 }
 
+fn unix_now_secs() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
+}
+
+fn live_state_at(mut state: NowPlayingState, now: f64) -> NowPlayingState {
+    if let Some(ref mut track) = state.track {
+        if track.playing {
+            track.position = track.live_position(now);
+            track.captured_at = now;
+        }
+    }
+    state
+}
+
 async fn handle_ipc_client<S>(mut stream: S, ctx: Arc<DaemonContext>) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -472,11 +489,11 @@ where
 
     let response = match req {
         IpcRequest::GetState => {
-            let state = ctx.state_rx.borrow().clone();
+            let state = live_state_at(ctx.state_rx.borrow().clone(), unix_now_secs());
             IpcResponse::Ok(serde_json::to_value(&state)?)
         }
         IpcRequest::GetLyrics => {
-            let state = ctx.state_rx.borrow().clone();
+            let state = live_state_at(ctx.state_rx.borrow().clone(), unix_now_secs());
             if let Some(track) = &state.track {
                 ctx.lyrics.load_for(track).await;
                 let current_line = ctx.lyrics.current_line(track.position).await;
@@ -606,4 +623,47 @@ where
     let resp_bytes = serde_json::to_vec(&response)?;
     stream.write_all(&resp_bytes).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aura_core::track::Track;
+
+    #[test]
+    fn test_live_state_at_advances_playing_snapshot_without_double_counting() {
+        let state = NowPlayingState {
+            track: Some(Track {
+                title: Some("Song".into()),
+                position: 5.0,
+                duration: 200.0,
+                playing: true,
+                captured_at: 1000.0,
+                ..Default::default()
+            }),
+            player_connected: true,
+        };
+        let first = live_state_at(state, 1020.0);
+        let t1 = first.track.as_ref().unwrap();
+        assert_eq!(t1.position, 25.0);
+        assert_eq!(t1.captured_at, 1020.0);
+
+        // Calling again with same timestamp is idempotent
+        let second = live_state_at(first.clone(), 1020.0);
+        assert_eq!(second.track.as_ref().unwrap().position, 25.0);
+
+        // Paused track does not advance
+        let paused = NowPlayingState {
+            track: Some(Track {
+                title: Some("Song".into()),
+                position: 25.0,
+                duration: 200.0,
+                playing: false,
+                captured_at: 1020.0,
+                ..Default::default()
+            }),
+            player_connected: true,
+        };
+        assert_eq!(live_state_at(paused, 1060.0).track.unwrap().position, 25.0);
+    }
 }

@@ -223,7 +223,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   const currentTimeMs = applySyncOffsetMs(previewTrack.position * 1000, usingDemo ? 0 : syncOffsetMs);
   const checklist = useMemo(() => computeDiagnosticChecklist(diagRaw), [diagRaw]);
   const pinnedList = localSettings.pinnedStyles ?? ['big_words', 'ship', 'branches', 'bubble'];
-  const currentTrackKey = track.source === 'spotify_mpris' && track.title && track.artist
+  const currentTrackKey = track.source && track.title && track.artist
     ? `${track.title}::${track.artist}`
     : (localSettings.syncOffsetTrackKey || '');
 
@@ -272,11 +272,12 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           contentClassName="w-full h-full flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
         >
         <div className="flex items-center gap-3 min-w-0">
-          <div
-            className="w-2.5 h-2.5 rounded-full shrink-0"
-            style={{ backgroundColor: palette.accent }}
+          <img
+            src="./assets/icons/128.png"
+            alt="Verse"
+            className="w-6 h-6 rounded-md shrink-0"
           />
-          <span className="text-sm font-bold tracking-tight truncate">AuraStage Studio</span>
+          <span className="text-sm font-bold tracking-tight truncate">Verse Studio</span>
 
           {/* Player Diagnostic Dot Button */}
           <button
@@ -336,7 +337,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           <button
             onClick={() => ipcService.quitApp()}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-500/15 text-red-300 hover:bg-red-500/30 border border-red-400/25 transition-colors"
-            title="Quit AuraStage"
+            title="Quit Verse"
           >
             <Power className="w-3.5 h-3.5" />
             <span>Quit</span>

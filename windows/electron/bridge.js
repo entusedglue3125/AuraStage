@@ -401,7 +401,7 @@ function atomicWriteJson(filePath, obj) {
 
 class BridgeServer {
   constructor(opts = {}) {
-    this.port = Number(opts.port || PORT);
+    this.port = opts.port !== undefined && opts.port !== null ? Number(opts.port) : PORT;
     this.distDir = opts.distDir;
     this.configDir = opts.configDir || defaultConfigDir();
     this.ipc = opts.ipc || new AuraStageIpcClient({ configDir: this.configDir });
@@ -853,14 +853,15 @@ class BridgeServer {
 
     if (p === '/api/state') {
       const isLite = parsedUrl.searchParams.get('lite') === '1';
-      const state = await this.ipc.getState();
       let rawLrc = '';
       let wordsyncLines = [];
       if (!isLite) {
+        // Fetch lyrics BEFORE sampling state so slow remote LRC lookups never make track.position stale.
         const lyr = await this.ipc.getLyrics();
         rawLrc = lyr.raw_lrc || '';
         wordsyncLines = this._parseWordsyncCached(lyr.lyricsfile);
       }
+      const state = await this.ipc.getState();
 
       let trackDict = {
         title: 'Verse',
@@ -875,12 +876,20 @@ class BridgeServer {
 
       if (state && state.track && typeof state.track === 'object') {
         const t = state.track;
+        const durationSec = Number(t.duration || 240);
+        let posSec = Math.max(0, Number(t.position || 0));
+        if (t.playing && typeof t.captured_at === 'number' && Number.isFinite(t.captured_at) && t.captured_at > 0) {
+          const elapsed = Math.max(0, Date.now() / 1000 - t.captured_at);
+          if (elapsed < 300) {
+            posSec = durationSec > 0 ? Math.min(durationSec, posSec + elapsed) : posSec + elapsed;
+          }
+        }
         trackDict = {
           title: t.title || 'Unknown Track',
           artist: t.artist || 'Unknown Artist',
           album: t.album || '',
-          duration: Number(t.duration || 240),
-          position: Number(t.position || 0),
+          duration: durationSec,
+          position: posSec,
           playing: Boolean(t.playing),
           artwork_url: this._registerArtworkUrl(t.artwork_url || ''),
           volume: t.volume !== undefined && t.volume !== null ? Number(t.volume) : 1.0,
