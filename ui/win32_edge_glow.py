@@ -16,71 +16,21 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-WS_POPUP = 0x80000000
-WS_EX_LAYERED = 0x00080000
-WS_EX_TRANSPARENT = 0x00000020
-WS_EX_TOOLWINDOW = 0x00000080
-WS_EX_TOPMOST = 0x00000008
-WS_EX_NOACTIVATE = 0x08000000
-
-SW_HIDE = 0
-SW_SHOWNOACTIVATE = 4
-HWND_TOPMOST = -1
-SWP_NOACTIVATE = 0x0010
-SWP_SHOWWINDOW = 0x0040
-SWP_NOSIZE = 0x0001
-SWP_NOMOVE = 0x0002
-
-PM_REMOVE = 0x0001
-DIB_RGB_COLORS = 0
-BI_RGB = 0
-AC_SRC_OVER = 0x00
-AC_SRC_ALPHA = 0x01
-ULW_ALPHA = 0x00000002
-
-
-class _POINT(ctypes.Structure):
-    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
-
-
-class _SIZE(ctypes.Structure):
-    _fields_ = [("cx", ctypes.c_long), ("cy", ctypes.c_long)]
-
-
-class _BLENDFUNCTION(ctypes.Structure):
-    _fields_ = [
-        ("BlendOp", ctypes.c_ubyte),
-        ("BlendFlags", ctypes.c_ubyte),
-        ("SourceConstantAlpha", ctypes.c_ubyte),
-        ("AlphaFormat", ctypes.c_ubyte),
-    ]
-
-
-class _BITMAPINFOHEADER(ctypes.Structure):
-    _fields_ = [
-        ("biSize", wintypes.DWORD),
-        ("biWidth", ctypes.c_long),
-        ("biHeight", ctypes.c_long),
-        ("biPlanes", wintypes.WORD),
-        ("biBitCount", wintypes.WORD),
-        ("biCompression", wintypes.DWORD),
-        ("biSizeImage", wintypes.DWORD),
-        ("biXPelsPerMeter", ctypes.c_long),
-        ("biYPelsPerMeter", ctypes.c_long),
-        ("biClrUsed", wintypes.DWORD),
-        ("biClrImportant", wintypes.DWORD),
-    ]
-
-
-class _MSG(ctypes.Structure):
-    _fields_ = [
-        ("hwnd", wintypes.HWND),
-        ("message", wintypes.UINT),
-        ("wParam", wintypes.WPARAM),
-        ("lParam", wintypes.LPARAM),
-        ("time", wintypes.DWORD),
-        ("pt", _POINT),
-    ]
+from ui.win32_layered import (
+    MSG,
+    PM_REMOVE,
+    SW_HIDE,
+    WS_EX_LAYERED,
+    WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT,
+    WS_POPUP,
+    blit_layered_bgra,
+    configure_layered_win32_apis,
+    ensure_dib_surface,
+    free_dib_surface,
+)
 
 
 def parse_hex_rgb(hex_str: Any, fallback: Tuple[int, int, int] = (255, 85, 0)) -> Tuple[int, int, int]:
@@ -360,11 +310,10 @@ class Win32EdgeGlowManager:
                 self._beat = dict(beat)
 
     def _run_loop(self) -> None:
-        if sys.platform != "win32":
+        apis = configure_layered_win32_apis()
+        if apis is None:
             return
-        user32 = ctypes.windll.user32
-        gdi32 = ctypes.windll.gdi32
-        kernel32 = ctypes.windll.kernel32
+        user32, gdi32, kernel32 = apis
 
         WNDPROC = ctypes.WINFUNCTYPE(
             ctypes.c_ssize_t,
@@ -390,9 +339,6 @@ class Win32EdgeGlowManager:
                 ("hIconSm", wintypes.HICON),
             ]
 
-        user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user32.DefWindowProcW.restype = ctypes.c_ssize_t
-
         def _wnd_proc(hwnd: Any, msg: int, wparam: int, lparam: int) -> int:
             return int(user32.DefWindowProcW(hwnd, msg, wparam, lparam))
 
@@ -415,59 +361,8 @@ class Win32EdgeGlowManager:
         )
         atom = user32.RegisterClassExW(ctypes.byref(wc))
 
-        user32.CreateWindowExW.argtypes = [
-            wintypes.DWORD,
-            wintypes.LPCWSTR,
-            wintypes.LPCWSTR,
-            wintypes.DWORD,
-            ctypes.c_int,
-            ctypes.c_int,
-            ctypes.c_int,
-            ctypes.c_int,
-            wintypes.HWND,
-            wintypes.HMENU,
-            wintypes.HINSTANCE,
-            wintypes.LPVOID,
-        ]
-        user32.CreateWindowExW.restype = wintypes.HWND
-        user32.DestroyWindow.argtypes = [wintypes.HWND]
-        user32.DestroyWindow.restype = wintypes.BOOL
-        user32.PeekMessageW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT]
-        user32.PeekMessageW.restype = wintypes.BOOL
-        user32.UpdateLayeredWindow.argtypes = [
-            wintypes.HWND,
-            wintypes.HDC,
-            ctypes.c_void_p,
-            ctypes.c_void_p,
-            wintypes.HDC,
-            ctypes.c_void_p,
-            wintypes.COLORREF,
-            ctypes.c_void_p,
-            wintypes.DWORD,
-        ]
-        user32.UpdateLayeredWindow.restype = wintypes.BOOL
-        gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
-        gdi32.CreateCompatibleDC.restype = wintypes.HDC
-        gdi32.DeleteDC.argtypes = [wintypes.HDC]
-        gdi32.DeleteDC.restype = wintypes.BOOL
-        gdi32.CreateDIBSection.argtypes = [
-            wintypes.HDC,
-            ctypes.c_void_p,
-            wintypes.UINT,
-            ctypes.POINTER(ctypes.c_void_p),
-            wintypes.HANDLE,
-            wintypes.DWORD,
-        ]
-        gdi32.CreateDIBSection.restype = wintypes.HBITMAP
-        gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
-        gdi32.SelectObject.restype = wintypes.HGDIOBJ
-        gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
-        gdi32.DeleteObject.restype = wintypes.BOOL
-
         ex_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE
-        msg = _MSG()
-        blend = _BLENDFUNCTION(AC_SRC_OVER, 0, 255, AC_SRC_ALPHA)
-        pt_src = _POINT(0, 0)
+        msg = MSG()
 
         def _ensure_strip(mname: str, side: str, x: int, y: int, w: int, h: int) -> Optional[Dict[str, Any]]:
             key = (mname, side)
@@ -503,40 +398,6 @@ class Win32EdgeGlowManager:
                 with self._lock:
                     self._own_hwnds.add(int(hwnd))
             return entry
-
-        def _ensure_dib(entry: Dict[str, Any], w: int, h: int) -> bool:
-            if entry["w"] == w and entry["h"] == h and entry["dc"] and entry["hbmp"] and entry["bits"]:
-                return True
-            if entry["dc"] and entry["old_bmp"]:
-                gdi32.SelectObject(entry["dc"], entry["old_bmp"])
-            if entry["hbmp"]:
-                gdi32.DeleteObject(entry["hbmp"])
-                entry["hbmp"] = None
-            if not entry["dc"]:
-                entry["dc"] = gdi32.CreateCompatibleDC(None)
-            bmi = _BITMAPINFOHEADER(
-                biSize=ctypes.sizeof(_BITMAPINFOHEADER),
-                biWidth=w,
-                biHeight=-h,  # Top-down DIB
-                biPlanes=1,
-                biBitCount=32,
-                biCompression=BI_RGB,
-                biSizeImage=w * h * 4,
-                biXPelsPerMeter=0,
-                biYPelsPerMeter=0,
-                biClrUsed=0,
-                biClrImportant=0,
-            )
-            bits = ctypes.c_void_p()
-            hbmp = gdi32.CreateDIBSection(entry["dc"], ctypes.byref(bmi), DIB_RGB_COLORS, ctypes.byref(bits), None, 0)
-            if not hbmp or not bits.value:
-                return False
-            entry["hbmp"] = hbmp
-            entry["old_bmp"] = gdi32.SelectObject(entry["dc"], hbmp)
-            entry["bits"] = bits
-            entry["w"] = w
-            entry["h"] = h
-            return True
 
         try:
             while not self._stop_event.is_set():
@@ -594,45 +455,15 @@ class Win32EdgeGlowManager:
                                 user32.ShowWindow(wintypes.HWND(entry["hwnd"]), SW_HIDE)
                             continue
                         entry = _ensure_strip(mname, side, sx, sy, sw, sh)
-                        if not entry or not _ensure_dib(entry, sw, sh):
+                        if not entry or not ensure_dib_surface(gdi32, entry, sw, sh):
                             continue
                         bgra = render_edge_strip_bgra(side, sw, sh, c1, c2, opacity, self._phase)
-                        ctypes.memmove(entry["bits"].value, bgra, len(bgra))
-                        pt_dst = _POINT(sx, sy)
-                        sz = _SIZE(sw, sh)
-                        user32.UpdateLayeredWindow(
-                            wintypes.HWND(entry["hwnd"]),
-                            None,
-                            ctypes.byref(pt_dst),
-                            ctypes.byref(sz),
-                            entry["dc"],
-                            ctypes.byref(pt_src),
-                            0,
-                            ctypes.byref(blend),
-                            ULW_ALPHA,
-                        )
-                        if not entry["visible"]:
-                            entry["visible"] = True
-                            user32.ShowWindow(wintypes.HWND(entry["hwnd"]), SW_SHOWNOACTIVATE)
-                        user32.SetWindowPos(
-                            wintypes.HWND(entry["hwnd"]),
-                            wintypes.HWND(HWND_TOPMOST),
-                            sx,
-                            sy,
-                            sw,
-                            sh,
-                            SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                        )
+                        blit_layered_bgra(user32, entry, sx, sy, sw, sh, bgra, topmost=True)
 
                 self._stop_event.wait(0.033)
         finally:
             for entry in self._strips.values():
-                if entry["dc"] and entry["old_bmp"]:
-                    gdi32.SelectObject(entry["dc"], entry["old_bmp"])
-                if entry["hbmp"]:
-                    gdi32.DeleteObject(entry["hbmp"])
-                if entry["dc"]:
-                    gdi32.DeleteDC(entry["dc"])
+                free_dib_surface(gdi32, entry)
                 if entry["hwnd"]:
                     user32.DestroyWindow(wintypes.HWND(entry["hwnd"]))
             self._strips.clear()

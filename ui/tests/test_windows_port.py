@@ -326,6 +326,44 @@ class WindowsPortTests(unittest.TestCase):
         # Miter corner pixel (x=0, y=23) is clipped to alpha=0 so left strip owns it
         self.assertEqual(top_bytes[(23 * 120 + 0) * 4 + 3], 0)
 
+    def test_win32_lyrics_parsing_and_transparent_bgra_render(self) -> None:
+        from ui.win32_lyrics import parse_lyrics_lines, render_lyrics_frame_bgra
+
+        lines = parse_lyrics_lines("[00:10.00]Hey I was doing just fine\n[00:15.50]Before I met you")
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0]["timestamp_ms"], 10000)
+        self.assertGreater(len(lines[0]["words"]), 2)
+
+        for style in ("bubble", "lines", "big_words"):
+            bgra, hits = render_lyrics_frame_bgra(
+                640,
+                320,
+                lines,
+                10500,
+                {"style": style, "fontFamily": "sf_sans"},
+                {"accent": "#FF5500", "secondary": "#B8C4D4"},
+                edit_mode=False,
+            )
+            self.assertEqual(len(bgra), 640 * 320 * 4)
+            self.assertEqual(hits, {})
+            # Top-left corner outside lyrics must remain strictly alpha=0 (never opaque black/gray)
+            self.assertEqual(bgra[3], 0)
+            # Non-empty glyphs/bubbles must draw non-zero alpha pixels
+            self.assertTrue(any(bgra[i] > 0 for i in range(3, len(bgra), 4)))
+
+        bgra_edit, hits_edit = render_lyrics_frame_bgra(
+            640,
+            320,
+            lines,
+            10500,
+            {"style": "bubble"},
+            {"accent": "#FF5500", "secondary": "#B8C4D4"},
+            edit_mode=True,
+        )
+        self.assertEqual(len(bgra_edit), 640 * 320 * 4)
+        for key in ("compact", "medium", "large", "full", "done", "_bar"):
+            self.assertIn(key, hits_edit)
+
 
 if __name__ == "__main__":
     unittest.main()

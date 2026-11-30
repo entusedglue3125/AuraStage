@@ -221,9 +221,13 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   }
 
   const blurPx = Math.round((overLight ? 16 : 14) + blurAmount * 70);
-  const backdropCss = `blur(${blurPx}px) saturate(${Math.max(165, saturation)}%) brightness(106%)`;
-  const defaultTint =
-    'linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(16, 22, 32, 0.10) 50%, rgba(255, 255, 255, 0.10) 100%)';
+  const isWindowsStandalone = variant === 'standalone' && isWindowsHost;
+  const backdropCss = isWindowsStandalone
+    ? undefined
+    : `blur(${blurPx}px) saturate(${Math.max(165, saturation)}%) brightness(106%)`;
+  const defaultTint = isWindowsStandalone
+    ? 'linear-gradient(155deg, rgba(22, 26, 36, 0.92) 0%, rgba(12, 14, 22, 0.96) 55%, rgba(26, 32, 46, 0.90) 100%)'
+    : 'linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(16, 22, 32, 0.10) 50%, rgba(255, 255, 255, 0.10) 100%)';
 
   const hasCustomPosition =
     /\b(fixed|absolute|sticky)\b/.test(className) ||
