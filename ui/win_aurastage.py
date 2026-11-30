@@ -397,6 +397,7 @@ def run_windows_stage() -> None:
         _wake_existing_instance(PORT)
         return
 
+    os.environ.setdefault("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "0")
     try:
         import webview  # type: ignore
     except Exception as exc:
@@ -463,9 +464,9 @@ def run_windows_stage() -> None:
             hidden=start_in_background,
         )
 
-        # Create Now Playing Island next using solid dark canvas + SetWindowRgn pill clip
-        # (opaque dark canvas keeps LiquidGlassSurface standalone pill text crisp without
-        # WebView2 DirectComposition white-washing frosted backdropFilter).
+        # Create Now Playing Island next using WebView2 transparent=True + WEBVIEW2_DEFAULT_BACKGROUND_COLOR=0
+        # + SetWindowRgn pill clip, paired with opaque dark smoked-glass surface in LiquidGlassSurface
+        # (avoids WinForms transparent=False DirectComposition blackouts AND backdropFilter white washout).
         island_win = webview.create_window(
             "Verse Now Playing",
             build_view_url(PORT, "island"),
@@ -475,8 +476,8 @@ def run_windows_stage() -> None:
             height=int(w_h),
             frameless=True,
             easy_drag=False,
-            transparent=False,
-            background_color="#0B0B10",
+            transparent=True,
+            background_color="#000000",
             on_top=True,
             focus=False,
             hidden=not show_island_on_start,
@@ -755,6 +756,15 @@ def run_windows_stage() -> None:
                             zorder="stage",
                             use_color_key=False,
                         )
+                        if want_stage and entry.get("hwnd"):
+                            smon = entry["mon"]
+                            move_resize_hwnd_win32(
+                                entry["hwnd"],
+                                int(smon["x"]),
+                                int(smon["y"]),
+                                int(smon["width"]),
+                                int(smon["height"]),
+                            )
 
                 isl_on = should_show_island(widget_style, locked)
                 _apply_overlay_entry(
@@ -767,13 +777,17 @@ def run_windows_stage() -> None:
                 )
                 if isl_on and island_ref.get("hwnd") and island_ref.get("last_clip"):
                     cx, cy, cw, ch, cr = island_ref["last_clip"]
-                    set_window_round_rect_region_win32(
-                        island_ref["hwnd"],
-                        int(round(cx * primary_scale)),
-                        int(round(cy * primary_scale)),
-                        int(round(cw * primary_scale)),
-                        int(round(ch * primary_scale)),
-                        int(round(cr * primary_scale)),
+                    ihwnd = island_ref["hwnd"]
+                    _run_on_ui_thread(
+                        island_ref["win"],
+                        lambda h=ihwnd, rx=cx, ry=cy, rw=cw, rh=ch, rr=cr: set_window_round_rect_region_win32(
+                            h,
+                            int(round(rx * primary_scale)),
+                            int(round(ry * primary_scale)),
+                            int(round(rw * primary_scale)),
+                            int(round(rh * primary_scale)),
+                            int(round(rr * primary_scale)),
+                        ),
                     )
 
         def _attach_loaded_handler(entry: Dict[str, Any], role: str, *, use_color_key: bool = True) -> None:
@@ -832,26 +846,35 @@ def run_windows_stage() -> None:
             hwnd = _extract_hwnd(island_ref["win"]) or island_ref.get("hwnd")
             if not hwnd:
                 return
-            clear_window_region_win32(hwnd)
             rect = get_hwnd_rect_win32(hwnd)
             cur_x, cur_y = (rect[0], rect[1]) if rect else (isl_x, isl_y)
             phys_w = int(round(w * primary_scale))
             phys_h = int(round(h * primary_scale))
+            if rect and rect[2] == phys_w and rect[3] == phys_h:
+                return
             cx, cy = _clamp_island_xy(cur_x, cur_y, phys_w, phys_h)
-            move_resize_hwnd_win32(hwnd, cx, cy, phys_w, phys_h)
+
+            def _apply_resize() -> None:
+                clear_window_region_win32(hwnd)
+                move_resize_hwnd_win32(hwnd, cx, cy, phys_w, phys_h)
+
+            _run_on_ui_thread(island_ref["win"], _apply_resize)
 
         def on_island_clip(x: int, y: int, width: int, height: int, radius: int) -> None:
             island_ref["last_clip"] = (int(x), int(y), int(width), int(height), int(radius))
             hwnd = _extract_hwnd(island_ref["win"]) or island_ref.get("hwnd")
             if not hwnd:
                 return
-            set_window_round_rect_region_win32(
-                hwnd,
+            rx, ry, rw, rh, rr = (
                 int(round(x * primary_scale)),
                 int(round(y * primary_scale)),
                 int(round(width * primary_scale)),
                 int(round(height * primary_scale)),
                 int(round(radius * primary_scale)),
+            )
+            _run_on_ui_thread(
+                island_ref["win"],
+                lambda: set_window_round_rect_region_win32(hwnd, rx, ry, rw, rh, rr),
             )
 
         def on_lyrics_drag(mon_name: Optional[str]) -> bool:

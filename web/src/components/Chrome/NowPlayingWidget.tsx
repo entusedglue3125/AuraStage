@@ -173,7 +173,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
   const surfaceClass = useLiquidGlass
     ? ''
     : isStandaloneWindow
-    ? `bg-[#0E0E12]/95 border border-white/15 ${isWindowsHost ? '' : 'shadow-lg'}`
+    ? `${isWindowsHost ? 'bg-[#0E0E12]' : 'bg-[#0E0E12]/95'} border border-white/15 ${isWindowsHost ? '' : 'shadow-lg'}`
     : 'bg-black/55 backdrop-blur-xl border border-white/15 shadow-2xl';
   const glassVariant = isStandaloneWindow ? 'standalone' : 'stage';
   const artworkBg = track.artwork_url ? `url("${encodeURI(track.artwork_url)}")` : undefined;
@@ -263,6 +263,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
         displacementScale={44}
         blurAmount={0.12}
         elasticity={isDragging || isStandaloneWindow ? 0.03 : 0.1}
+        isDragging={isDragging}
         onMouseDown={isStandaloneWindow ? handleStandaloneDrag : undefined}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
@@ -294,7 +295,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
         <div className="flex flex-col min-w-0 max-w-[235px] gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-white truncate">{track.title || 'AuraStage'}</p>
+              <p className="text-xs font-bold text-white truncate">{track.title || 'Verse'}</p>
               <p className="text-[11px] text-white/60 truncate">{track.artist || 'Ready'}</p>
             </div>
             <div className="flex items-center gap-0.5 shrink-0">
@@ -393,6 +394,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
       displacementScale={46}
       blurAmount={0.12}
       elasticity={isDragging || isStandaloneWindow ? 0.03 : 0.1}
+      isDragging={isDragging}
       onMouseDown={isStandaloneWindow ? handleStandaloneDrag : undefined}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -419,7 +421,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
       )}
 
       <div className={`min-w-0 max-w-[136px] ${isStandaloneWindow ? 'block' : 'hidden sm:block'} pr-1`}>
-        <p className="text-xs font-bold text-white truncate">{track.title || 'AuraStage'}</p>
+        <p className="text-xs font-bold text-white truncate">{track.title || 'Verse'}</p>
         <p className="text-[10px] text-white/60 truncate">{track.artist || 'Ambient Player'}</p>
       </div>
 

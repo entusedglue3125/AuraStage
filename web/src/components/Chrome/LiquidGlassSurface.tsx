@@ -221,13 +221,19 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   }
 
   const blurPx = Math.round((overLight ? 16 : 14) + blurAmount * 70);
-  const isWindowsStandalone = variant === 'standalone' && isWindowsHost;
-  const backdropCss = isWindowsStandalone
+  const isWindowsIslandWindow =
+    isWindowsHost &&
+    (variant === 'standalone' ||
+      (typeof window !== 'undefined' && /[?&]view=island(?:&|$)/.test(window.location.search)));
+  const backdropCss = isWindowsIslandWindow
     ? undefined
     : `blur(${blurPx}px) saturate(${Math.max(165, saturation)}%) brightness(106%)`;
-  const defaultTint = isWindowsStandalone
-    ? 'linear-gradient(155deg, rgba(22, 26, 36, 0.92) 0%, rgba(12, 14, 22, 0.96) 55%, rgba(26, 32, 46, 0.90) 100%)'
+  const defaultTint = isWindowsIslandWindow
+    ? 'linear-gradient(155deg, rgb(24, 28, 40) 0%, rgb(15, 18, 28) 55%, rgb(28, 34, 48) 100%)'
     : 'linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(16, 22, 32, 0.10) 50%, rgba(255, 255, 255, 0.10) 100%)';
+  const resolvedTint = isWindowsIslandWindow && tintColor
+    ? 'linear-gradient(155deg, rgb(20, 22, 32) 0%, rgb(13, 15, 22) 100%)'
+    : tintColor || defaultTint;
 
   const hasCustomPosition =
     /\b(fixed|absolute|sticky)\b/.test(className) ||
@@ -238,7 +244,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       ? 'active:scale-[0.985] transition-transform duration-150 ease-out'
       : '';
 
-  const omitOuterShadow = variant === 'standalone' && isWindowsHost;
+  const omitOuterShadow = isWindowsIslandWindow;
   const backdropUrl = displayedBackdropUrl;
 
   return (
@@ -261,7 +267,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       }}
     >
       {/* Optional Chromium-only subtle SVG displacement backdrop filter */}
-      {canSvgRefract && (
+      {canSvgRefract && !isWindowsIslandWindow && (
         <svg
           width="0"
           height="0"
@@ -312,10 +318,10 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         style={{
           borderRadius: 'inherit',
           zIndex: 0,
-          background: tintColor || defaultTint,
+          background: resolvedTint,
           backdropFilter: backdropUrl ? undefined : backdropCss,
           WebkitBackdropFilter: backdropUrl ? undefined : backdropCss,
-          ...(canSvgRefract && !backdropUrl ? { filter: `url(#aura-lg-${filterUid})` } : {}),
+          ...(canSvgRefract && !backdropUrl && !isWindowsIslandWindow ? { filter: `url(#aura-lg-${filterUid})` } : {}),
         }}
       />
 
