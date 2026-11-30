@@ -43,7 +43,7 @@ ERROR_ALREADY_EXISTS = 183
 
 LWA_COLORKEY = 0x00000001
 LWA_ALPHA = 0x00000002
-TRANSPARENT_COLOR_KEY = 0x00010001  # Near-black #010001 chroma key (avoids 0x000000 DComp edge cases)
+TRANSPARENT_COLOR_KEY = 0x00000000  # Color.Black matching pywebview Form.BackColor/TransparencyKey
 DWM_BB_ENABLE = 0x00000001
 
 VK_LBUTTON = 0x01
@@ -505,15 +505,17 @@ def apply_click_through_win32(
     try:
         user32 = ctypes.windll.user32
         current = _get_window_long_ptr(user32, hwnd, GWL_EXSTYLE)
+        had_layered = bool(current & WS_EX_LAYERED)
         updated = compute_click_through_ex_style(
             current,
             click_through,
             no_activate=no_activate,
             tool_window=tool_window,
-            use_color_key=use_color_key,
+            use_color_key=use_color_key or had_layered,
         )
         _set_window_long_ptr(user32, hwnd, GWL_EXSTYLE, updated)
-        if click_through or use_color_key:
+        # Preserve pywebview's native TransparencyKey when WS_EX_LAYERED was already active.
+        if not had_layered and (click_through or use_color_key):
             user32.SetLayeredWindowAttributes(wintypes.HWND(hwnd), color_key, 0, LWA_COLORKEY)
         user32.SetWindowPos(
             wintypes.HWND(hwnd),

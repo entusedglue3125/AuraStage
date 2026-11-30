@@ -168,7 +168,7 @@ class WindowsPortTests(unittest.TestCase):
         mon2 = normalize_monitor_info("DISPLAY2", -1080, 0, 1080, 1920, primary=False, scale_factor=1.0)
         self.assertEqual(compute_virtual_desktop_bounds([mon, mon2]), (3640, 1920))
 
-        self.assertEqual(TRANSPARENT_COLOR_KEY, 0x00010001)
+        self.assertEqual(TRANSPARENT_COLOR_KEY, 0x00000000)
 
         class _MockAwakeBackend:
             def __init__(self) -> None:
@@ -287,6 +287,44 @@ class WindowsPortTests(unittest.TestCase):
         })
         h_ok.do_POST()
         self.assertEqual(h_ok.status_code, 200)
+
+    def test_win32_edge_glow_geometry_colors_and_bgra_strips(self) -> None:
+        from ui.win32_edge_glow import (
+            compute_edge_rim_size,
+            compute_monitor_strip_rects,
+            render_edge_strip_bgra,
+            resolve_edge_colors,
+            step_edge_visual_state,
+        )
+
+        self.assertEqual(compute_edge_rim_size(40, 65), 89)
+        self.assertEqual(compute_edge_rim_size(5, 0), 24)
+        self.assertEqual(compute_edge_rim_size(200, 200), 180)
+
+        rects = compute_monitor_strip_rects(100, 50, 1920, 1080, 80)
+        self.assertEqual(rects["top"], (100, 50, 1920, 80))
+        self.assertEqual(rects["bottom"], (100, 1050, 1920, 80))
+        self.assertEqual(rects["left"], (100, 50, 80, 1080))
+        self.assertEqual(rects["right"], (1940, 50, 80, 1080))
+
+        c1, c2 = resolve_edge_colors(
+            {"edgeOverrideColors": True, "edgeGradientMode": "2_colors", "edgeColor1": "#112233", "edgeColor2": "#445566"},
+            {},
+        )
+        self.assertEqual((c1, c2), ((0x11, 0x22, 0x33), (0x44, 0x55, 0x66)))
+
+        op, sb, ph = step_edge_visual_state("music_sync", 0.8, 0.7, 100, 0.2, 0.0)
+        self.assertGreater(op, 0.4)
+        self.assertGreater(sb, 0.2)
+        self.assertGreater(ph, 0.0)
+
+        top_bytes = render_edge_strip_bgra("top", 120, 24, (255, 100, 20), (0, 200, 255), 0.8, 0.5)
+        self.assertEqual(len(top_bytes), 120 * 24 * 4)
+        # Outer edge pixel (x=60, y=0) has non-zero alpha; inner pixel (x=60, y=23) decays to 0
+        self.assertGreater(top_bytes[(60) * 4 + 3], 100)
+        self.assertEqual(top_bytes[(23 * 120 + 60) * 4 + 3], 0)
+        # Miter corner pixel (x=0, y=23) is clipped to alpha=0 so left strip owns it
+        self.assertEqual(top_bytes[(23 * 120 + 0) * 4 + 3], 0)
 
 
 if __name__ == "__main__":

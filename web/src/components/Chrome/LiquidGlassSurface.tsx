@@ -20,6 +20,7 @@ export interface LiquidGlassSurfaceProps {
   style?: React.CSSProperties;
   contentClassName?: string;
   interactive?: boolean;
+  isDragging?: boolean;
   onMouseDown?: React.MouseEventHandler<HTMLDivElement>;
   onMouseEnter?: React.MouseEventHandler<HTMLDivElement>;
   onMouseLeave?: React.MouseEventHandler<HTMLDivElement>;
@@ -66,6 +67,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   style,
   contentClassName = 'w-full h-full',
   interactive = false,
+  isDragging = false,
   onMouseDown,
   onMouseEnter,
   onMouseLeave,
@@ -74,11 +76,13 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const filterUid = useId().replace(/:/g, '');
   const canSvgRefract = enabled && supportsSvgBackdropRefraction();
-  const isStandaloneGlass = enabled && variant === 'standalone' && !tintColor;
+  const isWindowsHost =
+    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
+  const isStandaloneGlass = enabled && variant === 'standalone' && !tintColor && !isWindowsHost;
   const [backdropVersion, setBackdropVersion] = useState(0);
   const [dragTick, setDragTick] = useState(0);
+  const [displayedBackdropUrl, setDisplayedBackdropUrl] = useState<string | undefined>(undefined);
   const [backdropRect, setBackdropRect] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
-  const isActivelyDragging = elasticity <= 0.04;
 
   useEffect(() => {
     if (!isStandaloneGlass) return;
@@ -86,10 +90,39 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   }, [isStandaloneGlass]);
 
   useEffect(() => {
-    if (!isStandaloneGlass || !isActivelyDragging) return;
-    const id = window.setInterval(() => setDragTick(Date.now()), 65);
+    if (!isStandaloneGlass || !isDragging) return;
+    const id = window.setInterval(() => setDragTick(Date.now()), 80);
     return () => window.clearInterval(id);
-  }, [isStandaloneGlass, isActivelyDragging]);
+  }, [isStandaloneGlass, isDragging]);
+
+  const bridgeOrigin =
+    typeof window !== 'undefined' &&
+    window.location.hostname === '127.0.0.1' &&
+    window.location.port
+      ? window.location.origin
+      : 'http://127.0.0.1:8765';
+  const targetBackdropUrl = isStandaloneGlass
+    ? `${bridgeOrigin}/api/backdrop?v=${backdropVersion}${isDragging ? `&d=${dragTick}` : ''}`
+    : undefined;
+
+  // Preload next backdrop offscreen before swapping CSS backgroundImage so WebKitGTK never flashes transparent
+  useEffect(() => {
+    if (!targetBackdropUrl) {
+      setDisplayedBackdropUrl(undefined);
+      return;
+    }
+    let cancelled = false;
+    const loader = new window.Image();
+    loader.onload = () => {
+      if (!cancelled) {
+        setDisplayedBackdropUrl(targetBackdropUrl);
+      }
+    };
+    loader.src = targetBackdropUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [targetBackdropUrl]);
 
   useLayoutEffect(() => {
     if (!isStandaloneGlass) return;
@@ -190,7 +223,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const blurPx = Math.round((overLight ? 16 : 14) + blurAmount * 70);
   const backdropCss = `blur(${blurPx}px) saturate(${Math.max(165, saturation)}%) brightness(106%)`;
   const defaultTint =
-    'linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0%, rgba(16, 22, 32, 0.14) 50%, rgba(255, 255, 255, 0.16) 100%)';
+    'linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(16, 22, 32, 0.10) 50%, rgba(255, 255, 255, 0.10) 100%)';
 
   const hasCustomPosition =
     /\b(fixed|absolute|sticky)\b/.test(className) ||
@@ -201,18 +234,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       ? 'active:scale-[0.985] transition-transform duration-150 ease-out'
       : '';
 
-  const isWindowsHost =
-    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
   const omitOuterShadow = variant === 'standalone' && isWindowsHost;
-  const bridgeOrigin =
-    typeof window !== 'undefined' &&
-    window.location.hostname === '127.0.0.1' &&
-    window.location.port
-      ? window.location.origin
-      : 'http://127.0.0.1:8765';
-  const backdropUrl = isStandaloneGlass
-    ? `${bridgeOrigin}/api/backdrop?v=${backdropVersion}${isActivelyDragging ? `&d=${dragTick}` : ''}`
-    : undefined;
+  const backdropUrl = displayedBackdropUrl;
 
   return (
     <div
@@ -301,7 +324,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
             borderRadius: 'inherit',
             zIndex: 1,
             background:
-              'linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.04) 42%, rgba(255, 255, 255, 0.0) 65%)',
+              'linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.0) 65%)',
           }}
         />
       )}

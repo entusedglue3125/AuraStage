@@ -117,6 +117,7 @@ $PyInstallerArgs += @(
     "--hidden-import", "PIL.ImageDraw",
     "--hidden-import", "ui.win_aurastage",
     "--hidden-import", "ui.win32_compositor",
+    "--hidden-import", "ui.win32_edge_glow",
     "--hidden-import", "ui.tray_sni",
     "--hidden-import", "ui.bridge_server",
     "--hidden-import", "ui.compositor",

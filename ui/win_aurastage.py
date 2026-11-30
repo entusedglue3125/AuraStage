@@ -28,6 +28,7 @@ from ui.bridge_server import (
     CONFIG_DIR,
     PORT,
     clamp_lyrics_geometry,
+    get_current_palette,
     get_displays,
     get_lyrics_edit_mode,
     get_widget_size,
@@ -79,6 +80,7 @@ from ui.win32_compositor import (
     set_window_round_rect_region_win32,
     set_window_zorder_win32,
 )
+from ui.win32_edge_glow import Win32EdgeGlowManager
 
 _SINGLE_INSTANCE_MUTEX_HANDLE: Optional[int] = None
 
@@ -391,11 +393,12 @@ def run_windows_stage() -> None:
         _wake_existing_instance(PORT)
         return
 
+    os.environ.setdefault("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "0")
     try:
         import webview  # type: ignore
     except Exception as exc:
         logger.exception("Failed to import pywebview: %s", exc)
-        _show_fatal_error_box("AuraStage Error", f"Failed to initialize WebView2 runtime:\n{exc}")
+        _show_fatal_error_box("Verse Error", f"Failed to initialize WebView2 runtime:\n{exc}")
         raise
 
     try:
@@ -445,7 +448,7 @@ def run_windows_stage() -> None:
         # Create Studio Preview FIRST as master window so interactive app launches
         # always present visible UI cleanly (unless started with --background).
         preview_win = webview.create_window(
-            "AuraStage Studio & Live Preview",
+            "Verse Studio & Live Preview",
             build_view_url(PORT, "preview"),
             width=1060,
             height=700,
@@ -457,9 +460,9 @@ def run_windows_stage() -> None:
             hidden=start_in_background,
         )
 
-        # Create Now Playing Island next; rounded corners are clipped via SetWindowRgn.
+        # Create Now Playing Island next with native WebView2 transparency + SetWindowRgn pill clip.
         island_win = webview.create_window(
-            "AuraStage Now Playing",
+            "Verse Now Playing",
             build_view_url(PORT, "island"),
             x=_to_logical(isl_x, primary_scale),
             y=_to_logical(isl_y, primary_scale),
@@ -467,8 +470,8 @@ def run_windows_stage() -> None:
             height=int(w_h),
             frameless=True,
             easy_drag=False,
-            transparent=False,
-            background_color="#0B0B10",
+            transparent=True,
+            background_color="#000000",
             on_top=True,
             focus=False,
             hidden=not show_island_on_start,
@@ -480,14 +483,16 @@ def run_windows_stage() -> None:
             "desired_visible": show_island_on_start,
             "loaded": False,
             "color_key_applied": False,
+            "last_clip": None,
         }
 
         # Lazy-create fullscreen overlays ONLY when playback/edit/stage needs them
         # so startup never spawns idle 1920x1080 windows over the desktop.
         monitors_by_name: Dict[str, Dict[str, Any]] = {str(m["name"]): m for m in monitors}
         lyrics_windows: Dict[str, Dict[str, Any]] = {}
-        edge_windows: Dict[str, Dict[str, Any]] = {}
         stage_windows: Dict[str, Dict[str, Any]] = {}
+        edge_beat_ipc = AuraStageIpcClient()
+        edge_glow_mgr = Win32EdgeGlowManager(monitors, beat_fn=edge_beat_ipc.get_beat)
         init_lyrics_meta: Dict[str, Dict[str, Any]] = {}
 
         for m in monitors:
@@ -522,7 +527,7 @@ def run_windows_stage() -> None:
             m = monitors_by_name.get(mname)
             if not m:
                 return None
-            store = {"lyrics": lyrics_windows, "edge": edge_windows, "stage": stage_windows}[kind]
+            store = {"lyrics": lyrics_windows, "stage": stage_windows}[kind]
             if mname in store:
                 return store[mname]
 
@@ -539,26 +544,18 @@ def run_windows_stage() -> None:
                     mh,
                 )
                 wx, wy, ww, wh = mx + rx, my + ry, rw, rh
-                title = f"AuraStage Lyrics ({mname})"
+                title = f"Verse Lyrics ({mname})"
                 on_top = True
-                bg_color = "#010001"
-                use_key = True
-            elif kind == "edge":
-                wx, wy, ww, wh = mx, my, mw, mh
-                title = f"AuraStage Edge Glow ({mname})"
-                on_top = True
-                bg_color = "#010001"
-                use_key = True
+                is_transparent = True
+                bg_color = "#000000"
             else:
                 wx, wy, ww, wh = mx, my, mw, mh
-                title = f"AuraStage Stage ({mname})"
+                title = f"Verse Stage ({mname})"
                 on_top = False
+                is_transparent = False
                 bg_color = "#08080C"
-                use_key = False
 
             logger.info("Creating lazy overlay %s for %s (%sx%s+%s+%s)", kind, mname, ww, wh, wx, wy)
-            # Use opaque chroma-key surface (#010001) + Win32 LWA_COLORKEY for lyrics/edge
-            # so Windows 11 WebView2 DirectComposition never drops rendered frames.
             win = webview.create_window(
                 title,
                 build_view_url(PORT, kind, mname),
@@ -568,7 +565,7 @@ def run_windows_stage() -> None:
                 height=_to_logical(wh, mscale),
                 frameless=True,
                 easy_drag=False,
-                transparent=False,
+                transparent=is_transparent,
                 background_color=bg_color,
                 on_top=on_top,
                 focus=False,
@@ -584,7 +581,7 @@ def run_windows_stage() -> None:
                 "color_key_applied": False,
             }
             store[mname] = entry
-            _attach_loaded_handler(entry, f"{kind}:{mname}", use_color_key=use_key)
+            _attach_loaded_handler(entry, f"{kind}:{mname}", use_color_key=False)
             return entry
 
         def _on_preview_closing() -> bool:
@@ -598,7 +595,7 @@ def run_windows_stage() -> None:
         def _refresh_hwnds() -> None:
             if island_ref["hwnd"] is None:
                 island_ref["hwnd"] = _extract_hwnd(island_ref["win"])
-            for group in (lyrics_windows, edge_windows, stage_windows):
+            for group in (lyrics_windows, stage_windows):
                 for entry in group.values():
                     if entry["hwnd"] is None:
                         entry["hwnd"] = _extract_hwnd(entry["win"])
@@ -610,10 +607,11 @@ def run_windows_stage() -> None:
             p_hwnd = _extract_hwnd(preview_win)
             if p_hwnd:
                 hwnds.add(int(p_hwnd))
-            for group in (lyrics_windows, edge_windows, stage_windows):
+            for group in (lyrics_windows, stage_windows):
                 for entry in group.values():
                     if entry["hwnd"]:
                         hwnds.add(int(entry["hwnd"]))
+            hwnds.update(edge_glow_mgr.own_hwnds())
             return hwnds
 
         def _clamp_island_xy(nx: int, ny: int, w: int, h: int) -> Tuple[int, int]:
@@ -721,25 +719,17 @@ def run_windows_stage() -> None:
                             click_through=not edit_mode,
                             no_activate=not edit_mode,
                             zorder="top",
-                            use_color_key=True,
+                            use_color_key=False,
                         )
 
                 edge_enabled = bool(s.get("edgeGlowEnabled", True)) and str(s.get("edgeGlowMode", "music_sync")) != "off"
                 edge_base_on = should_render_overlay(edge_enabled, playing, locked)
                 show_over_fs = bool(s.get("edgeShowOverFullscreen", False))
+                edge_vis: Dict[str, bool] = {}
                 for mname in monitors_by_name:
                     fs = bool(state["fullscreen"].get(mname, False))
-                    want_edge = edge_base_on and (mname in enabled_set) and (show_over_fs or not fs)
-                    entry = _ensure_overlay_window("edge", mname) if want_edge else edge_windows.get(mname)
-                    if entry is not None:
-                        _apply_overlay_entry(
-                            entry,
-                            want_edge,
-                            click_through=True,
-                            no_activate=True,
-                            zorder="top",
-                            use_color_key=True,
-                        )
+                    edge_vis[mname] = edge_base_on and (mname in enabled_set) and (show_over_fs or not fs)
+                edge_glow_mgr.update_state(edge_vis, s, palette=get_current_palette())
 
                 stage_on = should_render_overlay(bool(s.get("stageModeEnabled", False)), playing, locked)
                 for mname in monitors_by_name:
@@ -764,6 +754,16 @@ def run_windows_stage() -> None:
                     zorder="top",
                     use_color_key=False,
                 )
+                if isl_on and island_ref.get("hwnd") and island_ref.get("last_clip"):
+                    cx, cy, cw, ch, cr = island_ref["last_clip"]
+                    set_window_round_rect_region_win32(
+                        island_ref["hwnd"],
+                        int(round(cx * primary_scale)),
+                        int(round(cy * primary_scale)),
+                        int(round(cw * primary_scale)),
+                        int(round(ch * primary_scale)),
+                        int(round(cr * primary_scale)),
+                    )
 
         def _attach_loaded_handler(entry: Dict[str, Any], role: str, *, use_color_key: bool = True) -> None:
             def _on_loaded() -> None:
@@ -830,6 +830,7 @@ def run_windows_stage() -> None:
             move_resize_hwnd_win32(hwnd, cx, cy, phys_w, phys_h)
 
         def on_island_clip(x: int, y: int, width: int, height: int, radius: int) -> None:
+            island_ref["last_clip"] = (int(x), int(y), int(width), int(height), int(radius))
             hwnd = _extract_hwnd(island_ref["win"]) or island_ref.get("hwnd")
             if not hwnd:
                 return
@@ -920,7 +921,6 @@ def run_windows_stage() -> None:
                 island_ref["win"],
                 preview_win,
                 *[e["win"] for e in lyrics_windows.values()],
-                *[e["win"] for e in edge_windows.values()],
                 *[e["win"] for e in stage_windows.values()],
             ]
             for win in targets:
@@ -941,6 +941,7 @@ def run_windows_stage() -> None:
             state["quitting"] = True
             logger.info("Shutting down AuraStage Windows")
             stop_event.set()
+            edge_glow_mgr.stop()
             drag_ctrl.cancel()
             awake_ctrl.release()
             if tray_ref["icon"] is not None:
@@ -964,7 +965,6 @@ def run_windows_stage() -> None:
                             pass
             for win in [
                 *[e["win"] for e in lyrics_windows.values()],
-                *[e["win"] for e in edge_windows.values()],
                 *[e["win"] for e in stage_windows.values()],
                 island_win,
                 preview_win,
@@ -1065,7 +1065,7 @@ def run_windows_stage() -> None:
                     get_lyrics_edit_mode(),
                     on_tray_action,
                 )
-                icon = pystray.Icon("AuraStage", icon_img, "AuraStage", menu)
+                icon = pystray.Icon("Verse", icon_img, "Verse", menu)
                 tray_ref["icon"] = icon
                 icon.run_detached()
                 logger.info("System tray icon started")
@@ -1116,6 +1116,7 @@ def run_windows_stage() -> None:
                     state["locked"] = cur_locked
                     state["fullscreen"] = dict(cached_fs)
 
+                    cur_palette = get_current_palette()
                     cur_key = (
                         cur_playing,
                         cur_locked,
@@ -1123,12 +1124,20 @@ def run_windows_stage() -> None:
                         get_lyrics_edit_mode(),
                         bool(s.get("edgeGlowEnabled", True)),
                         str(s.get("edgeGlowMode", "music_sync")),
+                        str(s.get("edgeGradientMode", "2_colors")),
+                        int(s.get("edgeThickness", 40)),
+                        int(s.get("edgeBlur", 65)),
+                        int(s.get("edgeBrightness", 100)),
+                        bool(s.get("edgeOverrideColors", False)),
+                        str(s.get("edgeColor1", "#FF5500")),
+                        str(s.get("edgeColor2", "#00F0FF")),
                         bool(s.get("edgeShowOverFullscreen", False)),
                         bool(s.get("stageModeEnabled", False)),
                         str(s.get("nowPlayingWidget", "minimal_pill")),
                         str(s.get("monitorSelection", "all")),
                         tuple(s.get("enabledMonitors") or []),
                         tuple(sorted(cached_fs.items())),
+                        tuple(sorted(cur_palette.items())),
                     )
                     if cur_key != last_key:
                         last_key = cur_key
@@ -1144,6 +1153,7 @@ def run_windows_stage() -> None:
 
         def on_webview_ready() -> None:
             logger.info("Edge WebView2 GUI loop started cleanly")
+            edge_glow_mgr.start()
             _start_tray()
             threading.Thread(target=_watch_loop, daemon=True, name="AuraStageWinWatch").start()
 
@@ -1154,7 +1164,7 @@ def run_windows_stage() -> None:
     except Exception as exc:
         logger.error("Fatal Windows startup error:\n%s", traceback.format_exc())
         _show_fatal_error_box(
-            "AuraStage Startup Error",
-            f"AuraStage encountered an error while starting:\n\n{exc}\n\nCheck {os.path.join(CONFIG_DIR, 'aurastage-win.log')}",
+            "Verse Startup Error",
+            f"Verse encountered an error while starting:\n\n{exc}\n\nCheck {os.path.join(CONFIG_DIR, 'aurastage-win.log')}",
         )
         raise

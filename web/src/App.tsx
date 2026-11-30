@@ -345,8 +345,8 @@ export const App: React.FC = () => {
   const islandMainRef = useRef<HTMLElement | null>(null);
   const isWindowsOverlay =
     typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
-  const overlayBgClass = isWindowsOverlay ? '' : 'bg-transparent';
-  const overlayBgStyle = isWindowsOverlay ? { backgroundColor: '#010001' } : undefined;
+  const overlayBgClass = 'bg-transparent';
+  const overlayBgStyle = undefined;
 
   useEffect(() => {
     if (viewMode !== 'island' || !isWindowsOverlay) return;
@@ -383,6 +383,8 @@ export const App: React.FC = () => {
     };
 
     scheduleClip();
+    const t1 = window.setTimeout(scheduleClip, 120);
+    const t2 = window.setTimeout(scheduleClip, 350);
     const ro = new ResizeObserver(scheduleClip);
     ro.observe(container);
     const mo = new MutationObserver(scheduleClip);
@@ -391,11 +393,13 @@ export const App: React.FC = () => {
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
       ro.disconnect();
       mo.disconnect();
       window.removeEventListener('resize', scheduleClip);
     };
-  }, [viewMode, islandMode, widgetStyle, track.title, track.artist]);
+  }, [viewMode, islandMode, widgetStyle, settingsHydrated, settings.islandLook, settings.islandShape, track.title, track.artist]);
 
   // ── VIEW 0: DEDICATED STUDIO & LIVE PREVIEW WINDOW ────────────────────────
   if (viewMode === 'preview') {
