@@ -1,0 +1,1235 @@
+'use strict';
+
+const crypto = require('crypto');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { URL, fileURLToPath } = require('url');
+const { AuraStageIpcClient, defaultConfigDir } = require('./ipc-client');
+
+let yamlLib = null;
+try {
+  yamlLib = require('js-yaml');
+} catch {
+  yamlLib = null;
+}
+
+const PORT = 8765;
+
+const WIDGET_GEOMETRIES = {
+  top_island: [360, 112],
+  minimal_pill: [680, 116],
+  vinyl_corner: [400, 150],
+  none: [360, 112],
+};
+
+const LYRICS_MIN_W = 360;
+const LYRICS_MIN_H = 180;
+const LYRICS_PRESETS = {
+  compact: [520, 240],
+  medium: [760, 340],
+  large: [1080, 500],
+};
+
+const VALID_STYLES = new Set([
+  'big_words', 'lines', 'lens', 'stars', 'terminal',
+  'constellation', 'flow', 'ship', 'visual', 'branches', 'web', 'bubble',
+]);
+
+const DEFAULT_MOTION_SETTINGS = {
+  style: 'big_words',
+  background: 'aura',
+  colorPreset: 'album',
+  scatter: 45,
+  lean: 30,
+  beatGlowEnabled: true,
+  edgeGlowEnabled: true,
+  lyricsOverlayEnabled: true,
+  stageModeEnabled: false,
+  keepScreenAwake: true,
+  monitorSelection: 'all',
+  enabledMonitors: [],
+  turntableMode: 'turntable',
+  islandShape: 'floating',
+  islandLook: 'glass',
+  weatherEnabled: true,
+  edgeGlowMode: 'music_sync',
+  edgeGradientMode: '2_colors',
+  edgeThickness: 40,
+  edgeBlur: 65,
+  edgeBrightness: 100,
+  edgeOverrideColors: false,
+  edgeColor1: '#FF5500',
+  edgeColor2: '#00F0FF',
+  edgeShowOverFullscreen: false,
+  edgeAnimationMode: 'perimeter',
+  fontFamily: 'sf_sans',
+  textScalePct: 100,
+  matchAlbumCover: true,
+  lyricColor: '#FFFFFF',
+  highlightColor: '#FF5500',
+  secondaryColor: '#B8C4D4',
+  nowPlayingWidget: 'minimal_pill',
+  pinnedStyles: ['big_words', 'ship', 'branches', 'bubble'],
+  syncOffsetMs: 0,
+  syncOffsetTrackKey: '',
+};
+
+const MIME_BY_EXT = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+};
+
+const LOOPBACK_ORIGIN_RE = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?$/;
+
+function isLoopbackOrigin(origin) {
+  return Boolean(origin && LOOPBACK_ORIGIN_RE.test(String(origin).trim()));
+}
+
+function normChoice(val, validList, fallback) {
+  return typeof val === 'string' && validList.includes(val) ? val : fallback;
+}
+
+function normInt(val, lo, hi, fallback) {
+  const n = Number.parseInt(val, 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(lo, Math.min(hi, n));
+}
+
+function normHexColor(val, fallback) {
+  if (typeof val === 'string') {
+    const clean = val.trim();
+    if (/^#[0-9a-fA-F]{3}$/.test(clean) || /^#[0-9a-fA-F]{6}$/.test(clean)) {
+      return clean;
+    }
+  }
+  return fallback;
+}
+
+function normPinnedStyles(raw) {
+  if (!Array.isArray(raw)) {
+    return [...DEFAULT_MOTION_SETTINGS.pinnedStyles];
+  }
+  const seen = [];
+  for (const item of raw) {
+    const s = String(item);
+    if (VALID_STYLES.has(s) && !seen.includes(s)) {
+      seen.push(s);
+    }
+  }
+  return seen;
+}
+
+function normalizeMotionSettings(data = {}) {
+  const src = data && typeof data === 'object' ? data : {};
+  let style = src.style || src.lyrics_style || DEFAULT_MOTION_SETTINGS.style;
+  if (!VALID_STYLES.has(style)) style = DEFAULT_MOTION_SETTINGS.style;
+
+  let background = src.background || DEFAULT_MOTION_SETTINGS.background;
+  if (!['aura', 'album', 'black', 'white'].includes(background)) {
+    background = DEFAULT_MOTION_SETTINGS.background;
+  }
+
+  let colorPreset = src.colorPreset || src.color_preset || DEFAULT_MOTION_SETTINGS.colorPreset;
+  if (!['album', 'monochrome', 'orange', 'neon', 'sunset'].includes(colorPreset)) {
+    colorPreset = DEFAULT_MOTION_SETTINGS.colorPreset;
+  }
+
+  const scatter = normInt(src.scatter, 0, 100, DEFAULT_MOTION_SETTINGS.scatter);
+  const lean = normInt(src.lean, 0, 100, DEFAULT_MOTION_SETTINGS.lean);
+
+  let beatGlow = src.edgeGlowEnabled;
+  if (beatGlow === undefined || beatGlow === null) beatGlow = src.beatGlowEnabled;
+  if (beatGlow === undefined || beatGlow === null) beatGlow = src.edge_glow_enabled;
+  if (beatGlow === undefined || beatGlow === null) beatGlow = src.beat_glow_enabled;
+  if (beatGlow === undefined || beatGlow === null) beatGlow = DEFAULT_MOTION_SETTINGS.beatGlowEnabled;
+  beatGlow = Boolean(beatGlow);
+
+  let edgeGlowMode = normChoice(
+    src.edgeGlowMode,
+    ['off', 'idle', 'default', 'music_sync'],
+    DEFAULT_MOTION_SETTINGS.edgeGlowMode,
+  );
+  if (!beatGlow) {
+    edgeGlowMode = 'off';
+  } else if (edgeGlowMode === 'off' && src.edgeGlowMode === 'off') {
+    beatGlow = false;
+  }
+
+  const lyricsOverlay = Boolean(
+    src.lyricsOverlayEnabled ?? src.lyrics_overlay_enabled ?? DEFAULT_MOTION_SETTINGS.lyricsOverlayEnabled,
+  );
+  const stageMode = Boolean(
+    src.stageModeEnabled ?? src.stage_mode_enabled ?? DEFAULT_MOTION_SETTINGS.stageModeEnabled,
+  );
+  const keepAwake = Boolean(
+    src.keepScreenAwake ?? src.keep_screen_awake ?? DEFAULT_MOTION_SETTINGS.keepScreenAwake,
+  );
+
+  let monitorSelection = String(
+    src.monitorSelection || src.monitor_selection || DEFAULT_MOTION_SETTINGS.monitorSelection,
+  ).toLowerCase();
+  if (!['all', 'primary', 'custom'].includes(monitorSelection)) monitorSelection = 'all';
+
+  const rawMons = src.enabledMonitors ?? src.enabled_monitors ?? DEFAULT_MOTION_SETTINGS.enabledMonitors;
+  const enabledMonitors = Array.isArray(rawMons) ? rawMons.map(m => String(m)) : [];
+
+  let turntableMode = src.turntableMode || src.desktop_mode || DEFAULT_MOTION_SETTINGS.turntableMode;
+  if (!['turntable', 'sleeve', 'aura'].includes(turntableMode)) {
+    turntableMode = DEFAULT_MOTION_SETTINGS.turntableMode;
+  }
+
+  let islandShape = src.islandShape || src.island_shape || DEFAULT_MOTION_SETTINGS.islandShape;
+  if (!['classic', 'floating'].includes(islandShape)) {
+    islandShape = DEFAULT_MOTION_SETTINGS.islandShape;
+  }
+
+  let islandLook = src.islandLook || src.island_look || DEFAULT_MOTION_SETTINGS.islandLook;
+  if (!['glass', 'black'].includes(islandLook)) {
+    islandLook = DEFAULT_MOTION_SETTINGS.islandLook;
+  }
+
+  const weatherEnabled = Boolean(
+    src.weatherEnabled ?? src.weather_enabled ?? DEFAULT_MOTION_SETTINGS.weatherEnabled,
+  );
+
+  return {
+    style,
+    background,
+    colorPreset,
+    scatter,
+    lean,
+    beatGlowEnabled: beatGlow,
+    edgeGlowEnabled: beatGlow,
+    lyricsOverlayEnabled: lyricsOverlay,
+    stageModeEnabled: stageMode,
+    keepScreenAwake: keepAwake,
+    monitorSelection,
+    enabledMonitors,
+    turntableMode,
+    islandShape,
+    islandLook,
+    weatherEnabled,
+    edgeGlowMode,
+    edgeGradientMode: normChoice(
+      src.edgeGradientMode,
+      ['1_color', '2_colors', 'album_gradient'],
+      DEFAULT_MOTION_SETTINGS.edgeGradientMode,
+    ),
+    edgeThickness: normInt(src.edgeThickness, 8, 96, DEFAULT_MOTION_SETTINGS.edgeThickness),
+    edgeBlur: normInt(src.edgeBlur, 0, 100, DEFAULT_MOTION_SETTINGS.edgeBlur),
+    edgeBrightness: normInt(src.edgeBrightness, 0, 150, DEFAULT_MOTION_SETTINGS.edgeBrightness),
+    edgeOverrideColors: Boolean(src.edgeOverrideColors ?? DEFAULT_MOTION_SETTINGS.edgeOverrideColors),
+    edgeColor1: normHexColor(src.edgeColor1, DEFAULT_MOTION_SETTINGS.edgeColor1),
+    edgeColor2: normHexColor(src.edgeColor2, DEFAULT_MOTION_SETTINGS.edgeColor2),
+    edgeShowOverFullscreen: Boolean(
+      src.edgeShowOverFullscreen ?? DEFAULT_MOTION_SETTINGS.edgeShowOverFullscreen,
+    ),
+    edgeAnimationMode: normChoice(
+      src.edgeAnimationMode,
+      ['perimeter', 'pulse', 'wave'],
+      DEFAULT_MOTION_SETTINGS.edgeAnimationMode,
+    ),
+    fontFamily: normChoice(
+      src.fontFamily,
+      ['sf_sans', 'rounded', 'editorial_serif', 'geometric', 'mono', 'condensed', 'expressive'],
+      DEFAULT_MOTION_SETTINGS.fontFamily,
+    ),
+    textScalePct: normInt(src.textScalePct, 60, 160, DEFAULT_MOTION_SETTINGS.textScalePct),
+    matchAlbumCover:
+      src.matchAlbumCover !== undefined && src.matchAlbumCover !== null
+        ? Boolean(src.matchAlbumCover)
+        : DEFAULT_MOTION_SETTINGS.matchAlbumCover,
+    lyricColor: normHexColor(src.lyricColor, DEFAULT_MOTION_SETTINGS.lyricColor),
+    highlightColor: normHexColor(src.highlightColor, DEFAULT_MOTION_SETTINGS.highlightColor),
+    secondaryColor: normHexColor(src.secondaryColor, DEFAULT_MOTION_SETTINGS.secondaryColor),
+    nowPlayingWidget: normChoice(
+      src.nowPlayingWidget,
+      ['none', 'minimal_pill', 'vinyl_corner', 'top_island'],
+      DEFAULT_MOTION_SETTINGS.nowPlayingWidget,
+    ),
+    pinnedStyles: normPinnedStyles(src.pinnedStyles),
+    syncOffsetMs: normInt(src.syncOffsetMs, -2000, 2000, DEFAULT_MOTION_SETTINGS.syncOffsetMs),
+    syncOffsetTrackKey: String(src.syncOffsetTrackKey || ''),
+  };
+}
+
+function getWidgetSize(widgetStyle) {
+  return WIDGET_GEOMETRIES[widgetStyle] || WIDGET_GEOMETRIES.minimal_pill;
+}
+
+function clampLyricsGeometry(x, y, w, h, desktopW, desktopH, minW = LYRICS_MIN_W, minH = LYRICS_MIN_H) {
+  const dw = Math.max(minW, Math.trunc(Number(desktopW) || 1920));
+  const dh = Math.max(minH, Math.trunc(Number(desktopH) || 1080));
+  const cw = Math.max(minW, Math.min(dw, Math.trunc(Number(w) || dw)));
+  const ch = Math.max(minH, Math.min(dh, Math.trunc(Number(h) || dh)));
+  const cx = Math.max(-Math.max(0, cw - 100), Math.min(Math.max(0, dw - 100), Math.trunc(Number(x) || 0)));
+  const cy = Math.max(0, Math.min(Math.max(0, dh - 60), Math.trunc(Number(y) || 0)));
+  return { x: cx, y: cy, w: cw, h: ch };
+}
+
+function computeResizedRect(origX, origY, origW, origH, edge, dx, dy, desktopW, desktopH, minW = LYRICS_MIN_W, minH = LYRICS_MIN_H) {
+  let nx = Math.trunc(origX);
+  let ny = Math.trunc(origY);
+  let nw = Math.trunc(origW);
+  let nh = Math.trunc(origH);
+  const e = String(edge || 'se').toLowerCase();
+  const maxW = Math.max(minW, Math.trunc(desktopW));
+  const maxH = Math.max(minH, Math.trunc(desktopH));
+
+  if (e.includes('e')) {
+    nw = Math.max(minW, Math.min(maxW - Math.max(0, nx), nw + Math.trunc(dx)));
+  }
+  if (e.includes('s')) {
+    nh = Math.max(minH, Math.min(maxH - Math.max(0, ny), nh + Math.trunc(dy)));
+  }
+  if (e.includes('w')) {
+    const right = nx + nw;
+    const candW = Math.max(minW, Math.min(right, nw - Math.trunc(dx)));
+    nx = right - candW;
+    nw = candW;
+  }
+  if (e.includes('n')) {
+    const bottom = ny + nh;
+    const candH = Math.max(minH, Math.min(bottom, nh - Math.trunc(dy)));
+    ny = bottom - candH;
+    nh = candH;
+  }
+
+  return clampLyricsGeometry(nx, ny, nw, nh, maxW, maxH, minW, minH);
+}
+
+function parseWordsyncYaml(lyricsfile) {
+  if (!lyricsfile || !yamlLib) return [];
+  try {
+    const parsed = yamlLib.load(lyricsfile);
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.lines)) {
+      return [];
+    }
+    return parsed.lines.map(line => {
+      const lStart = Math.trunc(Number(line.start_ms || 0));
+      const lEnd = Math.trunc(Number(line.end_ms || lStart + 4000));
+      const rawWords = Array.isArray(line.words) ? line.words : [];
+      const words = rawWords.map((w, idx) => {
+        const wStart = Math.trunc(Number(w.start_ms ?? lStart));
+        const wEnd =
+          idx + 1 < rawWords.length
+            ? Math.trunc(Number(rawWords[idx + 1].start_ms ?? wStart + 300))
+            : lEnd;
+        return {
+          text: String(w.text || '').trim(),
+          start_ms: wStart,
+          end_ms: Math.max(wStart + 120, wEnd),
+        };
+      });
+      return {
+        text: String(line.text || '').trim(),
+        timestamp_ms: lStart,
+        words,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+function buildDiagnosticsPayload(state, lyricsData, beatData) {
+  const st = state || {};
+  const lyr = lyricsData || {};
+  const beat = beatData || {};
+  const track = st.track && typeof st.track === 'object' ? st.track : {};
+  const title = String(track.title || '');
+  const artist = String(track.artist || '');
+  const src = String(track.source || '');
+  const playerConnected = Boolean(st.player_connected) || src.startsWith('org.mpris.MediaPlayer2.');
+  let syncMode = String(lyr.lyrics_sync_mode || '');
+  if (!['word_sync', 'line_sync', 'plain', 'none'].includes(syncMode)) {
+    if (lyr.lyricsfile) syncMode = 'word_sync';
+    else if (lyr.raw_lrc) syncMode = 'line_sync';
+    else syncMode = 'none';
+  }
+  return {
+    playerConnected,
+    mprisPlayerName: src,
+    trackTitle: title,
+    trackArtist: artist,
+    lyricsSyncMode: syncMode,
+    audioCaptureActive: Boolean(beat.active_capture),
+  };
+}
+
+function sniffImageMime(buf, filePath) {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return 'image/png';
+  }
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return 'image/webp';
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  return 'image/jpeg';
+}
+
+function atomicWriteJson(filePath, obj) {
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const tmp = `${filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), 'utf8');
+    fs.renameSync(tmp, filePath);
+  } catch {
+    // ignore disk errors cleanly
+  }
+}
+
+class BridgeServer {
+  constructor(opts = {}) {
+    this.port = Number(opts.port || PORT);
+    this.distDir = opts.distDir;
+    this.configDir = opts.configDir || defaultConfigDir();
+    this.ipc = opts.ipc || new AuraStageIpcClient({ configDir: this.configDir });
+    this.handlers = opts.handlers || {};
+
+    this.settingsFile = path.join(this.configDir, 'motion_settings.json');
+    this.widgetPosFile = path.join(this.configDir, 'widget_positions.json');
+    this.lyricsPosFile = path.join(this.configDir, 'lyrics_window.json');
+    this.tokenFile = path.join(this.configDir, 'bridge.token');
+
+    this.bridgeToken = crypto.randomBytes(24).toString('hex');
+    this.cachedSettings = null;
+    this.cachedWidgetPositions = null;
+    this.cachedWordsyncKey = null;
+    this.cachedWordsyncLines = [];
+    this.artworkAllowlist = new Map();
+    this.displays = [];
+    this.primaryMon = { x: 0, y: 0, width: 1920, height: 1080 };
+    this.powerState = { playing: false, screenLocked: false, awakeInhibited: false };
+    this.palette = {
+      dominant: '#7B2CBF',
+      accent: '#FF5500',
+      secondary: '#00F0FF',
+      background: '#07060A',
+      text: '#FFFFFF',
+    };
+    this.lyricsEditMode = false;
+    this.lyricsOverlays = {};
+    this.server = null;
+
+    this._writeBridgeToken();
+  }
+
+  _writeBridgeToken() {
+    try {
+      fs.mkdirSync(this.configDir, { recursive: true });
+      fs.writeFileSync(this.tokenFile, this.bridgeToken, 'utf8');
+    } catch {
+      // ignore
+    }
+  }
+
+  setDisplays(monitors) {
+    this.displays = Array.isArray(monitors) ? monitors.map(m => ({ ...m })) : [];
+    const primary = this.displays.find(m => m.primary) || this.displays[0];
+    if (primary) {
+      this.primaryMon = {
+        x: Number(primary.x || 0),
+        y: Number(primary.y || 0),
+        width: Number(primary.width || primary.w || 1920),
+        height: Number(primary.height || primary.h || 1080),
+      };
+    }
+  }
+
+  getDisplays() {
+    return this.displays.map(m => ({ ...m }));
+  }
+
+  setPowerState(playing, screenLocked, awakeInhibited) {
+    this.powerState = {
+      playing: Boolean(playing),
+      screenLocked: Boolean(screenLocked),
+      awakeInhibited: Boolean(awakeInhibited),
+    };
+  }
+
+  getPowerState() {
+    return { ...this.powerState };
+  }
+
+  setCurrentPalette(pal) {
+    if (!pal || typeof pal !== 'object') return;
+    for (const k of ['dominant', 'accent', 'secondary', 'background', 'text']) {
+      if (typeof pal[k] === 'string' && pal[k].startsWith('#')) {
+        this.palette[k] = pal[k];
+      }
+    }
+  }
+
+  getCurrentPalette() {
+    return { ...this.palette };
+  }
+
+  loadMotionSettings() {
+    if (this.cachedSettings) return { ...this.cachedSettings };
+    try {
+      if (fs.existsSync(this.settingsFile)) {
+        const parsed = JSON.parse(fs.readFileSync(this.settingsFile, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+          this.cachedSettings = normalizeMotionSettings(parsed);
+          return { ...this.cachedSettings };
+        }
+      }
+    } catch {
+      // fall through
+    }
+    this.cachedSettings = { ...DEFAULT_MOTION_SETTINGS };
+    return { ...this.cachedSettings };
+  }
+
+  saveMotionSettings(patch) {
+    const merged = { ...this.loadMotionSettings(), ...(patch || {}) };
+    const normalized = normalizeMotionSettings(merged);
+    this.cachedSettings = normalized;
+    atomicWriteJson(this.settingsFile, normalized);
+
+    const ipcSettings = {
+      island_shape: normalized.islandShape,
+      island_look: normalized.islandLook,
+      lyrics_style: normalized.style,
+      desktop_mode: normalized.turntableMode,
+      desktop_widget_visible: normalized.lyricsOverlayEnabled,
+      lyrics_overlay_enabled: normalized.lyricsOverlayEnabled,
+      edge_glow_enabled: normalized.edgeGlowEnabled,
+      stage_mode_enabled: normalized.stageModeEnabled,
+      keep_screen_awake: normalized.keepScreenAwake,
+      monitor_selection: normalized.monitorSelection,
+      enabled_monitors: normalized.enabledMonitors,
+      ...normalized,
+    };
+    this.ipc.saveSettings(ipcSettings).catch(() => {});
+
+    if (typeof this.handlers.onSettingsChange === 'function') {
+      try {
+        this.handlers.onSettingsChange(normalized);
+      } catch {
+        // ignore
+      }
+    }
+    return { ...normalized };
+  }
+
+  _defaultWidgetPos(widgetStyle) {
+    const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'minimal_pill';
+    const [w, h] = getWidgetSize(style);
+    const { x: px, y: py, width: pw, height: ph } = this.primaryMon;
+    if (style === 'minimal_pill') {
+      return { x: px + Math.max(0, Math.floor((pw - w) / 2)), y: py + Math.max(14, ph - h - 24) };
+    }
+    if (style === 'vinyl_corner') {
+      return { x: px + 24, y: py + Math.max(14, ph - h - 24) };
+    }
+    return { x: px + Math.max(0, Math.floor((pw - w) / 2)), y: py + 14 };
+  }
+
+  _loadAllWidgetPositions() {
+    if (this.cachedWidgetPositions) return { ...this.cachedWidgetPositions };
+    try {
+      if (fs.existsSync(this.widgetPosFile)) {
+        const parsed = JSON.parse(fs.readFileSync(this.widgetPosFile, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+          this.cachedWidgetPositions = parsed;
+          return { ...parsed };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    this.cachedWidgetPositions = {};
+    return {};
+  }
+
+  loadWidgetPos(widgetStyle) {
+    const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'minimal_pill';
+    const all = this._loadAllWidgetPositions();
+    if (all[style] && typeof all[style].x === 'number' && typeof all[style].y === 'number') {
+      return { x: Math.trunc(all[style].x), y: Math.trunc(all[style].y) };
+    }
+    return this._defaultWidgetPos(style);
+  }
+
+  saveWidgetPos(pos, widgetStyle) {
+    const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'minimal_pill';
+    const all = this._loadAllWidgetPositions();
+    all[style] = { x: Math.trunc(pos.x), y: Math.trunc(pos.y) };
+    this.cachedWidgetPositions = all;
+    atomicWriteJson(this.widgetPosFile, all);
+  }
+
+  loadLyricsPositions() {
+    try {
+      if (fs.existsSync(this.lyricsPosFile)) {
+        const parsed = JSON.parse(fs.readFileSync(this.lyricsPosFile, 'utf8'));
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  }
+
+  saveLyricsPositions() {
+    const out = {};
+    for (const [mname, entry] of Object.entries(this.lyricsOverlays)) {
+      out[mname] = {
+        x: Math.trunc(entry.x),
+        y: Math.trunc(entry.y),
+        w: Math.trunc(entry.w),
+        h: Math.trunc(entry.h),
+      };
+    }
+    atomicWriteJson(this.lyricsPosFile, out);
+  }
+
+  initLyricsOverlays(monitors) {
+    const saved = this.loadLyricsPositions();
+    const map = {};
+    for (const m of monitors) {
+      const mname = String(m.name);
+      const mw = Math.trunc(m.width || m.w || 1920);
+      const mh = Math.trunc(m.height || m.h || 1080);
+      const pos = saved[mname];
+      const clamped = pos
+        ? clampLyricsGeometry(pos.x ?? 0, pos.y ?? 0, pos.w ?? mw, pos.h ?? mh, mw, mh)
+        : { x: 0, y: 0, w: mw, h: mh };
+      map[mname] = {
+        ...clamped,
+        orig_x: 0,
+        orig_y: 0,
+        orig_w: mw,
+        orig_h: mh,
+      };
+    }
+    this.lyricsOverlays = map;
+  }
+
+  getLyricsWindowState() {
+    const overlays = {};
+    for (const [name, e] of Object.entries(this.lyricsOverlays)) {
+      overlays[name] = {
+        x: Math.trunc(e.x),
+        y: Math.trunc(e.y),
+        w: Math.trunc(e.w),
+        h: Math.trunc(e.h),
+        orig_x: Math.trunc(e.orig_x),
+        orig_y: Math.trunc(e.orig_y),
+        orig_w: Math.trunc(e.orig_w),
+        orig_h: Math.trunc(e.orig_h),
+      };
+    }
+    return { editMode: Boolean(this.lyricsEditMode), overlays };
+  }
+
+  setLyricsEditMode(enabled) {
+    const next = Boolean(enabled);
+    this.lyricsEditMode = next;
+    if (next && !this.loadMotionSettings().lyricsOverlayEnabled) {
+      this.saveMotionSettings({ lyricsOverlayEnabled: true });
+    }
+    if (!next) {
+      this.saveLyricsPositions();
+    }
+    if (typeof this.handlers.onLyricsEditMode === 'function') {
+      this.handlers.onLyricsEditMode(next);
+    }
+    return next;
+  }
+
+  updateLyricsOverlayGeometry(monName, rect, persist = true) {
+    const entry = this.lyricsOverlays[monName];
+    if (!entry) return;
+    entry.x = Math.trunc(rect.x);
+    entry.y = Math.trunc(rect.y);
+    entry.w = Math.trunc(rect.w);
+    entry.h = Math.trunc(rect.h);
+    if (persist) this.saveLyricsPositions();
+  }
+
+  moveLyricsWindow(deltaX, deltaY, monName) {
+    const targets = monName && this.lyricsOverlays[monName] ? [monName] : Object.keys(this.lyricsOverlays);
+    const snapshot = {};
+    for (const name of targets) {
+      const entry = this.lyricsOverlays[name];
+      if (!entry) continue;
+      const clamped = clampLyricsGeometry(
+        entry.x + Math.trunc(deltaX || 0),
+        entry.y + Math.trunc(deltaY || 0),
+        entry.w,
+        entry.h,
+        entry.orig_w,
+        entry.orig_h,
+      );
+      Object.assign(entry, clamped);
+      snapshot[name] = { ...entry };
+    }
+    if (Object.keys(snapshot).length > 0 && typeof this.handlers.onLyricsGeometry === 'function') {
+      this.handlers.onLyricsGeometry(snapshot);
+    }
+  }
+
+  resizeLyricsWindow(width, height, x, y, monName) {
+    const targets = monName && this.lyricsOverlays[monName] ? [monName] : Object.keys(this.lyricsOverlays);
+    const snapshot = {};
+    for (const name of targets) {
+      const entry = this.lyricsOverlays[name];
+      if (!entry) continue;
+      const nx = x !== undefined && x !== null ? Math.trunc(x) : entry.x;
+      const ny = y !== undefined && y !== null ? Math.trunc(y) : entry.y;
+      const clamped = clampLyricsGeometry(nx, ny, width, height, entry.orig_w, entry.orig_h);
+      Object.assign(entry, clamped);
+      snapshot[name] = { ...entry };
+    }
+    if (Object.keys(snapshot).length > 0) {
+      this.saveLyricsPositions();
+      if (typeof this.handlers.onLyricsGeometry === 'function') {
+        this.handlers.onLyricsGeometry(snapshot);
+      }
+    }
+  }
+
+  snapLyricsPreset(preset, monName) {
+    const key = String(preset || '').trim().toLowerCase();
+    const targets = monName && this.lyricsOverlays[monName] ? [monName] : Object.keys(this.lyricsOverlays);
+    const snapshot = {};
+    for (const name of targets) {
+      const entry = this.lyricsOverlays[name];
+      if (!entry) continue;
+      if (key === 'fullscreen' || key === 'full') {
+        entry.x = entry.orig_x;
+        entry.y = entry.orig_y;
+        entry.w = entry.orig_w;
+        entry.h = entry.orig_h;
+      } else if (LYRICS_PRESETS[key]) {
+        const [pw, ph] = LYRICS_PRESETS[key];
+        const isFull = entry.w >= entry.orig_w - 20 && entry.h >= entry.orig_h - 20;
+        const cxCenter = isFull ? entry.orig_x + Math.floor(entry.orig_w / 2) : entry.x + Math.floor(entry.w / 2);
+        const cyCenter = isFull ? entry.orig_y + Math.floor(entry.orig_h * 0.52) : entry.y + Math.floor(entry.h / 2);
+        const clamped = clampLyricsGeometry(
+          cxCenter - Math.floor(pw / 2),
+          cyCenter - Math.floor(ph / 2),
+          pw,
+          ph,
+          entry.orig_w,
+          entry.orig_h,
+        );
+        Object.assign(entry, clamped);
+      } else {
+        continue;
+      }
+      snapshot[name] = { ...entry };
+    }
+    if (Object.keys(snapshot).length > 0) {
+      this.saveLyricsPositions();
+      if (typeof this.handlers.onLyricsGeometry === 'function') {
+        this.handlers.onLyricsGeometry(snapshot);
+      }
+    }
+  }
+
+  _registerArtworkUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.startsWith('file://')) {
+      return rawUrl || '';
+    }
+    let localPath = '';
+    try {
+      localPath = fileURLToPath(rawUrl);
+    } catch {
+      return rawUrl;
+    }
+    if (!localPath) return rawUrl;
+    const token = crypto.createHash('sha1').update(localPath, 'utf8').digest('hex').slice(0, 20);
+    this.artworkAllowlist.delete(token);
+    this.artworkAllowlist.set(token, localPath);
+    while (this.artworkAllowlist.size > 32) {
+      const oldest = this.artworkAllowlist.keys().next().value;
+      this.artworkAllowlist.delete(oldest);
+    }
+    return `/api/artwork/${token}`;
+  }
+
+  _parseWordsyncCached(lyricsfile) {
+    if (!lyricsfile) return [];
+    if (lyricsfile === this.cachedWordsyncKey) return this.cachedWordsyncLines;
+    const lines = parseWordsyncYaml(lyricsfile);
+    this.cachedWordsyncKey = lyricsfile;
+    this.cachedWordsyncLines = lines;
+    return lines;
+  }
+
+  _sendJson(res, req, statusCode, data) {
+    const body = Buffer.from(JSON.stringify(data), 'utf8');
+    const headers = this._commonHeaders(req, {
+      'Content-Type': 'application/json',
+      'Content-Length': String(body.length),
+    });
+    res.writeHead(statusCode, headers);
+    res.end(body);
+  }
+
+  _commonHeaders(req, extra = {}) {
+    const origin = (req.headers.origin || '').trim();
+    const out = {
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Aura-Token, Authorization',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+      Pragma: 'no-cache',
+      ...extra,
+    };
+    if (isLoopbackOrigin(origin)) {
+      out['Access-Control-Allow-Origin'] = origin;
+      out.Vary = 'Origin';
+    }
+    return out;
+  }
+
+  _authorizePost(req, res) {
+    const origin = (req.headers.origin || '').trim();
+    if (origin && !isLoopbackOrigin(origin)) {
+      this._sendJson(res, req, 403, { status: 'error', message: 'Forbidden origin' });
+      return false;
+    }
+    let token = String(req.headers['x-aura-token'] || '').trim();
+    if (!token) {
+      const auth = String(req.headers.authorization || '').trim();
+      if (auth.toLowerCase().startsWith('bearer ')) {
+        token = auth.slice(7).trim();
+      }
+    }
+    const expected = Buffer.from(this.bridgeToken, 'utf8');
+    const actual = Buffer.from(token, 'utf8');
+    if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) {
+      this._sendJson(res, req, 401, { status: 'error', message: 'Unauthorized' });
+      return false;
+    }
+    return true;
+  }
+
+  _readBody(req) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let total = 0;
+      req.on('data', chunk => {
+        total += chunk.length;
+        if (total > 2 * 1024 * 1024) {
+          reject(new Error('Request too large'));
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      req.on('error', reject);
+    });
+  }
+
+  async _handleGet(req, res, parsedUrl) {
+    const p = parsedUrl.pathname;
+
+    if (p === '/api/state') {
+      const isLite = parsedUrl.searchParams.get('lite') === '1';
+      const state = await this.ipc.getState();
+      let rawLrc = '';
+      let wordsyncLines = [];
+      if (!isLite) {
+        const lyr = await this.ipc.getLyrics();
+        rawLrc = lyr.raw_lrc || '';
+        wordsyncLines = this._parseWordsyncCached(lyr.lyricsfile);
+      }
+
+      let trackDict = {
+        title: 'Verse',
+        artist: 'Ambient Record Player',
+        album: 'Ready for Spotify',
+        duration: 240,
+        position: 0,
+        playing: false,
+        artwork_url: '',
+        source: 'mpris',
+      };
+
+      if (state && state.track && typeof state.track === 'object') {
+        const t = state.track;
+        trackDict = {
+          title: t.title || 'Unknown Track',
+          artist: t.artist || 'Unknown Artist',
+          album: t.album || '',
+          duration: Number(t.duration || 240),
+          position: Number(t.position || 0),
+          playing: Boolean(t.playing),
+          artwork_url: this._registerArtworkUrl(t.artwork_url || ''),
+          volume: t.volume !== undefined && t.volume !== null ? Number(t.volume) : 1.0,
+          source: 'spotify_mpris',
+        };
+      }
+
+      this._sendJson(res, req, 200, {
+        status: 'ok',
+        track: trackDict,
+        lrc: rawLrc,
+        wordsync_lines: wordsyncLines,
+        settings: this.loadMotionSettings(),
+        powerState: this.getPowerState(),
+        backdropVersion: 0,
+      });
+      return;
+    }
+
+    if (p.startsWith('/api/artwork/')) {
+      const token = p.slice('/api/artwork/'.length).replace(/^\/+|\/+$/g, '');
+      const localPath = this.artworkAllowlist.get(token);
+      if (!localPath || !fs.existsSync(localPath)) {
+        res.writeHead(404, this._commonHeaders(req));
+        res.end('Artwork not found');
+        return;
+      }
+      try {
+        const data = fs.readFileSync(localPath);
+        const mime = sniffImageMime(data, localPath);
+        res.writeHead(200, this._commonHeaders(req, {
+          'Content-Type': mime,
+          'Content-Length': String(data.length),
+        }));
+        res.end(data);
+      } catch {
+        res.writeHead(404, this._commonHeaders(req));
+        res.end('Artwork unreadable');
+      }
+      return;
+    }
+
+    if (p === '/api/displays') {
+      this._sendJson(res, req, 200, { status: 'ok', displays: this.getDisplays() });
+      return;
+    }
+    if (p === '/api/weather') {
+      this._sendJson(res, req, 200, { status: 'ok', weather: await this.ipc.getWeather() });
+      return;
+    }
+    if (p === '/api/power-state') {
+      this._sendJson(res, req, 200, { status: 'ok', powerState: this.getPowerState() });
+      return;
+    }
+    if (p === '/api/beat') {
+      this._sendJson(res, req, 200, { status: 'ok', beat: await this.ipc.getBeat() });
+      return;
+    }
+    if (p === '/api/settings') {
+      this._sendJson(res, req, 200, { status: 'ok', settings: this.loadMotionSettings() });
+      return;
+    }
+    if (p === '/api/lyrics') {
+      this._sendJson(res, req, 200, { status: 'ok', data: await this.ipc.getLyrics() });
+      return;
+    }
+    if (p === '/api/diagnostics') {
+      const [st, lyr, beat] = await Promise.all([
+        this.ipc.getState(),
+        this.ipc.getLyrics(),
+        this.ipc.getBeat(),
+      ]);
+      const diag = await this.ipc.getDiagnostics();
+      let payload;
+      if (diag && 'player_connected' in diag) {
+        payload = {
+          playerConnected: Boolean(diag.player_connected),
+          mprisPlayerName: String(diag.mpris_player_name || ''),
+          trackTitle: String(diag.track_title || ''),
+          trackArtist: String(diag.track_artist || ''),
+          lyricsSyncMode: String(diag.lyrics_sync_mode || 'none'),
+          audioCaptureActive: Boolean(diag.audio_capture_active),
+        };
+      } else {
+        payload = buildDiagnosticsPayload(st, lyr, beat);
+      }
+      this._sendJson(res, req, 200, { status: 'ok', diagnostics: payload });
+      return;
+    }
+    if (p === '/api/sync-offset') {
+      const s = this.loadMotionSettings();
+      this._sendJson(res, req, 200, {
+        status: 'ok',
+        syncOffsetMs: s.syncOffsetMs,
+        syncOffsetTrackKey: s.syncOffsetTrackKey,
+      });
+      return;
+    }
+    if (p === '/api/island_pos') {
+      const pos = typeof this.handlers.getIslandPos === 'function'
+        ? this.handlers.getIslandPos()
+        : this.loadWidgetPos();
+      this._sendJson(res, req, 200, { status: 'ok', pos });
+      return;
+    }
+    if (p === '/api/lyrics_window') {
+      this._sendJson(res, req, 200, { status: 'ok', ...this.getLyricsWindowState() });
+      return;
+    }
+
+    if (p.startsWith('/api/')) {
+      res.writeHead(404, this._commonHeaders(req));
+      res.end('Not found');
+      return;
+    }
+
+    // Serve static SPA assets from web/dist cleanly
+    const distRoot = path.resolve(this.distDir);
+    const rel = p === '/' ? 'index.html' : p.replace(/^\/+/, '');
+    let filePath = path.resolve(distRoot, rel);
+    if (!filePath.startsWith(distRoot) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(distRoot, 'index.html');
+    }
+
+    if (path.basename(filePath) === 'index.html') {
+      let html = fs.readFileSync(filePath, 'utf8');
+      const tokenScript = `<script>window.__AURASTAGE_TOKEN=${JSON.stringify(this.bridgeToken)};</script>`;
+      html = html.includes('</head>')
+        ? html.replace('</head>', `${tokenScript}</head>`)
+        : tokenScript + html;
+      const buf = Buffer.from(html, 'utf8');
+      res.writeHead(200, this._commonHeaders(req, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Length': String(buf.length),
+      }));
+      res.end(buf);
+      return;
+    }
+
+    const data = fs.readFileSync(filePath);
+    const mime = MIME_BY_EXT[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+    res.writeHead(200, this._commonHeaders(req, {
+      'Content-Type': mime,
+      'Content-Length': String(data.length),
+    }));
+    res.end(data);
+  }
+
+  async _handlePost(req, res, parsedUrl) {
+    if (!this._authorizePost(req, res)) return;
+    const p = parsedUrl.pathname;
+    let bodyObj;
+    try {
+      const raw = await this._readBody(req);
+      bodyObj = raw ? JSON.parse(raw) : {};
+    } catch (err) {
+      this._sendJson(res, req, 400, { status: 'error', message: String(err) });
+      return;
+    }
+
+    if (p === '/api/sync-offset') {
+      const updated = this.saveMotionSettings({
+        syncOffsetMs: bodyObj.syncOffsetMs ?? 0,
+        syncOffsetTrackKey: bodyObj.syncOffsetTrackKey ?? '',
+      });
+      this._sendJson(res, req, 200, { status: 'ok', settings: updated });
+      return;
+    }
+
+    if (p === '/api/settings') {
+      const target = bodyObj.settings || bodyObj;
+      const updated = this.saveMotionSettings(target);
+      this._sendJson(res, req, 200, { status: 'ok', settings: updated });
+      return;
+    }
+
+    if (p === '/api/command') {
+      const action = bodyObj.action;
+      const payload = bodyObj.payload !== undefined ? bodyObj.payload : bodyObj.value;
+
+      if (action === 'debug_log') {
+        try {
+          fs.mkdirSync(this.configDir, { recursive: true });
+          fs.appendFileSync(path.join(this.configDir, 'aurastage_debug.log'), `${JSON.stringify(payload)}\n`, 'utf8');
+        } catch {
+          // ignore
+        }
+        this._sendJson(res, req, 200, { status: 'ok' });
+        return;
+      }
+
+      if (action === 'start_window_drag') {
+        this.handlers.onIslandDrag?.();
+      } else if (action === 'move_island' && payload) {
+        this.handlers.onIslandMoveDelta?.(Number(payload.deltaX || 0), Number(payload.deltaY || 0));
+      } else if (action === 'set_island_pos' && payload) {
+        this.handlers.onIslandSetPos?.(Number(payload.x || 0), Number(payload.y || 14));
+      } else if (action === 'save_island_pos') {
+        this.handlers.onSaveIslandPos?.();
+      } else if (action === 'resize_island' && payload) {
+        this.handlers.onResizeIsland?.(Number(payload.width || 440), Number(payload.height || 290));
+      } else if (action === 'set_island_clip') {
+        // Electron handles per-pixel alpha transparency natively; ignore legacy Win32 region clipping.
+      } else if (action === 'reset_island') {
+        this.handlers.onResetIsland?.();
+      } else if (action === 'set_island_mode' && payload) {
+        const mode = typeof payload === 'string' ? payload : payload.mode || 'compact';
+        this.handlers.onSetIslandMode?.(mode);
+      } else if (action === 'set_island_tab' && payload) {
+        const tab = typeof payload === 'string' ? payload : payload.tab || 'player';
+        this.handlers.onEvalJs?.(`window.setIslandTab && window.setIslandTab(${JSON.stringify(tab)});`);
+      } else if (action === 'eval_js' && payload) {
+        const script = typeof payload === 'string' ? payload : payload.script || '';
+        this.handlers.onEvalJs?.(script);
+      } else if (action === 'open_preview') {
+        this.handlers.onOpenPreview?.();
+      } else if (action === 'quit') {
+        this.handlers.onQuit?.();
+      } else if (action === 'play_pause' || action === 'next' || action === 'previous') {
+        await this.ipc.playerAction(action);
+      } else if (action === 'seek' && payload !== undefined && payload !== null) {
+        await this.ipc.seek(Math.trunc(Number(payload) * 1_000_000));
+      } else if (action === 'seek_delta' && payload !== undefined && payload !== null) {
+        await this.ipc.seekDelta(Number(payload));
+      } else if (action === 'set_volume' && payload !== undefined && payload !== null) {
+        await this.ipc.setVolume(Number(payload));
+      } else if (action === 'save_settings' && payload) {
+        const updated = this.saveMotionSettings(payload);
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action, settings: updated });
+        return;
+      } else if (action === 'set_palette' && payload) {
+        this.setCurrentPalette(payload);
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action });
+        return;
+      } else if (action === 'set_lyrics_edit') {
+        const enabled = typeof payload === 'object' && payload !== null ? Boolean(payload.enabled) : Boolean(payload);
+        const cur = this.setLyricsEditMode(enabled);
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action, editMode: cur });
+        return;
+      } else if (action === 'toggle_lyrics_edit') {
+        const cur = this.setLyricsEditMode(!this.lyricsEditMode);
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action, editMode: cur });
+        return;
+      } else if (action === 'start_lyrics_drag') {
+        const mon = typeof payload === 'object' && payload !== null ? payload.mon : null;
+        const started = Boolean(this.handlers.onStartLyricsDrag?.(mon));
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action, started });
+        return;
+      } else if (action === 'start_lyrics_resize' && payload) {
+        const mon = typeof payload === 'object' && payload !== null ? payload.mon : null;
+        const edge = typeof payload === 'object' && payload !== null ? String(payload.edge || 'se') : 'se';
+        const started = Boolean(this.handlers.onStartLyricsResize?.(edge, mon));
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action, started });
+        return;
+      } else if (action === 'move_lyrics' && payload) {
+        const mon = typeof payload === 'object' && payload !== null ? payload.mon : null;
+        this.moveLyricsWindow(Number(payload.deltaX || 0), Number(payload.deltaY || 0), mon);
+      } else if (action === 'resize_lyrics' && payload) {
+        const mon = typeof payload === 'object' && payload !== null ? payload.mon : null;
+        this.resizeLyricsWindow(
+          Number(payload.width || 800),
+          Number(payload.height || 400),
+          payload.x,
+          payload.y,
+          mon,
+        );
+      } else if (action === 'set_lyrics_preset' && payload) {
+        const preset = typeof payload === 'object' && payload !== null ? payload.preset || 'medium' : String(payload);
+        const mon = typeof payload === 'object' && payload !== null ? payload.mon : null;
+        this.snapLyricsPreset(preset, mon);
+      } else if (action === 'save_lyrics_pos') {
+        this.saveLyricsPositions();
+      } else if (action === 'snap_lyrics_fullscreen') {
+        const mon = typeof payload === 'object' && payload !== null ? payload.mon : null;
+        this.snapLyricsPreset('fullscreen', mon);
+      }
+
+      this._sendJson(res, req, 200, { status: 'ok', dispatched: action });
+      return;
+    }
+
+    res.writeHead(404, this._commonHeaders(req));
+    res.end('Not found');
+  }
+
+  start() {
+    return new Promise((resolve, reject) => {
+      this.server = http.createServer(async (req, res) => {
+        try {
+          if (req.method === 'OPTIONS') {
+            const origin = (req.headers.origin || '').trim();
+            if (origin && !isLoopbackOrigin(origin)) {
+              res.writeHead(403, { 'Content-Length': '0' });
+              res.end();
+              return;
+            }
+            res.writeHead(200, this._commonHeaders(req, { 'Content-Length': '0' }));
+            res.end();
+            return;
+          }
+
+          const parsedUrl = new URL(req.url || '/', `http://127.0.0.1:${this.port}`);
+          if (req.method === 'GET') {
+            await this._handleGet(req, res, parsedUrl);
+          } else if (req.method === 'POST') {
+            await this._handlePost(req, res, parsedUrl);
+          } else {
+            res.writeHead(405, this._commonHeaders(req));
+            res.end('Method not allowed');
+          }
+        } catch (err) {
+          if (!res.headersSent) {
+            this._sendJson(res, req, 500, { status: 'error', message: String(err) });
+          } else {
+            res.end();
+          }
+        }
+      });
+
+      this.server.once('error', reject);
+      this.server.listen(this.port, '127.0.0.1', () => resolve());
+    });
+  }
+
+  stop() {
+    return new Promise(resolve => {
+      if (!this.server) {
+        resolve();
+        return;
+      }
+      this.server.close(() => resolve());
+      this.server = null;
+    });
+  }
+}
+
+module.exports = {
+  BridgeServer,
+  DEFAULT_MOTION_SETTINGS,
+  LYRICS_MIN_H,
+  LYRICS_MIN_W,
+  LYRICS_PRESETS,
+  PORT,
+  WIDGET_GEOMETRIES,
+  buildDiagnosticsPayload,
+  clampLyricsGeometry,
+  computeResizedRect,
+  getWidgetSize,
+  isLoopbackOrigin,
+  normalizeMotionSettings,
+  parseWordsyncYaml,
+};

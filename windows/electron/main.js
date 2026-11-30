@@ -1,0 +1,827 @@
+'use strict';
+
+const { app, BrowserWindow, Menu, Tray, nativeImage, powerMonitor, powerSaveBlocker, screen } = require('electron');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { BridgeServer, PORT, getWidgetSize } = require('./bridge');
+const { AuraStageIpcClient, defaultConfigDir } = require('./ipc-client');
+
+// Smooth 60/120fps overlay animation even when Chrome/Spotify/Games have focus.
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.verse.aurastage');
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
+
+const configDir = defaultConfigDir();
+const logPath = path.join(configDir, 'aurastage-electron.log');
+
+function logLine(level, msg) {
+  const line = `${new Date().toISOString()} [${level}] ${msg}\n`;
+  try {
+    fs.mkdirSync(configDir, { recursive: true });
+    fs.appendFileSync(logPath, line, 'utf8');
+  } catch {
+    // ignore log write failures
+  }
+}
+
+function resolveDistDir() {
+  const candidates = [
+    process.env.AURASTAGE_DIST_DIR,
+    path.join(process.resourcesPath || '', 'web', 'dist'),
+    path.join(__dirname, 'web', 'dist'),
+    path.resolve(__dirname, '..', '..', 'web', 'dist'),
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'index.html'))) {
+      return dir;
+    }
+  }
+  return path.resolve(__dirname, '..', '..', 'web', 'dist');
+}
+
+function resolveDaemonExe() {
+  const candidates = [
+    path.join(path.dirname(process.execPath), 'aurastaged.exe'),
+    path.join(process.resourcesPath || '', 'aurastaged.exe'),
+    path.resolve(__dirname, '..', '..', 'target', 'release', 'aurastaged.exe'),
+    path.resolve(__dirname, '..', '..', 'target', 'debug', 'aurastaged.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'aurastage', 'aurastaged.exe'),
+  ].filter(Boolean);
+  for (const exe of candidates) {
+    if (fs.existsSync(exe)) return exe;
+  }
+  return null;
+}
+
+function resolveIconPath() {
+  const candidates = [
+    path.join(process.resourcesPath || '', 'verse.ico'),
+    path.join(process.resourcesPath || '', 'aurastage.ico'),
+    path.join(__dirname, 'verse.ico'),
+    path.resolve(__dirname, '..', 'verse.ico'),
+    path.resolve(__dirname, '..', 'aurastage.ico'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
+function collectDisplays() {
+  const all = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay();
+  const list = all.map((d, idx) => ({
+    name: `DISPLAY${idx + 1}`,
+    id: d.id,
+    x: Math.trunc(d.bounds.x),
+    y: Math.trunc(d.bounds.y),
+    width: Math.trunc(d.bounds.width),
+    height: Math.trunc(d.bounds.height),
+    w: Math.trunc(d.bounds.width),
+    h: Math.trunc(d.bounds.height),
+    primary: d.id === primary.id,
+    scale_factor: Number(d.scaleFactor || 1.0),
+  }));
+  list.sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0) || a.x - b.x || a.y - b.y);
+  return list;
+}
+
+function filterEnabledMonitors(monitors, mode, customNames) {
+  if (!Array.isArray(monitors) || monitors.length === 0) return [];
+  const m = String(mode || 'all').toLowerCase();
+  if (m === 'primary') {
+    const pri = monitors.find(x => x.primary);
+    return pri ? [pri] : [monitors[0]];
+  }
+  if (m === 'custom') {
+    const allowed = new Set((customNames || []).map(String));
+    const filtered = monitors.filter(x => allowed.has(String(x.name)));
+    if (filtered.length > 0) return filtered;
+    const pri = monitors.find(x => x.primary);
+    return pri ? [pri] : [monitors[0]];
+  }
+  return monitors;
+}
+
+function shouldShowIsland(widgetStyle, screenLocked) {
+  const st = String(widgetStyle || '').trim().toLowerCase();
+  return !['none', 'off', ''].includes(st) && !screenLocked;
+}
+
+function shouldRenderOverlay(enabled, playing, locked, editMode = false) {
+  if (locked) return false;
+  return Boolean(enabled) && (Boolean(playing) || Boolean(editMode));
+}
+
+function buildViewUrl(view, monName = null) {
+  const base = `http://127.0.0.1:${PORT}/index.html?view=${encodeURIComponent(String(view))}`;
+  return monName ? `${base}&mon=${encodeURIComponent(String(monName))}` : base;
+}
+
+function createTrayFallbackImage() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0E111A"/><circle cx="16" cy="16" r="10" fill="none" stroke="#FF5500" stroke-width="3"/><circle cx="16" cy="16" r="4" fill="#42D3FF"/></svg>`;
+  return nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
+}
+
+const STYLE_LABELS = {
+  big_words: 'Big Words',
+  lines: 'Classic Lines',
+  lens: 'Glass Lens',
+  stars: 'Floating Stars',
+  terminal: 'Terminal Mono',
+  ship: 'Ship / Drift',
+  visual: 'Album Visual',
+  branches: 'Motion Branches',
+  constellation: 'Constellation',
+  bubble: 'Messages Bubble',
+  flow: 'Kinetic Flow',
+  web: 'Orbital Web',
+};
+
+let daemonProc = null;
+let bridge = null;
+let ipcClient = new AuraStageIpcClient({ configDir });
+let previewWin = null;
+let islandWin = null;
+const lyricsWins = new Map();
+const edgeWins = new Map();
+const stageWins = new Map();
+let tray = null;
+
+let isQuitting = false;
+let playbackPlaying = false;
+let screenLocked = false;
+let awakeBlockerId = null;
+let currentWidgetStyle = 'minimal_pill';
+let islandDesiredVisible = true;
+let activeDragInterval = null;
+let watchTimer = null;
+let lastWatchKey = '';
+
+function clampIslandBounds(x, y, w, h) {
+  const pri = bridge.primaryMon;
+  const cx = Math.max(pri.x, Math.min(pri.x + pri.width - w, Math.trunc(x)));
+  const cy = Math.max(pri.y, Math.min(pri.y + pri.height - h, Math.trunc(y)));
+  return { x: cx, y: cy, width: Math.trunc(w), height: Math.trunc(h) };
+}
+
+function stopActiveDrag() {
+  if (activeDragInterval) {
+    clearInterval(activeDragInterval);
+    activeDragInterval = null;
+  }
+}
+
+function startWindowDrag(win, clampFn, onFinish) {
+  stopActiveDrag();
+  if (!win || win.isDestroyed()) return false;
+  const startBounds = win.getBounds();
+  const startCursor = screen.getCursorScreenPoint();
+  let curBounds = { ...startBounds };
+  const startedAt = Date.now();
+
+  activeDragInterval = setInterval(() => {
+    if (!win || win.isDestroyed() || Date.now() - startedAt > 20000) {
+      stopActiveDrag();
+      return;
+    }
+    const cursor = screen.getCursorScreenPoint();
+    const nx = startBounds.x + (cursor.x - startCursor.x);
+    const ny = startBounds.y + (cursor.y - startCursor.y);
+    const clamped = clampFn(nx, ny, startBounds.width, startBounds.height);
+    if (clamped.x !== curBounds.x || clamped.y !== curBounds.y) {
+      curBounds = clamped;
+      win.setBounds(curBounds);
+      onFinish?.(curBounds, false);
+    }
+  }, 8);
+  return true;
+}
+
+function evalAllWindows(script) {
+  const targets = [
+    previewWin,
+    islandWin,
+    ...lyricsWins.values(),
+    ...edgeWins.values(),
+    ...stageWins.values(),
+  ];
+  for (const w of targets) {
+    if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) {
+      w.webContents.executeJavaScript(script).catch(() => {});
+    }
+  }
+}
+
+function updateKeepAwake(keepScreenAwake, playing, locked) {
+  const wantAwake = Boolean(keepScreenAwake) && Boolean(playing) && !Boolean(locked);
+  if (wantAwake) {
+    if (awakeBlockerId === null || !powerSaveBlocker.isStarted(awakeBlockerId)) {
+      awakeBlockerId = powerSaveBlocker.start('prevent-display-sleep');
+    }
+  } else if (awakeBlockerId !== null) {
+    try {
+      if (powerSaveBlocker.isStarted(awakeBlockerId)) {
+        powerSaveBlocker.stop(awakeBlockerId);
+      }
+    } catch {
+      // ignore
+    }
+    awakeBlockerId = null;
+  }
+  const inhibited = awakeBlockerId !== null && powerSaveBlocker.isStarted(awakeBlockerId);
+  bridge.setPowerState(playing, locked, inhibited);
+}
+
+function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTop, focusable, clickThrough, bg }) {
+  const existing = store.get(mon.name);
+  if (existing && !existing.isDestroyed()) {
+    return existing;
+  }
+  const win = new BrowserWindow({
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    frame: false,
+    transparent,
+    hasShadow: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    skipTaskbar: true,
+    alwaysOnTop,
+    focusable,
+    show: false,
+    backgroundColor: bg,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+  if (alwaysOnTop) {
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  }
+  win.setIgnoreMouseEvents(Boolean(clickThrough), { forward: false });
+  win.loadURL(buildViewUrl(kind, mon.name)).catch(err => logLine('ERROR', `Failed loading ${kind}:${mon.name}: ${err}`));
+  store.set(mon.name, win);
+  return win;
+}
+
+function syncOverlays() {
+  if (isQuitting || !bridge) return;
+  const s = bridge.loadMotionSettings();
+  const editMode = Boolean(bridge.lyricsEditMode);
+  const displays = bridge.getDisplays();
+  const byName = new Map(displays.map(m => [m.name, m]));
+  const enabledSet = new Set(filterEnabledMonitors(displays, s.monitorSelection, s.enabledMonitors).map(m => m.name));
+
+  // 1. Island Window visibility & style size
+  const nextStyle = String(s.nowPlayingWidget || 'minimal_pill');
+  if (islandWin && !islandWin.isDestroyed()) {
+    if (nextStyle !== currentWidgetStyle && !['none', 'off', ''].includes(nextStyle)) {
+      currentWidgetStyle = nextStyle;
+      const [nw, nh] = getWidgetSize(nextStyle);
+      const saved = bridge.loadWidgetPos(nextStyle);
+      islandWin.setBounds(clampIslandBounds(saved.x, saved.y, nw, nh));
+    } else {
+      currentWidgetStyle = nextStyle;
+    }
+    const wantIsland = shouldShowIsland(nextStyle, screenLocked);
+    islandDesiredVisible = wantIsland;
+    if (wantIsland) {
+      if (!islandWin.isVisible()) islandWin.showInactive();
+      islandWin.setAlwaysOnTop(true, 'screen-saver');
+    } else if (islandWin.isVisible()) {
+      islandWin.hide();
+    }
+  }
+
+  // 2. Desktop Lyrics (All 10 animated Chromium designs!)
+  const lyricsOn = shouldRenderOverlay(s.lyricsOverlayEnabled, playbackPlaying, screenLocked, editMode);
+  const lyricsMeta = bridge.getLyricsWindowState().overlays;
+  for (const [mname, mon] of byName.entries()) {
+    const wantLyr = lyricsOn && enabledSet.has(mname);
+    if (wantLyr) {
+      const ov = lyricsMeta[mname] || { x: 0, y: 0, w: mon.width, h: mon.height };
+      const targetBounds = {
+        x: Math.trunc(mon.x + ov.x),
+        y: Math.trunc(mon.y + ov.y),
+        width: Math.trunc(ov.w),
+        height: Math.trunc(ov.h),
+      };
+      const win = ensureOverlayWindow(lyricsWins, 'lyrics', mon, targetBounds, {
+        transparent: true,
+        alwaysOnTop: true,
+        focusable: editMode,
+        clickThrough: !editMode,
+        bg: '#00000000',
+      });
+      const cur = win.getBounds();
+      if (
+        cur.x !== targetBounds.x ||
+        cur.y !== targetBounds.y ||
+        cur.width !== targetBounds.width ||
+        cur.height !== targetBounds.height
+      ) {
+        win.setBounds(targetBounds);
+      }
+      win.setIgnoreMouseEvents(!editMode, { forward: false });
+      win.setFocusable(Boolean(editMode));
+      win.setAlwaysOnTop(true, 'screen-saver');
+      if (!win.isVisible()) win.showInactive();
+    } else {
+      const existing = lyricsWins.get(mname);
+      if (existing && !existing.isDestroyed() && existing.isVisible()) {
+        existing.hide();
+      }
+    }
+  }
+
+  // 3. Edge Glow (Chromium BeatGlowRim overlay)
+  const edgeEnabled = Boolean(s.edgeGlowEnabled) && String(s.edgeGlowMode || 'music_sync') !== 'off';
+  const edgeOn = shouldRenderOverlay(edgeEnabled, playbackPlaying, screenLocked, false);
+  for (const [mname, mon] of byName.entries()) {
+    const wantEdge = edgeOn && enabledSet.has(mname);
+    if (wantEdge) {
+      const win = ensureOverlayWindow(edgeWins, 'edge', mon, mon, {
+        transparent: true,
+        alwaysOnTop: true,
+        focusable: false,
+        clickThrough: true,
+        bg: '#00000000',
+      });
+      win.setBounds({ x: mon.x, y: mon.y, width: mon.width, height: mon.height });
+      win.setAlwaysOnTop(true, 'screen-saver');
+      if (!win.isVisible()) win.showInactive();
+    } else {
+      const existing = edgeWins.get(mname);
+      if (existing && !existing.isDestroyed() && existing.isVisible()) {
+        existing.hide();
+      }
+    }
+  }
+
+  // 4. Stage Mode Wallpaper
+  const stageOn = shouldRenderOverlay(s.stageModeEnabled, playbackPlaying, screenLocked, false);
+  for (const [mname, mon] of byName.entries()) {
+    const wantStage = stageOn && enabledSet.has(mname);
+    if (wantStage) {
+      const win = ensureOverlayWindow(stageWins, 'stage', mon, mon, {
+        transparent: false,
+        alwaysOnTop: false,
+        focusable: false,
+        clickThrough: true,
+        bg: '#050508',
+      });
+      win.setBounds({ x: mon.x, y: mon.y, width: mon.width, height: mon.height });
+      if (!win.isVisible()) {
+        win.showInactive();
+        win.blur();
+      }
+    } else {
+      const existing = stageWins.get(mname);
+      if (existing && !existing.isDestroyed() && existing.isVisible()) {
+        existing.hide();
+      }
+    }
+  }
+}
+
+function buildTrayMenu() {
+  const s = bridge.loadMotionSettings();
+  const pinned = Array.isArray(s.pinnedStyles) ? s.pinnedStyles : [];
+  const allStyles = Object.keys(STYLE_LABELS);
+  const styleItems = [];
+  for (const st of pinned) {
+    if (STYLE_LABELS[st]) {
+      styleItems.push({
+        label: `★ ${STYLE_LABELS[st]}`,
+        type: 'radio',
+        checked: s.style === st,
+        click: () => bridge.saveMotionSettings({ style: st }),
+      });
+    }
+  }
+  if (styleItems.length > 0) styleItems.push({ type: 'separator' });
+  for (const st of allStyles) {
+    if (!pinned.includes(st)) {
+      styleItems.push({
+        label: STYLE_LABELS[st],
+        type: 'radio',
+        checked: s.style === st,
+        click: () => bridge.saveMotionSettings({ style: st }),
+      });
+    }
+  }
+
+  const widgets = [
+    ['minimal_pill', 'Minimal Pill'],
+    ['vinyl_corner', 'Vinyl Corner'],
+    ['top_island', 'Floating Island'],
+    ['none', 'None (Hidden)'],
+  ];
+
+  const edgeActive = Boolean(s.edgeGlowEnabled) && s.edgeGlowMode !== 'off';
+
+  return Menu.buildFromTemplate([
+    {
+      label: playbackPlaying ? 'Pause' : 'Play / Pause',
+      click: () => ipcClient.playerAction('play_pause'),
+    },
+    { label: 'Previous Track', click: () => ipcClient.playerAction('previous') },
+    { label: 'Next Track', click: () => ipcClient.playerAction('next') },
+    { type: 'separator' },
+    { label: 'Design Styles', submenu: styleItems },
+    {
+      label: 'Now Playing Widget',
+      submenu: widgets.map(([id, label]) => ({
+        label,
+        type: 'radio',
+        checked: s.nowPlayingWidget === id,
+        click: () => bridge.saveMotionSettings({ nowPlayingWidget: id }),
+      })),
+    },
+    { type: 'separator' },
+    {
+      label: 'Desktop Lyrics Overlay',
+      type: 'checkbox',
+      checked: Boolean(s.lyricsOverlayEnabled),
+      click: () => bridge.saveMotionSettings({ lyricsOverlayEnabled: !s.lyricsOverlayEnabled }),
+    },
+    {
+      label: bridge.lyricsEditMode ? 'Done Moving Lyrics' : 'Move & Resize Lyrics...',
+      type: 'checkbox',
+      checked: Boolean(bridge.lyricsEditMode),
+      click: () => bridge.setLyricsEditMode(!bridge.lyricsEditMode),
+    },
+    {
+      label: 'Reset Lyrics Layout',
+      click: () => bridge.snapLyricsPreset('fullscreen', null),
+    },
+    {
+      label: 'Edge Glow Overlay',
+      type: 'checkbox',
+      checked: edgeActive,
+      click: () => {
+        const nextOn = !edgeActive;
+        bridge.saveMotionSettings({
+          edgeGlowEnabled: nextOn,
+          beatGlowEnabled: nextOn,
+          edgeGlowMode: nextOn ? 'music_sync' : 'off',
+        });
+      },
+    },
+    {
+      label: 'Keep Screen Awake While Playing',
+      type: 'checkbox',
+      checked: Boolean(s.keepScreenAwake),
+      click: () => bridge.saveMotionSettings({ keepScreenAwake: !s.keepScreenAwake }),
+    },
+    { type: 'separator' },
+    { label: 'Open Studio & Settings', click: () => openPreview() },
+    { type: 'separator' },
+    { label: 'Quit Verse', click: () => shutdownApp() },
+  ]);
+}
+
+function refreshTrayMenu() {
+  if (tray && !tray.isDestroyed()) {
+    tray.setContextMenu(buildTrayMenu());
+  }
+}
+
+function openPreview() {
+  if (!previewWin || previewWin.isDestroyed()) return;
+  if (previewWin.isMinimized()) previewWin.restore();
+  previewWin.show();
+  previewWin.focus();
+}
+
+async function ensureDaemonRunning() {
+  if (await ipcClient.isPortOpen(150)) {
+    logLine('INFO', `Connected to existing aurastaged daemon on port ${ipcClient.getPort()}`);
+    return;
+  }
+  const exe = resolveDaemonExe();
+  if (!exe) {
+    logLine('WARN', 'aurastaged.exe not found; running UI without native daemon');
+    return;
+  }
+  logLine('INFO', `Starting daemon: ${exe}`);
+  daemonProc = spawn(exe, [], {
+    stdio: ['pipe', 'ignore', 'ignore'],
+    windowsHide: true,
+    env: { ...process.env, AURASTAGE_SHUTDOWN_STDIN: '1' },
+  });
+  daemonProc.on('exit', code => logLine('INFO', `aurastaged exited with code ${code}`));
+  for (let i = 0; i < 15; i += 1) {
+    if (await ipcClient.isPortOpen(150)) {
+      logLine('INFO', `aurastaged daemon ready on port ${ipcClient.getPort()}`);
+      return;
+    }
+    await new Promise(r => setTimeout(r, 100));
+  }
+}
+
+async function shutdownApp() {
+  if (isQuitting) return;
+  isQuitting = true;
+  logLine('INFO', 'Shutting down Verse Electron Windows');
+  stopActiveDrag();
+  if (watchTimer) {
+    clearInterval(watchTimer);
+    watchTimer = null;
+  }
+  if (awakeBlockerId !== null) {
+    try {
+      powerSaveBlocker.stop(awakeBlockerId);
+    } catch {
+      // ignore
+    }
+    awakeBlockerId = null;
+  }
+  if (tray && !tray.isDestroyed()) {
+    tray.destroy();
+    tray = null;
+  }
+  if (daemonProc) {
+    try {
+      daemonProc.stdin?.end();
+    } catch {
+      // ignore
+    }
+    setTimeout(() => {
+      try {
+        daemonProc?.kill();
+      } catch {
+        // ignore
+      }
+    }, 300);
+  }
+  if (bridge) {
+    try {
+      await bridge.stop();
+    } catch {
+      // ignore
+    }
+  }
+  for (const w of [previewWin, islandWin, ...lyricsWins.values(), ...edgeWins.values(), ...stageWins.values()]) {
+    if (w && !w.isDestroyed()) {
+      w.destroy();
+    }
+  }
+  app.exit(0);
+}
+
+app.on('window-all-closed', e => {
+  e.preventDefault();
+});
+
+app.on('second-instance', () => {
+  openPreview();
+});
+
+app.whenReady().then(async () => {
+  try {
+    await ensureDaemonRunning();
+
+    const displays = collectDisplays();
+    const distDir = resolveDistDir();
+    logLine('INFO', `Serving dist from ${distDir}`);
+
+    bridge = new BridgeServer({
+      port: PORT,
+      distDir,
+      configDir,
+      ipc: ipcClient,
+      handlers: {
+        onSettingsChange: () => {
+          syncOverlays();
+          refreshTrayMenu();
+        },
+        onOpenPreview: () => openPreview(),
+        onQuit: () => shutdownApp(),
+        onEvalJs: script => evalAllWindows(script),
+        onLyricsEditMode: enabled => {
+          evalAllWindows(`window.setLyricsEditMode && window.setLyricsEditMode(${enabled ? 'true' : 'false'});`);
+          syncOverlays();
+          refreshTrayMenu();
+        },
+        onLyricsGeometry: snapshot => {
+          for (const [mname, pos] of Object.entries(snapshot)) {
+            const win = lyricsWins.get(mname);
+            const mon = bridge.getDisplays().find(d => d.name === mname);
+            if (win && !win.isDestroyed() && mon) {
+              win.setBounds({
+                x: Math.trunc(mon.x + pos.x),
+                y: Math.trunc(mon.y + pos.y),
+                width: Math.trunc(pos.w),
+                height: Math.trunc(pos.h),
+              });
+            }
+          }
+        },
+        onIslandDrag: () => {
+          if (!islandWin || islandWin.isDestroyed()) return;
+          const styleSnapshot = currentWidgetStyle;
+          startWindowDrag(islandWin, clampIslandBounds, bounds => {
+            bridge.saveWidgetPos({ x: bounds.x, y: bounds.y }, styleSnapshot);
+          });
+        },
+        onIslandMoveDelta: (dx, dy) => {
+          if (!islandWin || islandWin.isDestroyed()) return;
+          const b = islandWin.getBounds();
+          const clamped = clampIslandBounds(b.x + dx, b.y + dy, b.width, b.height);
+          islandWin.setBounds(clamped);
+          bridge.saveWidgetPos({ x: clamped.x, y: clamped.y }, currentWidgetStyle);
+        },
+        onIslandSetPos: (x, y) => {
+          if (!islandWin || islandWin.isDestroyed()) return;
+          const b = islandWin.getBounds();
+          const clamped = clampIslandBounds(x, y, b.width, b.height);
+          islandWin.setBounds(clamped);
+          bridge.saveWidgetPos({ x: clamped.x, y: clamped.y }, currentWidgetStyle);
+        },
+        onSaveIslandPos: () => {
+          stopActiveDrag();
+          if (!islandWin || islandWin.isDestroyed()) return;
+          const b = islandWin.getBounds();
+          bridge.saveWidgetPos({ x: b.x, y: b.y }, currentWidgetStyle);
+        },
+        onResizeIsland: (w, h) => {
+          if (!islandWin || islandWin.isDestroyed()) return;
+          const b = islandWin.getBounds();
+          if (b.width === Math.trunc(w) && b.height === Math.trunc(h)) return;
+          islandWin.setBounds(clampIslandBounds(b.x, b.y, w, h));
+        },
+        onResetIsland: () => {
+          if (!islandWin || islandWin.isDestroyed()) return;
+          const b = islandWin.getBounds();
+          const pri = bridge.primaryMon;
+          const clamped = clampIslandBounds(
+            pri.x + Math.floor((pri.width - b.width) / 2),
+            pri.y + 14,
+            b.width,
+            b.height,
+          );
+          islandWin.setBounds(clamped);
+          bridge.saveWidgetPos({ x: clamped.x, y: clamped.y }, currentWidgetStyle);
+        },
+        onSetIslandMode: mode => {
+          const dims =
+            mode === 'settings' ? [540, 640] : mode === 'expanded' ? [480, 350] : getWidgetSize(currentWidgetStyle);
+          if (islandWin && !islandWin.isDestroyed()) {
+            const b = islandWin.getBounds();
+            islandWin.setBounds(clampIslandBounds(b.x, b.y, dims[0], dims[1]));
+          }
+          evalAllWindows(`window.setIslandMode && window.setIslandMode(${JSON.stringify(mode)});`);
+        },
+        getIslandPos: () => {
+          if (islandWin && !islandWin.isDestroyed()) {
+            const b = islandWin.getBounds();
+            return { x: b.x, y: b.y };
+          }
+          return bridge.loadWidgetPos(currentWidgetStyle);
+        },
+        onStartLyricsDrag: () => false, // Use Chromium LyricsDragShell screenX/screenY drag + move_lyrics
+        onStartLyricsResize: () => false,
+      },
+    });
+
+    bridge.setDisplays(displays);
+    bridge.initLyricsOverlays(displays);
+    await bridge.start();
+    logLine('INFO', `Bridge server listening on http://127.0.0.1:${PORT}`);
+
+    const refreshDisplays = () => {
+      const cur = collectDisplays();
+      bridge.setDisplays(cur);
+      bridge.initLyricsOverlays(cur);
+      syncOverlays();
+      refreshTrayMenu();
+    };
+    screen.on('display-added', refreshDisplays);
+    screen.on('display-removed', refreshDisplays);
+    screen.on('display-metrics-changed', refreshDisplays);
+
+    powerMonitor.on('lock-screen', () => {
+      screenLocked = true;
+      syncOverlays();
+    });
+    powerMonitor.on('unlock-screen', () => {
+      screenLocked = false;
+      syncOverlays();
+    });
+
+    const startInBackground = process.argv.includes('--background') || process.argv.includes('--minimized');
+    const iconPath = resolveIconPath();
+    const initSettings = bridge.loadMotionSettings();
+    currentWidgetStyle = String(initSettings.nowPlayingWidget || 'minimal_pill');
+    const [ww, wh] = getWidgetSize(currentWidgetStyle);
+    const savedPos = bridge.loadWidgetPos(currentWidgetStyle);
+    const islBounds = clampIslandBounds(savedPos.x, savedPos.y, ww, wh);
+    islandDesiredVisible = shouldShowIsland(currentWidgetStyle, false);
+
+    previewWin = new BrowserWindow({
+      title: 'Verse Studio & Live Preview',
+      width: 1060,
+      height: 700,
+      minWidth: 720,
+      minHeight: 520,
+      backgroundColor: '#0B0B10',
+      show: !startInBackground,
+      icon: iconPath || undefined,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    previewWin.setMenuBarVisibility(false);
+    previewWin.on('close', e => {
+      if (!isQuitting) {
+        e.preventDefault();
+        previewWin.hide();
+      }
+    });
+    previewWin.loadURL(buildViewUrl('preview')).catch(err => logLine('ERROR', `Preview URL failed: ${err}`));
+
+    islandWin = new BrowserWindow({
+      title: 'Verse Now Playing',
+      x: islBounds.x,
+      y: islBounds.y,
+      width: islBounds.width,
+      height: islBounds.height,
+      frame: false,
+      transparent: true,
+      hasShadow: false,
+      resizable: false,
+      maximizable: false,
+      minimizable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      focusable: true,
+      show: islandDesiredVisible,
+      backgroundColor: '#00000000',
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+      },
+    });
+    islandWin.setAlwaysOnTop(true, 'screen-saver');
+    islandWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    islandWin.loadURL(buildViewUrl('island')).catch(err => logLine('ERROR', `Island URL failed: ${err}`));
+
+    const trayImg = iconPath ? nativeImage.createFromPath(iconPath) : createTrayFallbackImage();
+    tray = new Tray(trayImg);
+    tray.setToolTip('Verse');
+    tray.setContextMenu(buildTrayMenu());
+    tray.on('double-click', () => openPreview());
+
+    syncOverlays();
+    watchTimer = setInterval(async () => {
+      if (isQuitting) return;
+      try {
+        const st = await ipcClient.getState();
+        const curPlaying = Boolean(st && st.track && st.track.playing);
+        const s = bridge.loadMotionSettings();
+        playbackPlaying = curPlaying;
+        updateKeepAwake(s.keepScreenAwake, curPlaying, screenLocked);
+
+        const curKey = JSON.stringify([
+          curPlaying,
+          screenLocked,
+          s.lyricsOverlayEnabled,
+          bridge.lyricsEditMode,
+          s.edgeGlowEnabled,
+          s.edgeGlowMode,
+          s.stageModeEnabled,
+          s.nowPlayingWidget,
+          s.monitorSelection,
+          s.enabledMonitors,
+        ]);
+        if (curKey !== lastWatchKey) {
+          lastWatchKey = curKey;
+          syncOverlays();
+          refreshTrayMenu();
+        }
+      } catch (err) {
+        logLine('WARN', `Watch tick error: ${err}`);
+      }
+    }, 250);
+  } catch (err) {
+    logLine('ERROR', `Fatal Electron startup error: ${err && err.stack ? err.stack : err}`);
+    await shutdownApp();
+  }
+});

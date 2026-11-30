@@ -76,9 +76,11 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const filterUid = useId().replace(/:/g, '');
   const canSvgRefract = enabled && supportsSvgBackdropRefraction();
+  const isElectronHost =
+    typeof navigator !== 'undefined' && /\bElectron\//i.test(navigator.userAgent || '');
   const isWindowsHost =
-    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
-  const isStandaloneGlass = enabled && variant === 'standalone' && !tintColor && !isWindowsHost;
+    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '') && !isElectronHost;
+  const isStandaloneGlass = enabled && variant === 'standalone' && !tintColor && !isWindowsHost && !isElectronHost;
   const [backdropVersion, setBackdropVersion] = useState(0);
   const [dragTick, setDragTick] = useState(0);
   const [displayedBackdropUrl, setDisplayedBackdropUrl] = useState<string | undefined>(undefined);
@@ -230,6 +232,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     : `blur(${blurPx}px) saturate(${Math.max(165, saturation)}%) brightness(106%)`;
   const defaultTint = isWindowsIslandWindow
     ? 'linear-gradient(155deg, rgb(24, 28, 40) 0%, rgb(15, 18, 28) 55%, rgb(28, 34, 48) 100%)'
+    : isElectronHost && variant === 'standalone'
+    ? 'linear-gradient(155deg, rgba(20, 24, 34, 0.78) 0%, rgba(11, 14, 22, 0.86) 55%, rgba(26, 32, 46, 0.74) 100%)'
     : 'linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(16, 22, 32, 0.10) 50%, rgba(255, 255, 255, 0.10) 100%)';
   const resolvedTint = isWindowsIslandWindow && tintColor
     ? 'linear-gradient(155deg, rgb(20, 22, 32) 0%, rgb(13, 15, 22) 100%)'

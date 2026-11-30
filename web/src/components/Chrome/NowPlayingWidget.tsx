@@ -169,7 +169,8 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
   const volume = typeof track.volume === 'number' ? track.volume : 1.0;
   const visible = isStandaloneWindow || contained || awake || hovered || isExpanded || isSettingsOpen || !track.playing;
   const useLiquidGlass = settings.islandLook !== 'black';
-  const isWindowsHost = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
+  const isElectronHost = typeof navigator !== 'undefined' && /\bElectron\//i.test(navigator.userAgent || '');
+  const isWindowsHost = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '') && !isElectronHost;
   const surfaceClass = useLiquidGlass
     ? ''
     : isStandaloneWindow

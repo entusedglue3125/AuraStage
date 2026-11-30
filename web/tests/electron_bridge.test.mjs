@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+const require = createRequire(import.meta.url);
+const {
+  BridgeServer,
+  clampLyricsGeometry,
+  computeResizedRect,
+  normalizeMotionSettings,
+} = require('../../windows/electron/bridge.js');
+const {
+  clampVolume,
+  discoverWindowsIpcPort,
+} = require('../../windows/electron/ipc-client.js');
+
+test('Electron bridge normalizes all 12 styles and clamps bounds cleanly', () => {
+  const s = normalizeMotionSettings({
+    style: 'branches',
+    edgeThickness: 999,
+    edgeBrightness: -5,
+    textScalePct: 200,
+    nowPlayingWidget: 'vinyl_corner',
+    pinnedStyles: ['branches', 'ship', 'invalid_style', 'ship'],
+  });
+  assert.equal(s.style, 'branches');
+  assert.equal(s.edgeThickness, 96);
+  assert.equal(s.edgeBrightness, 0);
+  assert.equal(s.textScalePct, 160);
+  assert.equal(s.nowPlayingWidget, 'vinyl_corner');
+  assert.deepEqual(s.pinnedStyles, ['branches', 'ship']);
+
+  const resized = computeResizedRect(100, 100, 600, 300, 'nw', -50, -50, 1920, 1080);
+  assert.equal(resized.x, 50);
+  assert.equal(resized.y, 50);
+  assert.equal(resized.w, 650);
+  assert.equal(resized.h, 350);
+
+  const clamped = clampLyricsGeometry(-5000, 5000, 100, 50, 1920, 1080);
+  assert.equal(clamped.w, 360);
+  assert.equal(clamped.h, 180);
+  assert.equal(clampVolume(1.5), 1.0);
+  assert.equal(clampVolume(-0.2), 0.0);
+});
+
+test('Electron bridge serves index token, enforces POST auth, and roundtrips settings', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aurastage-electron-test-'));
+  const distDir = path.join(tmpDir, 'dist');
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.writeFileSync(path.join(distDir, 'index.html'), '<html><head></head><body>OK</body></html>', 'utf8');
+  fs.writeFileSync(path.join(tmpDir, 'ipc.port'), '8799\n', 'utf8');
+  assert.equal(discoverWindowsIpcPort(8766, tmpDir), 8799);
+
+  const mockIpc = {
+    getState: async () => ({ track: { title: 'Test', artist: 'Artist', playing: true, duration: 180, position: 12 } }),
+    getLyrics: async () => ({ raw_lrc: '[00:01.00]Hello', lyrics_sync_mode: 'line_sync' }),
+    getBeat: async () => ({ amplitude: 0.4, bass: 0.5, active_capture: true }),
+    getDiagnostics: async () => ({ player_connected: true, lyrics_sync_mode: 'line_sync', audio_capture_active: true }),
+    getWeather: async () => null,
+    saveSettings: async () => true,
+    playerAction: async () => true,
+    seek: async () => true,
+    seekDelta: async () => true,
+    setVolume: async () => true,
+  };
+
+  let lastSettings = null;
+  const server = new BridgeServer({
+    port: 0,
+    distDir,
+    configDir: tmpDir,
+    ipc: mockIpc,
+    handlers: {
+      onSettingsChange: s => {
+        lastSettings = s;
+      },
+    },
+  });
+  await server.start();
+  const actualPort = server.server.address().port;
+  try {
+    const htmlRes = await fetch(`http://127.0.0.1:${actualPort}/index.html?view=lyrics`);
+    assert.equal(htmlRes.status, 200);
+    const htmlText = await htmlRes.text();
+    assert.ok(htmlText.includes(server.bridgeToken));
+
+    const unauth = await fetch(`http://127.0.0.1:${actualPort}/api/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${actualPort}` },
+      body: JSON.stringify({ action: 'save_settings', payload: { style: 'ship' } }),
+    });
+    assert.equal(unauth.status, 401);
+
+    const auth = await fetch(`http://127.0.0.1:${actualPort}/api/command`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: `http://127.0.0.1:${actualPort}`,
+        'X-Aura-Token': server.bridgeToken,
+      },
+      body: JSON.stringify({ action: 'save_settings', payload: { style: 'ship' } }),
+    });
+    assert.equal(auth.status, 200);
+    assert.equal(lastSettings?.style, 'ship');
+
+    const stateRes = await fetch(`http://127.0.0.1:${actualPort}/api/state`);
+    const stateJson = await stateRes.json();
+    assert.equal(stateJson.track.title, 'Test');
+    assert.equal(stateJson.settings.style, 'ship');
+  } finally {
+    await server.stop();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

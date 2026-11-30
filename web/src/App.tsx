@@ -343,8 +343,10 @@ export const App: React.FC = () => {
 
   const syncedTimeMs = applySyncOffsetMs(track.position * 1000, settings.syncOffsetMs ?? 0);
   const islandMainRef = useRef<HTMLElement | null>(null);
+  const isElectronHost =
+    typeof navigator !== 'undefined' && /\bElectron\//i.test(navigator.userAgent || '');
   const isWindowsOverlay =
-    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '');
+    typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '') && !isElectronHost;
   const overlayBgClass = 'bg-transparent';
   const overlayBgStyle = undefined;
 

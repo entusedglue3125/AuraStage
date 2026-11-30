@@ -1,0 +1,14 @@
+{
+  "name": "aurastage-desktop",
+  "version": "1.1.1",
+  "description": "Verse Desktop Stage & Lyrics (Windows Electron Shell)",
+  "main": "main.js",
+  "private": true,
+  "dependencies": {
+    "js-yaml": "^4.1.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.4.1",
+    "electron": "^35.1.5"
+  }
+}

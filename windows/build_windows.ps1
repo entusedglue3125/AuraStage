@@ -1,7 +1,6 @@
 <#
 .SYNOPSIS
-Builds the portable AuraStage Windows bundle and GUI installer (AuraStage-Setup-x64.exe)
-with bundled runtime prerequisites (WebView2 Runtime + VC++ 2015-2022 x64).
+Builds the portable Electron-based AuraStage Windows bundle and GUI installer (AuraStage-Setup-x64.exe).
 #>
 [CmdletBinding()]
 param(
@@ -18,24 +17,15 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     $OutputDir = Join-Path $RepoRoot "windows\dist"
 }
 
-Write-Host "==> Building AuraStage for Windows..." -ForegroundColor Cyan
+Write-Host "==> Building Verse (Electron + Rust) for Windows..." -ForegroundColor Cyan
 Write-Host "Repo root : $RepoRoot"
 Write-Host "Output dir: $OutputDir"
 
-# Verify toolchain prerequisites (Python >= 3.11, Node >= 20)
-$PyVer = python -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
-if (-not $PyVer) { throw "Python 3.11+ is required on PATH." }
-$PyParts = $PyVer.Split('.')
-if ([int]$PyParts[0] -lt 3 -or ([int]$PyParts[0] -eq 3 -and [int]$PyParts[1] -lt 11)) {
-    throw "Python 3.11+ is required (found $PyVer)."
-}
-if (-not $SkipWebBuild) {
-    $NodeVer = (node -v) 2>$null
-    if (-not $NodeVer) { throw "Node.js 20+ is required on PATH." }
-    $NodeMajor = [int]($NodeVer.TrimStart('v').Split('.')[0])
-    if ($NodeMajor -lt 20) {
-        throw "Node.js 20+ is required (found $NodeVer)."
-    }
+$NodeVer = (node -v) 2>$null
+if (-not $NodeVer) { throw "Node.js 20+ is required on PATH." }
+$NodeMajor = [int]($NodeVer.TrimStart('v').Split('.')[0])
+if ($NodeMajor -lt 20) {
+    throw "Node.js 20+ is required (found $NodeVer)."
 }
 
 if (-not $SkipWebBuild) {
@@ -59,15 +49,6 @@ if (-not $SkipRustBuild) {
     }
 }
 
-Write-Host "`n[3/5] Installing Python Windows dependencies..." -ForegroundColor Yellow
-python -m pip install --upgrade pip
-python -m pip install -r (Join-Path $PSScriptRoot "requirements.txt")
-
-Write-Host "`n[4/5] Packaging AuraStage.exe with PyInstaller..." -ForegroundColor Yellow
-$WorkDir = Join-Path $PSScriptRoot "build"
-$SpecDir = Join-Path $PSScriptRoot "spec"
-New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-
 $WebDist = Join-Path $RepoRoot "web\dist"
 if (-not (Test-Path $WebDist)) {
     throw "web\dist not found at $WebDist. Run without -SkipWebBuild first."
@@ -78,58 +59,58 @@ if (-not (Test-Path $DaemonExe)) {
     throw "aurastaged.exe not found at $DaemonExe. Run without -SkipRustBuild first."
 }
 
-$AddDataWeb = "$WebDist;web/dist"
-$AddDataUi = "$(Join-Path $RepoRoot 'ui');ui"
-$IconPath = Join-Path $PSScriptRoot "aurastage.ico"
-$AssetsDir = Join-Path $RepoRoot "assets"
-
-$PyInstallerArgs = @(
-    "--noconfirm",
-    "--clean",
-    "--windowed",
-    "--onedir",
-    "--name", "AuraStage",
-    "--distpath", $OutputDir,
-    "--workpath", $WorkDir,
-    "--specpath", $SpecDir,
-    "--paths", $RepoRoot,
-    "--add-data", $AddDataWeb,
-    "--add-data", $AddDataUi
-)
-if (Test-Path $AssetsDir) {
-    $PyInstallerArgs += @("--add-data", "$AssetsDir;assets")
+$ElectronDir = Join-Path $PSScriptRoot "electron"
+Write-Host "`n[3/5] Installing Electron shell dependencies..." -ForegroundColor Yellow
+Push-Location $ElectronDir
+try {
+    npm install --no-audit --no-fund
+} finally {
+    Pop-Location
 }
-if (Test-Path $IconPath) {
-    $PyInstallerArgs += @("--icon", $IconPath)
-}
-$PyInstallerArgs += @(
-    "--hidden-import", "webview",
-    "--hidden-import", "webview.platforms.winforms",
-    "--hidden-import", "webview.platforms.edgechromium",
-    "--hidden-import", "clr",
-    "--hidden-import", "clr_loader",
-    "--hidden-import", "pythonnet",
-    "--hidden-import", "bottle",
-    "--hidden-import", "proxy_tools",
-    "--hidden-import", "yaml",
-    "--hidden-import", "pystray",
-    "--hidden-import", "PIL.Image",
-    "--hidden-import", "PIL.ImageDraw",
-    "--hidden-import", "ui.win_aurastage",
-    "--hidden-import", "ui.win32_compositor",
-    "--hidden-import", "ui.win32_layered",
-    "--hidden-import", "ui.win32_edge_glow",
-    "--hidden-import", "ui.win32_lyrics",
-    "--hidden-import", "ui.tray_sni",
-    "--hidden-import", "ui.bridge_server",
-    "--hidden-import", "ui.compositor",
-    "--hidden-import", "ui.ipc_client",
-    (Join-Path $RepoRoot "ui\aurastage.py")
-)
 
-python -m PyInstaller @PyInstallerArgs
-
+Write-Host "`n[4/5] Packaging Electron AuraStage.exe..." -ForegroundColor Yellow
+New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 $BundleDir = Join-Path $OutputDir "AuraStage"
+$PackagedRaw = Join-Path $OutputDir "AuraStage-win32-x64"
+if (Test-Path $BundleDir) { Remove-Item -Recurse -Force $BundleDir }
+if (Test-Path $PackagedRaw) { Remove-Item -Recurse -Force $PackagedRaw }
+
+$IconPath = Join-Path $PSScriptRoot "verse.ico"
+if (-not (Test-Path $IconPath)) {
+    $IconPath = Join-Path $PSScriptRoot "aurastage.ico"
+}
+
+Push-Location $ElectronDir
+try {
+    npx --no-install electron-packager . AuraStage --platform=win32 --arch=x64 --icon="$IconPath" --out="$OutputDir" --overwrite --prune=true
+    if ($LASTEXITCODE -ne 0) {
+        throw "electron-packager exited with code $LASTEXITCODE"
+    }
+} finally {
+    Pop-Location
+}
+
+if (-not (Test-Path $PackagedRaw)) {
+    throw "Expected packaged output at $PackagedRaw"
+}
+Move-Item -Path $PackagedRaw -Destination $BundleDir
+
+$ResourcesDir = Join-Path $BundleDir "resources"
+$TargetWebDist = Join-Path $ResourcesDir "web\dist"
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TargetWebDist) | Out-Null
+Copy-Item -Recurse -Force $WebDist $TargetWebDist
+
+if (Test-Path $IconPath) {
+    Copy-Item -Force $IconPath (Join-Path $ResourcesDir "verse.ico")
+}
+
+$AssetsSounds = Join-Path $RepoRoot "assets\sounds"
+if (Test-Path $AssetsSounds) {
+    $TargetSounds = Join-Path $ResourcesDir "assets\sounds"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TargetSounds) | Out-Null
+    Copy-Item -Recurse -Force $AssetsSounds $TargetSounds
+}
+
 Copy-Item -Force $DaemonExe (Join-Path $BundleDir "aurastaged.exe")
 
 Write-Host "`nPortable bundle ready: $BundleDir\AuraStage.exe" -ForegroundColor Green
@@ -137,22 +118,15 @@ Write-Host "`nPortable bundle ready: $BundleDir\AuraStage.exe" -ForegroundColor 
 if (-not $SkipInstaller) {
     $PrereqsDir = Join-Path $PSScriptRoot "prereqs"
     if (-not $SkipPrereqs) {
-        Write-Host "`n[5/6] Downloading Microsoft prerequisite installers into $PrereqsDir..." -ForegroundColor Yellow
+        Write-Host "`n[5/6] Downloading VC++ x64 redistributable into $PrereqsDir..." -ForegroundColor Yellow
         New-Item -ItemType Directory -Force -Path $PrereqsDir | Out-Null
 
-        $PrereqUrls = @{
-            "MicrosoftEdgeWebView2Setup.exe" = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
-            "vc_redist.x64.exe"              = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
-        }
-
-        foreach ($Name in $PrereqUrls.Keys) {
-            $Target = Join-Path $PrereqsDir $Name
-            if (-not (Test-Path $Target) -or ((Get-Item $Target).Length -lt 102400)) {
-                Write-Host "  Fetching $Name..."
-                Invoke-WebRequest -Uri $PrereqUrls[$Name] -OutFile $Target -UseBasicParsing
-            } else {
-                Write-Host "  Using cached $Name"
-            }
+        $VcTarget = Join-Path $PrereqsDir "vc_redist.x64.exe"
+        if (-not (Test-Path $VcTarget) -or ((Get-Item $VcTarget).Length -lt 102400)) {
+            Write-Host "  Fetching vc_redist.x64.exe..."
+            Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" -OutFile $VcTarget -UseBasicParsing
+        } else {
+            Write-Host "  Using cached vc_redist.x64.exe"
         }
     }
 
