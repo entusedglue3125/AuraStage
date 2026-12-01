@@ -20,14 +20,14 @@ const RESIZE_HANDLES: ReadonlyArray<{
   className: string;
   cursor: string;
 }> = [
-  { edge: 'n', className: 'top-0 left-4 right-4 h-2.5', cursor: 'ns-resize' },
-  { edge: 's', className: 'bottom-0 left-4 right-4 h-2.5', cursor: 'ns-resize' },
-  { edge: 'w', className: 'left-0 top-4 bottom-4 w-2.5', cursor: 'ew-resize' },
-  { edge: 'e', className: 'right-0 top-4 bottom-4 w-2.5', cursor: 'ew-resize' },
-  { edge: 'nw', className: 'top-0 left-0 w-4 h-4', cursor: 'nwse-resize' },
-  { edge: 'ne', className: 'top-0 right-0 w-4 h-4', cursor: 'nesw-resize' },
-  { edge: 'sw', className: 'bottom-0 left-0 w-4 h-4', cursor: 'nesw-resize' },
-  { edge: 'se', className: 'bottom-0 right-0 w-4 h-4', cursor: 'nwse-resize' },
+  { edge: 'n', className: 'top-0 left-5 right-5 h-3.5', cursor: 'ns-resize' },
+  { edge: 's', className: 'bottom-0 left-5 right-5 h-3.5', cursor: 'ns-resize' },
+  { edge: 'w', className: 'left-0 top-5 bottom-5 w-3.5', cursor: 'ew-resize' },
+  { edge: 'e', className: 'right-0 top-5 bottom-5 w-3.5', cursor: 'ew-resize' },
+  { edge: 'nw', className: 'top-0 left-0 w-6 h-6', cursor: 'nwse-resize' },
+  { edge: 'ne', className: 'top-0 right-0 w-6 h-6', cursor: 'nesw-resize' },
+  { edge: 'sw', className: 'bottom-0 left-0 w-6 h-6', cursor: 'nesw-resize' },
+  { edge: 'se', className: 'bottom-0 right-0 w-6 h-6', cursor: 'nwse-resize' },
 ];
 
 const PRESETS: ReadonlyArray<{ id: LyricsPresetSize; label: string }> = [
@@ -77,6 +77,7 @@ export const LyricsDragShell: React.FC<LyricsDragShellProps> = ({
       let lastX = e.screenX;
       let lastY = e.screenY;
       let fallbackActive = false;
+      let nativeStarted = false;
 
       const onMove = (ev: MouseEvent) => {
         if (!fallbackActive) return;
@@ -92,7 +93,7 @@ export const LyricsDragShell: React.FC<LyricsDragShellProps> = ({
       const finish = () => {
         cancelled = true;
         setIsDragging(false);
-        if (fallbackActive) {
+        if (nativeStarted || fallbackActive) {
           ipcService.saveLyricsPos();
         }
         window.removeEventListener('mousemove', onMove);
@@ -107,7 +108,13 @@ export const LyricsDragShell: React.FC<LyricsDragShellProps> = ({
       cleanupRef.current = finish;
 
       ipcService.startLyricsDrag(monitorName).then(started => {
-        if (!started && !cancelled) {
+        if (cancelled) {
+          if (started) ipcService.saveLyricsPos();
+          return;
+        }
+        if (started) {
+          nativeStarted = true;
+        } else {
           fallbackActive = true;
         }
       });
@@ -124,9 +131,12 @@ export const LyricsDragShell: React.FC<LyricsDragShellProps> = ({
       let cancelled = false;
       const startX = e.screenX;
       const startY = e.screenY;
+      const startWinX = window.screenX;
+      const startWinY = window.screenY;
       const startW = window.innerWidth;
       const startH = window.innerHeight;
       let fallbackActive = false;
+      let nativeStarted = false;
 
       const onMove = (ev: MouseEvent) => {
         if (!fallbackActive) return;
@@ -142,12 +152,14 @@ export const LyricsDragShell: React.FC<LyricsDragShellProps> = ({
           : edge.includes('n')
             ? Math.max(MIN_H, startH - dy)
             : startH;
-        ipcService.resizeLyrics(nextW, nextH, undefined, undefined, monitorName);
+        const nextX = edge.includes('w') ? startWinX + (startW - nextW) : undefined;
+        const nextY = edge.includes('n') ? startWinY + (startH - nextH) : undefined;
+        ipcService.resizeLyrics(nextW, nextH, nextX, nextY, monitorName);
       };
 
       const finish = () => {
         cancelled = true;
-        if (fallbackActive) {
+        if (nativeStarted || fallbackActive) {
           ipcService.saveLyricsPos();
         }
         window.removeEventListener('mousemove', onMove);
@@ -162,7 +174,13 @@ export const LyricsDragShell: React.FC<LyricsDragShellProps> = ({
       cleanupRef.current = finish;
 
       ipcService.startLyricsResize(edge, monitorName).then(started => {
-        if (!started && !cancelled) {
+        if (cancelled) {
+          if (started) ipcService.saveLyricsPos();
+          return;
+        }
+        if (started) {
+          nativeStarted = true;
+        } else {
           fallbackActive = true;
         }
       });

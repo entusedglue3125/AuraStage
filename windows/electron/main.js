@@ -4,7 +4,7 @@ const { app, BrowserWindow, Menu, Tray, nativeImage, powerMonitor, powerSaveBloc
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { BridgeServer, PORT, getWidgetSize } = require('./bridge');
+const { BridgeServer, PORT, clampLyricsGeometry, computeResizedRect, getWidgetSize } = require('./bridge');
 const { AuraStageIpcClient, defaultConfigDir } = require('./ipc-client');
 
 // Smooth 60/120fps overlay animation even when Chrome/Spotify/Games have focus.
@@ -127,7 +127,7 @@ function buildViewUrl(view, monName = null) {
 }
 
 function createTrayFallbackImage() {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#0E111A"/><circle cx="16" cy="16" r="10" fill="none" stroke="#FF5500" stroke-width="3"/><circle cx="16" cy="16" r="4" fill="#42D3FF"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none"><rect x="1" y="1" width="30" height="30" rx="8" fill="#0B0B10" stroke="rgba(255,255,255,0.22)"/><circle cx="16" cy="16" r="10.5" stroke="#F6F7F9" stroke-width="0.9"/><path d="M17 5.6 A10.5 10.5 0 1 0 21.4 25.1 C19.6 25.9 17.8 25.2 16.4 23.7 C15.1 22.4 14 21.1 12.2 20.5 C9.9 19.8 8.6 17.4 8.7 14.4 C8.8 10.4 12.1 6.5 17 5.6 Z" fill="#F6F7F9"/><polygon points="13.4,9.2 14.7,9.2 16.6,14.1 18.5,9.2 19.8,9.2 17.1,15.6 16.1,15.6" fill="#F6F7F9"/></svg>`;
   return nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
 }
 
@@ -177,20 +177,11 @@ function clampIslandBounds(x, y, w, h) {
 function setIslandBounds(x, y, w, h) {
   if (!islandWin || islandWin.isDestroyed()) return null;
   const clamped = clampIslandBounds(x, y, w, h);
-  try {
-    // On Windows Electron, resizing a frameless `resizable: false` BrowserWindow can be ignored
-    // or clamped unless temporarily unlocked around `setBounds`.
-    if (!islandWin.isResizable()) islandWin.setResizable(true);
-    islandWin.setMinimumSize(1, 1);
-    islandWin.setMaximumSize(0, 0);
-  } catch {
-    // ignore
-  }
   islandWin.setBounds(clamped);
-  try {
-    islandWin.setResizable(false);
-  } catch {
-    // ignore
+  const actual = islandWin.getBounds();
+  if (Math.abs(actual.width - clamped.width) > 2 || Math.abs(actual.height - clamped.height) > 2) {
+    islandWin.setSize(clamped.width, clamped.height);
+    islandWin.setPosition(clamped.x, clamped.y);
   }
   if (islandDesiredVisible && !islandWin.isVisible()) {
     islandWin.showInactive();
@@ -229,6 +220,54 @@ function startWindowDrag(win, clampFn, onFinish) {
       curBounds = clamped;
       win.setBounds(curBounds);
       onFinish?.(curBounds, false);
+    }
+  }, 8);
+  return true;
+}
+
+function resolveLyricsTargetMonitor(monName) {
+  const overlays = bridge.lyricsOverlays || {};
+  if (monName && overlays[monName]) return monName;
+  const keys = Object.keys(overlays);
+  return keys.length > 0 ? keys[0] : null;
+}
+
+function startLyricsInteract(mode, edge, monName) {
+  stopActiveDrag();
+  const targetMon = resolveLyricsTargetMonitor(monName);
+  if (!targetMon) return false;
+  const win = lyricsWins.get(targetMon);
+  const entry = bridge.lyricsOverlays[targetMon];
+  const mon = bridge.getDisplays().find(d => d.name === targetMon) || bridge.primaryMon;
+  if (!win || win.isDestroyed() || !entry || !mon) return false;
+
+  const orig = { ...entry };
+  const startCursor = screen.getCursorScreenPoint();
+  let curRect = { x: orig.x, y: orig.y, w: orig.w, h: orig.h };
+  const startedAt = Date.now();
+
+  activeDragInterval = setInterval(() => {
+    if (!win || win.isDestroyed() || Date.now() - startedAt > 20000) {
+      stopActiveDrag();
+      return;
+    }
+    const cursor = screen.getCursorScreenPoint();
+    const dx = cursor.x - startCursor.x;
+    const dy = cursor.y - startCursor.y;
+    const next =
+      mode === 'resize'
+        ? computeResizedRect(orig.x, orig.y, orig.w, orig.h, edge, dx, dy, orig.orig_w, orig.orig_h)
+        : clampLyricsGeometry(orig.x + dx, orig.y + dy, orig.w, orig.h, orig.orig_w, orig.orig_h);
+
+    if (next.x !== curRect.x || next.y !== curRect.y || next.w !== curRect.w || next.h !== curRect.h) {
+      curRect = next;
+      win.setBounds({
+        x: Math.trunc(mon.x + next.x),
+        y: Math.trunc(mon.y + next.y),
+        width: Math.trunc(next.w),
+        height: Math.trunc(next.h),
+      });
+      bridge.updateLyricsOverlayGeometry(targetMon, next, false);
     }
   }, 8);
   return true;
@@ -275,14 +314,18 @@ function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTo
     return existing;
   }
   const win = new BrowserWindow({
+    title: '',
     x: bounds.x,
     y: bounds.y,
     width: bounds.width,
     height: bounds.height,
     frame: false,
+    thickFrame: false,
     transparent,
     hasShadow: false,
-    resizable: false,
+    roundedCorners: false,
+    autoHideMenuBar: true,
+    resizable: Boolean(transparent),
     maximizable: false,
     minimizable: false,
     skipTaskbar: true,
@@ -296,9 +339,12 @@ function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTo
       backgroundThrottling: false,
     },
   });
+  win.setMenuBarVisibility(false);
   if (alwaysOnTop) {
     win.setAlwaysOnTop(true, 'screen-saver');
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    if (process.platform !== 'win32') {
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    }
   }
   win.setIgnoreMouseEvents(Boolean(clickThrough), { forward: false });
   win.loadURL(buildViewUrl(kind, mon.name)).catch(err => logLine('ERROR', `Failed loading ${kind}:${mon.name}: ${err}`));
@@ -367,7 +413,10 @@ function syncOverlays() {
         win.setBounds(targetBounds);
       }
       win.setIgnoreMouseEvents(!editMode, { forward: false });
-      win.setFocusable(Boolean(editMode));
+      const wantFocus = Boolean(editMode);
+      if (typeof win.isFocusable !== 'function' || win.isFocusable() !== wantFocus) {
+        win.setFocusable(wantFocus);
+      }
       win.setAlwaysOnTop(true, 'screen-saver');
       if (!win.isVisible()) win.showInactive();
     } else {
@@ -585,34 +634,56 @@ async function shutdownApp() {
     tray.destroy();
     tray = null;
   }
+  // Destroy all Electron windows immediately so UI closes without waiting for HTTP keep-alive sockets.
+  for (const w of [previewWin, islandWin, ...lyricsWins.values(), ...edgeWins.values(), ...stageWins.values()]) {
+    if (w && !w.isDestroyed()) {
+      try {
+        w.destroy();
+      } catch {
+        // ignore
+      }
+    }
+  }
   if (daemonProc) {
+    const pid = daemonProc.pid;
     try {
       daemonProc.stdin?.end();
     } catch {
       // ignore
     }
-    setTimeout(() => {
+    try {
+      daemonProc.kill();
+    } catch {
+      // ignore
+    }
+    if (process.platform === 'win32' && pid) {
       try {
-        daemonProc?.kill();
+        spawn('taskkill', ['/F', '/T', '/PID', String(pid)], {
+          windowsHide: true,
+          detached: true,
+          stdio: 'ignore',
+        }).unref();
       } catch {
         // ignore
       }
-    }, 300);
+    }
+    daemonProc = null;
   }
   if (bridge) {
     try {
-      await bridge.stop();
+      await Promise.race([bridge.stop(), new Promise(r => setTimeout(r, 120))]);
     } catch {
       // ignore
     }
   }
-  for (const w of [previewWin, islandWin, ...lyricsWins.values(), ...edgeWins.values(), ...stageWins.values()]) {
-    if (w && !w.isDestroyed()) {
-      w.destroy();
-    }
-  }
   app.exit(0);
 }
+
+app.on('before-quit', () => {
+  if (!isQuitting) {
+    shutdownApp().catch(() => {});
+  }
+});
 
 app.on('window-all-closed', e => {
   e.preventDefault();
@@ -745,8 +816,9 @@ app.whenReady().then(async () => {
           }
           return bridge.loadWidgetPos(currentWidgetStyle);
         },
-        onStartLyricsDrag: () => false, // Use Chromium LyricsDragShell screenX/screenY drag + move_lyrics
-        onStartLyricsResize: () => false,
+        onStartLyricsDrag: mon => startLyricsInteract('drag', '', mon),
+        onStartLyricsResize: (edge, mon) => startLyricsInteract('resize', edge, mon),
+        onSaveLyricsPos: () => stopActiveDrag(),
       },
     });
 
@@ -808,21 +880,24 @@ app.whenReady().then(async () => {
     previewWin.loadURL(buildViewUrl('preview')).catch(err => logLine('ERROR', `Preview URL failed: ${err}`));
 
     islandWin = new BrowserWindow({
-      title: 'Verse Now Playing',
+      title: '',
       x: islBounds.x,
       y: islBounds.y,
       width: islBounds.width,
       height: islBounds.height,
       frame: false,
+      thickFrame: false,
       transparent: true,
       hasShadow: false,
-      resizable: false,
+      roundedCorners: false,
+      autoHideMenuBar: true,
+      resizable: true,
       maximizable: false,
       minimizable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
       focusable: true,
-      show: islandDesiredVisible,
+      show: false,
       backgroundColor: '#00000000',
       webPreferences: {
         contextIsolation: true,
@@ -830,8 +905,17 @@ app.whenReady().then(async () => {
         backgroundThrottling: false,
       },
     });
+    islandWin.setMenuBarVisibility(false);
     islandWin.setAlwaysOnTop(true, 'screen-saver');
-    islandWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    if (process.platform !== 'win32') {
+      islandWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    }
+    islandWin.once('ready-to-show', () => {
+      if (!isQuitting && islandDesiredVisible && islandWin && !islandWin.isDestroyed()) {
+        islandWin.showInactive();
+        islandWin.setAlwaysOnTop(true, 'screen-saver');
+      }
+    });
     islandWin.loadURL(buildViewUrl('island')).catch(err => logLine('ERROR', `Island URL failed: ${err}`));
 
     const trayImg = iconPath ? nativeImage.createFromPath(iconPath) : createTrayFallbackImage();

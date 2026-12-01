@@ -81,6 +81,7 @@ class AuraStageIPCService {
   private liveBeatFrame: { bass: number; mid: number; treble: number; beat_env: number; amplitude: number; active_capture: boolean } | null = null;
   private beatFetchInFlight = false;
   private lastVolumeDragTs = 0;
+  private lastVolumeSentTs = 0;
   private volumeTimerId: number | null = null;
 
   private readonly viewParam =
@@ -556,20 +557,25 @@ class AuraStageIPCService {
 
   public setVolume(volume: number): void {
     const clamped = clampVolumeLevel(volume);
-    this.lastVolumeDragTs = Date.now();
+    const now = Date.now();
+    this.lastVolumeDragTs = now;
     this.currentTrack.volume = clamped;
     this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
     if (this.volumeTimerId !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.volumeTimerId);
+      this.volumeTimerId = null;
     }
-    if (typeof window !== 'undefined') {
-      this.volumeTimerId = window.setTimeout(() => {
-        this.volumeTimerId = null;
-        this.sendHttpCommand('set_volume', clamped);
-      }, 45);
-    } else {
+    if (typeof window === 'undefined' || now - this.lastVolumeSentTs >= 25) {
+      this.lastVolumeSentTs = now;
       this.sendHttpCommand('set_volume', clamped);
+      return;
     }
+    const waitMs = Math.max(8, 25 - (now - this.lastVolumeSentTs));
+    this.volumeTimerId = window.setTimeout(() => {
+      this.volumeTimerId = null;
+      this.lastVolumeSentTs = Date.now();
+      this.sendHttpCommand('set_volume', clamped);
+    }, waitMs);
   }
 
   public onSettingsChange(cb: SettingsCallback): () => void {

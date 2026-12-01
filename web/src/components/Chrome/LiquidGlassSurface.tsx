@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ipcService } from '../../services/ipc';
+import { WebGLLiquidGlassRenderer } from './WebGLLiquidGlass';
 
 export interface LiquidGlassSurfaceProps {
   children: React.ReactNode;
@@ -74,16 +75,41 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   onClick,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const glRendererRef = useRef<WebGLLiquidGlassRenderer | null>(null);
+  const glRenderFnRef = useRef<(() => void) | null>(null);
+  const pointerStateRef = useRef({
+    x: 0.5,
+    y: 0.25,
+    targetX: 0.5,
+    targetY: 0.25,
+    hover: 0,
+    targetHover: 0,
+  });
+  const rectRef = useRef<{ left: number; top: number; width: number; height: number }>({
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+  });
   const filterUid = useId().replace(/:/g, '');
   const canSvgRefract = enabled && supportsSvgBackdropRefraction();
   const isElectronHost =
     typeof navigator !== 'undefined' && /\bElectron\//i.test(navigator.userAgent || '');
   const isWindowsHost =
     typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent || '') && !isElectronHost;
+  const isWindowsIslandWindow =
+    isWindowsHost &&
+    (variant === 'standalone' ||
+      (typeof window !== 'undefined' && /[?&]view=island(?:&|$)/.test(window.location.search)));
   const isStandaloneGlass = enabled && variant === 'standalone' && !tintColor && !isWindowsHost && !isElectronHost;
+  const useWebGLGlass = enabled && !isReducedMotionPreferred() && !isWindowsIslandWindow && (!tintColor);
   const [backdropVersion, setBackdropVersion] = useState(0);
-  const [dragTick, setDragTick] = useState(0);
+  const [postDragSeq, setPostDragSeq] = useState(0);
+  const wasDraggingRef = useRef(false);
   const [displayedBackdropUrl, setDisplayedBackdropUrl] = useState<string | undefined>(undefined);
+  const [webglHasBackdrop, setWebglHasBackdrop] = useState(false);
+  const [webglReady, setWebglReady] = useState(false);
   const [backdropRect, setBackdropRect] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
 
   useEffect(() => {
@@ -91,40 +117,195 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     return ipcService.onBackdropChange(v => setBackdropVersion(v));
   }, [isStandaloneGlass]);
 
-  useEffect(() => {
-    if (!isStandaloneGlass || !isDragging) return;
-    const id = window.setInterval(() => setDragTick(Date.now()), 80);
-    return () => window.clearInterval(id);
-  }, [isStandaloneGlass, isDragging]);
-
   const bridgeOrigin =
     typeof window !== 'undefined' &&
     window.location.hostname === '127.0.0.1' &&
     window.location.port
       ? window.location.origin
       : 'http://127.0.0.1:8765';
-  const targetBackdropUrl = isStandaloneGlass
-    ? `${bridgeOrigin}/api/backdrop?v=${backdropVersion}${isDragging ? `&d=${dragTick}` : ''}`
-    : undefined;
+  const rawParam = useWebGLGlass ? 'mode=raw&' : '';
 
-  // Preload next backdrop offscreen before swapping CSS backgroundImage so WebKitGTK never flashes transparent
+  // Sequential rAF-paced backdrop loader during drag: zero aborted decodes, no React re-renders per frame
+  useEffect(() => {
+    if (!isStandaloneGlass) {
+      wasDraggingRef.current = false;
+      return;
+    }
+    if (!isDragging) {
+      if (wasDraggingRef.current) {
+        wasDraggingRef.current = false;
+        setPostDragSeq(s => s + 1);
+        const settleId = window.setTimeout(() => setPostDragSeq(s => s + 1), 45);
+        return () => window.clearTimeout(settleId);
+      }
+      return;
+    }
+
+    wasDraggingRef.current = true;
+    let cancelled = false;
+    let rafId: number | null = null;
+    let frameSeq = 0;
+
+    const loadNextFrame = () => {
+      if (cancelled) return;
+      const url = `${bridgeOrigin}/api/backdrop?${rawParam}drag=${Date.now()}_${++frameSeq}`;
+      const loader = new window.Image();
+      loader.crossOrigin = 'anonymous';
+      const scheduleNext = () => {
+        if (cancelled) return;
+        rafId = window.requestAnimationFrame(loadNextFrame);
+      };
+      loader.onload = () => {
+        if (cancelled) return;
+        const renderer = glRendererRef.current;
+        if (renderer && renderer.isReady()) {
+          if (renderer.uploadBackdropImage(loader)) {
+            setWebglHasBackdrop(true);
+            glRenderFnRef.current?.();
+          }
+        } else {
+          setDisplayedBackdropUrl(url);
+        }
+        scheduleNext();
+      };
+      loader.onerror = scheduleNext;
+      loader.src = url;
+    };
+
+    loadNextFrame();
+    return () => {
+      cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [isStandaloneGlass, isDragging, bridgeOrigin, rawParam]);
+
+  const targetBackdropUrl =
+    isStandaloneGlass && !isDragging
+      ? `${bridgeOrigin}/api/backdrop?${rawParam}v=${backdropVersion}${postDragSeq > 0 ? `&p=${postDragSeq}` : ''}`
+      : undefined;
+
+  // Preload next idle backdrop offscreen before swapping CSS/WebGL texture so WebKitGTK never flashes transparent
   useEffect(() => {
     if (!targetBackdropUrl) {
-      setDisplayedBackdropUrl(undefined);
+      if (!isStandaloneGlass) {
+        setDisplayedBackdropUrl(undefined);
+        setWebglHasBackdrop(false);
+      }
       return;
     }
     let cancelled = false;
     const loader = new window.Image();
+    loader.crossOrigin = 'anonymous';
     loader.onload = () => {
-      if (!cancelled) {
-        setDisplayedBackdropUrl(targetBackdropUrl);
+      if (cancelled) return;
+      const renderer = glRendererRef.current;
+      if (renderer && renderer.isReady()) {
+        if (renderer.uploadBackdropImage(loader)) {
+          setWebglHasBackdrop(true);
+          glRenderFnRef.current?.();
+        }
       }
+      setDisplayedBackdropUrl(targetBackdropUrl);
     };
     loader.src = targetBackdropUrl;
     return () => {
       cancelled = true;
     };
   }, [targetBackdropUrl]);
+
+  // Initialize & drive WebGL Liquid Glass shader + FBO blur pipeline
+  useEffect(() => {
+    if (!useWebGLGlass) {
+      setWebglReady(false);
+      setWebglHasBackdrop(false);
+      return;
+    }
+    const canvas = glCanvasRef.current;
+    if (!canvas) return;
+    const renderer = new WebGLLiquidGlassRenderer(canvas);
+    if (!renderer.isReady()) {
+      renderer.destroy();
+      setWebglReady(false);
+      return;
+    }
+    glRendererRef.current = renderer;
+    setWebglReady(true);
+
+    let rafId: number | null = null;
+    const renderFrame = () => {
+      rafId = null;
+      const el = hostRef.current;
+      if (!el || !glRendererRef.current) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      rectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
+
+      const ps = pointerStateRef.current;
+      ps.x += (ps.targetX - ps.x) * 0.42;
+      ps.y += (ps.targetY - ps.y) * 0.42;
+      ps.hover += (ps.targetHover - ps.hover) * 0.36;
+
+      const minHalf = Math.min(r.width, r.height) * 0.5;
+      const effectiveRadius = Math.min(cornerRadius, minHalf);
+      const isElectronPill = isElectronHost && variant === 'standalone';
+
+      glRendererRef.current.render({
+        width: r.width,
+        height: r.height,
+        dpr: typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1,
+        cornerRadius: effectiveRadius,
+        blurAmount,
+        refraction: 0.62,
+        chromAberration: isElectronPill ? 0.08 : 0.06,
+        edgeHighlight: isElectronPill ? 0.58 : 0.40,
+        specular: isElectronPill ? 0.48 : 0.34,
+        fresnel: isElectronPill ? 0.84 : 0.68,
+        saturation: Math.max(0.20, (saturation - 100) / 100),
+        brightness: 0.0,
+        tintStrength: 0.08,
+        zRadius: Math.min(11, Math.max(5, effectiveRadius * 0.62)),
+        pointerX: ps.x,
+        pointerY: ps.y,
+        hoverBoost: ps.hover,
+        hasBackdrop: isStandaloneGlass,
+        panelRect: { left: r.left, top: r.top, width: r.width, height: r.height },
+        viewportSize: {
+          width: typeof window !== 'undefined' ? window.innerWidth || r.width : r.width,
+          height: typeof window !== 'undefined' ? window.innerHeight || r.height : r.height,
+        },
+      });
+
+      const settled =
+        Math.abs(ps.targetX - ps.x) < 0.003 &&
+        Math.abs(ps.targetY - ps.y) < 0.003 &&
+        Math.abs(ps.targetHover - ps.hover) < 0.005;
+      if (!settled) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
+    };
+
+    const scheduleRender = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
+    };
+    glRenderFnRef.current = scheduleRender;
+
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleRender) : null;
+    if (ro && hostRef.current) ro.observe(hostRef.current);
+    window.addEventListener('resize', scheduleRender);
+    scheduleRender();
+
+    return () => {
+      glRenderFnRef.current = null;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', scheduleRender);
+      renderer.destroy();
+      glRendererRef.current = null;
+      setWebglReady(false);
+    };
+  }, [useWebGLGlass, cornerRadius, blurAmount, saturation, isStandaloneGlass]);
 
   useLayoutEffect(() => {
     if (!isStandaloneGlass) return;
@@ -156,11 +337,12 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     let rafId: number | null = null;
     let pendingEvent: MouseEvent | null = null;
 
-    const applyPointer = () => {
+    const applyCssPointer = () => {
       rafId = null;
       const ev = pendingEvent;
       if (!ev || !hostRef.current) return;
-      const rect = hostRef.current.getBoundingClientRect();
+      const cached = rectRef.current;
+      const rect = cached.width > 0 && cached.height > 0 ? cached : hostRef.current.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
 
       const relX = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
@@ -174,8 +356,19 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
 
     const handleMove = (e: MouseEvent) => {
       pendingEvent = e;
+      const cached = rectRef.current;
+      const rect =
+        cached.width > 0 && cached.height > 0
+          ? cached
+          : hostRef.current?.getBoundingClientRect();
+      if (rect && rect.width > 0 && rect.height > 0) {
+        pointerStateRef.current.targetX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        pointerStateRef.current.targetY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        pointerStateRef.current.targetHover = 1;
+        glRenderFnRef.current?.();
+      }
       if (rafId === null) {
-        rafId = window.requestAnimationFrame(applyPointer);
+        rafId = window.requestAnimationFrame(applyCssPointer);
       }
     };
 
@@ -190,6 +383,10 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         hostRef.current.style.setProperty('--lg-y', '18%');
         hostRef.current.style.setProperty('--lg-angle', '135deg');
       }
+      pointerStateRef.current.targetX = 0.5;
+      pointerStateRef.current.targetY = 0.25;
+      pointerStateRef.current.targetHover = 0;
+      glRenderFnRef.current?.();
     };
 
     el.addEventListener('mousemove', handleMove, { passive: true });
@@ -222,19 +419,15 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     );
   }
 
-  const blurPx = Math.round((overLight ? 16 : 14) + blurAmount * 70);
-  const isWindowsIslandWindow =
-    isWindowsHost &&
-    (variant === 'standalone' ||
-      (typeof window !== 'undefined' && /[?&]view=island(?:&|$)/.test(window.location.search)));
+  const blurPx = Math.round((overLight ? 10 : 7) + blurAmount * 36);
   const backdropCss = isWindowsIslandWindow
     ? undefined
-    : `blur(${blurPx}px) saturate(${Math.max(165, saturation)}%) brightness(106%)`;
+    : `blur(${blurPx}px) saturate(${Math.max(155, saturation)}%) brightness(102%)`;
   const defaultTint = isWindowsIslandWindow
     ? 'linear-gradient(155deg, rgb(24, 28, 40) 0%, rgb(15, 18, 28) 55%, rgb(28, 34, 48) 100%)'
     : isElectronHost && variant === 'standalone'
-    ? 'linear-gradient(155deg, rgba(20, 24, 34, 0.78) 0%, rgba(11, 14, 22, 0.86) 55%, rgba(26, 32, 46, 0.74) 100%)'
-    : 'linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(16, 22, 32, 0.10) 50%, rgba(255, 255, 255, 0.10) 100%)';
+    ? 'linear-gradient(155deg, rgba(28, 34, 52, 0.34) 0%, rgba(12, 16, 26, 0.44) 55%, rgba(36, 44, 66, 0.28) 100%)'
+    : 'linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, rgba(16, 22, 32, 0.04) 50%, rgba(255, 255, 255, 0.05) 100%)';
   const resolvedTint = isWindowsIslandWindow && tintColor
     ? 'linear-gradient(155deg, rgb(20, 22, 32) 0%, rgb(13, 15, 22) 100%)'
     : tintColor || defaultTint;
@@ -261,11 +454,13 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       className={`aura-liquid-glass ${hasCustomPosition ? '' : 'relative'} ${interactiveScaleClass} ${className}`}
       style={{
         borderRadius: `${cornerRadius}px`,
-        border: style?.border || (!tintColor ? '1px solid rgba(255, 255, 255, 0.54)' : undefined),
+        border: style?.border || (!tintColor && !webglReady ? '1px solid rgba(255, 255, 255, 0.54)' : undefined),
         boxShadow:
           style?.boxShadow ||
           (omitOuterShadow
-            ? 'inset 0 1.5px 1px rgba(255, 255, 255, 0.72), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.34)'
+            ? (webglReady ? undefined : 'inset 0 1.5px 1px rgba(255, 255, 255, 0.72), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.34)')
+            : webglReady
+            ? '0 10px 24px -4px rgba(0, 0, 0, 0.32), 0 3px 10px -2px rgba(0, 0, 0, 0.18)'
             : '0 10px 24px -4px rgba(0, 0, 0, 0.28), 0 3px 10px -2px rgba(0, 0, 0, 0.16), inset 0 1.5px 1px rgba(255, 255, 255, 0.74), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.36)'),
         ...style,
       }}
@@ -299,8 +494,21 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         </svg>
       )}
 
-      {/* Live X11 desktop blurred backdrop layer for standalone desktop widgets */}
-      {backdropUrl && (
+      {/* Live WebGL Liquid Glass shader canvas (biconvex refraction, Gaussian FBO blur, chromatic aberration & Blinn-Phong specular) */}
+      {useWebGLGlass && (
+        <canvas
+          ref={glCanvasRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full"
+          style={{
+            borderRadius: 'inherit',
+            zIndex: 1,
+          }}
+        />
+      )}
+
+      {/* CSS backdrop fallback while WebGL backdrop texture initializes or when WebGL is unavailable */}
+      {backdropUrl && !(webglReady && webglHasBackdrop) && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -311,26 +519,29 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
             backgroundSize: '100vw 100vh',
             backgroundPosition: `${-backdropRect.left}px ${-backdropRect.top}px`,
             backgroundRepeat: 'no-repeat',
+            filter: useWebGLGlass ? 'blur(16px)' : undefined,
           }}
         />
       )}
 
       {/* Optical glass backdrop & translucent body fill (clipped to corner radius) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          borderRadius: 'inherit',
-          zIndex: 0,
-          background: resolvedTint,
-          backdropFilter: backdropUrl ? undefined : backdropCss,
-          WebkitBackdropFilter: backdropUrl ? undefined : backdropCss,
-          ...(canSvgRefract && !backdropUrl && !isWindowsIslandWindow ? { filter: `url(#aura-lg-${filterUid})` } : {}),
-        }}
-      />
+      {!(webglReady && webglHasBackdrop) && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          style={{
+            borderRadius: 'inherit',
+            zIndex: 0,
+            background: resolvedTint,
+            backdropFilter: backdropUrl ? undefined : backdropCss,
+            WebkitBackdropFilter: backdropUrl ? undefined : backdropCss,
+            ...(canSvgRefract && !backdropUrl && !isWindowsIslandWindow ? { filter: `url(#aura-lg-${filterUid})` } : {}),
+          }}
+        />
+      )}
 
-      {/* Seamless top-to-middle optical sheen */}
-      {!tintColor && (
+      {/* CSS fallback sheen/rim layers when WebGL glass shader is not active */}
+      {!webglReady && !tintColor && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -343,25 +554,27 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         />
       )}
 
-      {/* Top optical highlight & cursor-tracking liquid sheen */}
-      <div
-        aria-hidden="true"
-        className="aura-liquid-sheen pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          borderRadius: 'inherit',
-          zIndex: 1,
-        }}
-      />
+      {!webglReady && (
+        <>
+          <div
+            aria-hidden="true"
+            className="aura-liquid-sheen pointer-events-none absolute inset-0 overflow-hidden"
+            style={{
+              borderRadius: 'inherit',
+              zIndex: 1,
+            }}
+          />
 
-      {/* Crisp Fresnel glass lip & angled specular top highlight */}
-      <div
-        aria-hidden="true"
-        className="aura-liquid-rim pointer-events-none absolute inset-0 overflow-hidden"
-        style={{
-          borderRadius: 'inherit',
-          zIndex: 2,
-        }}
-      />
+          <div
+            aria-hidden="true"
+            className="aura-liquid-rim pointer-events-none absolute inset-0 overflow-hidden"
+            style={{
+              borderRadius: 'inherit',
+              zIndex: 2,
+            }}
+          />
+        </>
+      )}
 
       {/* Normal-flow content container (determines intrinsic width/height of pills & popovers!) */}
       <div

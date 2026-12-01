@@ -12,7 +12,7 @@
   #define PrereqsDir "prereqs"
 #endif
 #ifndef SetupIcon
-  #define SetupIcon "aurastage.ico"
+  #define SetupIcon "verse.ico"
 #endif
 
 #define MyAppName "Verse"

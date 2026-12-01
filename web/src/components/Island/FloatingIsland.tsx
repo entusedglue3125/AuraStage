@@ -188,7 +188,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const dist = Math.hypot(moveEvent.clientX - startClientX, moveEvent.clientY - startClientY);
-      if (!hasStartedDrag && dist > 4) {
+      if (!hasStartedDrag && dist > 2) {
         hasStartedDrag = true;
         setIsDragging(true);
 
@@ -318,6 +318,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
         blurAmount={0.12}
         saturation={150}
         elasticity={isDragging || isStandaloneWindow ? 0.03 : 0.1}
+        isDragging={isDragging}
         className={`relative overflow-hidden transition-[width,height,border-radius,box-shadow,background-color] duration-[350ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           expanded
             ? 'w-[420px] h-[286px] rounded-[28px]'

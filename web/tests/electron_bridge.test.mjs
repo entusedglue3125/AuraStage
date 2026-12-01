@@ -167,3 +167,46 @@ test('Electron bridge samples track state after getLyrics and interpolates captu
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Electron bridge dispatches quit command and closes keep-alive connections without hanging', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aurastage-quit-test-'));
+  const distDir = path.join(tmpDir, 'dist');
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.writeFileSync(path.join(distDir, 'index.html'), '<html><head></head><body>OK</body></html>', 'utf8');
+
+  let quitCalled = false;
+  const server = new BridgeServer({
+    port: 0,
+    distDir,
+    configDir: tmpDir,
+    handlers: {
+      onQuit: () => {
+        quitCalled = true;
+      },
+    },
+  });
+  await server.start();
+  const actualPort = server.server.address().port;
+  try {
+    const quitRes = await fetch(`http://127.0.0.1:${actualPort}/api/command`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: `http://127.0.0.1:${actualPort}`,
+        'X-Aura-Token': server.bridgeToken,
+        Connection: 'keep-alive',
+      },
+      body: JSON.stringify({ action: 'quit' }),
+    });
+    assert.equal(quitRes.status, 200);
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(quitCalled, true);
+
+    const t0 = Date.now();
+    await server.stop();
+    assert.ok(Date.now() - t0 < 500, 'BridgeServer.stop() should close keep-alive sockets promptly');
+  } finally {
+    await server.stop();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

@@ -138,7 +138,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const dist = Math.hypot(moveEvent.clientX - startClientX, moveEvent.clientY - startClientY);
-      if (!hasStartedDrag && dist > 4) {
+      if (!hasStartedDrag && dist > 2) {
         hasStartedDrag = true;
         setIsDragging(true);
         ipcService.startWindowDrag(startClientX, startClientY);

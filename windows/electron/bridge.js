@@ -1107,7 +1107,9 @@ class BridgeServer {
       } else if (action === 'open_preview') {
         this.handlers.onOpenPreview?.();
       } else if (action === 'quit') {
-        this.handlers.onQuit?.();
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action });
+        setImmediate(() => this.handlers.onQuit?.());
+        return;
       } else if (action === 'play_pause' || action === 'next' || action === 'previous') {
         await this.ipc.playerAction(action);
       } else if (action === 'seek' && payload !== undefined && payload !== null) {
@@ -1161,6 +1163,7 @@ class BridgeServer {
         const mon = typeof payload === 'object' && payload !== null ? payload.mon : null;
         this.snapLyricsPreset(preset, mon);
       } else if (action === 'save_lyrics_pos') {
+        this.handlers.onSaveLyricsPos?.();
         this.saveLyricsPositions();
       } else if (action === 'snap_lyrics_fullscreen') {
         const mon = typeof payload === 'object' && payload !== null ? payload.mon : null;
@@ -1220,8 +1223,28 @@ class BridgeServer {
         resolve();
         return;
       }
-      this.server.close(() => resolve());
+      const srv = this.server;
       this.server = null;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      const timer = setTimeout(finish, 120);
+      try {
+        srv.close(() => {
+          clearTimeout(timer);
+          finish();
+        });
+        // Close HTTP keep-alive connections immediately so Quit never stalls waiting for idle sockets.
+        if (typeof srv.closeAllConnections === 'function') {
+          srv.closeAllConnections();
+        }
+      } catch {
+        clearTimeout(timer);
+        finish();
+      }
     });
   }
 }
