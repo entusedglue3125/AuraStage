@@ -50,13 +50,17 @@
 
 ## Gallery
 
-### Dynamic Island HUD
+### Dynamic Island HUD & Studio
 
 <div align="center">
 
-| Compact Pill | Expanded Player | Settings & Styles |
+| Compact Dynamic Island | Expanded Player | Verse Settings & Styles |
 |:---:|:---:|:---:|
 | <img src="assets/screenshots/island_compact.png" width="300" /> | <img src="assets/screenshots/island_expanded.png" width="300" /> | <img src="assets/screenshots/island_settings.png" width="300" /> |
+
+| Verse Studio & Live Preview |
+|:---:|
+| <img src="assets/screenshots/studio_preview.png" width="760" /> |
 
 </div>
 
@@ -64,23 +68,27 @@
 
 <div align="center">
 
-| Big Words Mode | Terminal Mode |
+| Big Words Mode | Codestyle (Terminal) Mode |
 |:---:|:---:|
 | <img src="assets/screenshots/lyrics_big_words.jpg" width="450" /> | <img src="assets/screenshots/lyrics_terminal.jpg" width="450" /> |
 
-| Lens Focus Mode | Stars Space Mode | Lines Stage Mode |
+| Ship Mode | Branches Mode | Messages Mode |
+|:---:|:---:|:---:|
+| <img src="assets/screenshots/lyrics_ship.jpg" width="300" /> | <img src="assets/screenshots/lyrics_branches.jpg" width="300" /> | <img src="assets/screenshots/lyrics_bubble.jpg" width="300" /> |
+
+| Fisheye (Lens) Mode | Stars Space Mode | Lines Stage Mode |
 |:---:|:---:|:---:|
 | <img src="assets/screenshots/lyrics_lens.jpg" width="300" /> | <img src="assets/screenshots/lyrics_stars.jpg" width="300" /> | <img src="assets/screenshots/lyrics_lines.jpg" width="300" /> |
 
 </div>
 
-### Ambient Desktop Widgets
+### Now Playing Liquid Glass Widgets
 
 <div align="center">
 
-| Turntable Deck | Album Sleeve | Vinyl Glow |
+| Minimal Pill | Vinyl Corner | Top Dynamic Island |
 |:---:|:---:|:---:|
-| <img src="assets/screenshots/widget_turntable.png" width="220" /> | <img src="assets/screenshots/widget_sleeve.png" width="220" /> | <img src="assets/screenshots/widget_vinyl.png" width="220" /> |
+| <img src="assets/screenshots/widget_minimal_pill.png" width="360" /> | <img src="assets/screenshots/widget_vinyl_corner.png" width="280" /> | <img src="assets/screenshots/island_compact.png" width="260" /> |
 
 </div>
 
