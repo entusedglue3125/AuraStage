@@ -1,15 +1,17 @@
-# AuraStage
+# Verse
 
 <div align="center">
 
-![AuraStage Hero](assets/screenshots/island_hero.png)
+<img src="assets/icons/verse-logo.svg" width="112" alt="Verse Logo" />
 
-### Fluid Dynamic Island HUD & Ambient Music Stage for Linux
+![Verse Hero](assets/screenshots/island_hero.png)
+
+### Fluid Dynamic Island HUD & Ambient Music Stage for Linux & Windows
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust: 1.80+](https://img.shields.io/badge/Rust-1.80+-orange.svg)](https://www.rust-lang.org)
-[![Platform: Linux](https://img.shields.io/badge/Platform-Linux-success.svg)](#)
-[![Desktop: Wayland & X11](https://img.shields.io/badge/Desktop-Wayland%20%2F%20X11-purple.svg)](#)
+[![Platform: Linux & Windows](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-success.svg)](#)
+[![Desktop: Wayland, X11 & Windows 11](https://img.shields.io/badge/Desktop-Wayland%20%7C%20X11%20%7C%20Win11-purple.svg)](#)
 
 </div>
 
@@ -17,37 +19,32 @@
 
 ## Overview
 
-**AuraStage** brings a fluid, reactive Dynamic Island HUD and ambient music stage to the Linux desktop. Designed to integrate seamlessly with modern desktop environments (GNOME, KDE Plasma, Sway, Hyprland, and XFCE), AuraStage tracks currently playing media across all MPRIS2-compliant players and web browsers, displaying live album artwork, real-time audio progress, synchronized lyrics, and local weather forecasts.
+**Verse** (formerly AuraStage) is a reactive Dynamic Island HUD, synchronized kinetic lyrics overlay, and ambient music stage for **Linux** and **Windows 10/11**. Built around a lightweight async Rust daemon (`aurastaged`) and a GPU-accelerated Chromium/WebKitGTK React UI, Verse tracks live media playback via **MPRIS2** (Linux) and **SMTC + WASAPI** (Windows), rendering album-matched palettes, real-time audio reactivity, Liquid Glass chrome, edge lighting, and synced lyrics across one or more monitors.
 
 ---
 
 ## Key Features
 
-- **Fluid Floating Island**:
-  - Interactive top HUD pill with expandable compact, expanded, and settings views.
-  - Smooth spring physics transitions powered by CSS transforms and WebKitGTK.
-  - Hardware-accurate root-pointer dragging with zero jitter across multiple displays.
+- **WebGL Liquid Glass Floating Chrome**:
+  - Three Now Playing widget modes: *Minimal Pill*, *Top Dynamic Island*, and *Vinyl Corner* (plus *Off*).
+  - Custom GPU WebGL optical glass shader (`WebGLLiquidGlass`) with biconvex edge refraction, Gaussian blur, chromatic dispersion, Fresnel rim, and pointer-reactive Blinn-Phong specular highlights (backed by live X11 backdrop capture on Linux).
+  - Compact, expanded transport/waveform, and instant settings drawer views with multi-monitor positioning.
 
-- **Deep Music Player Integration**:
-  - Full MPRIS2 D-Bus support (`org.mpris.MediaPlayer2.*`) for Spotify, VLC, MPV, Rhythmbox, and local players.
-  - Browser media extension for Chrome, Chromium, and Firefox.
-  - Dynamic palette extraction: dominant and accent colors computed from album art in real time.
+- **11 Synchronized Kinetic Lyrics Styles**:
+  - LRC + word-sync parser with weighted syllable timing, per-song sync offset nudge (`-2.0s` to `+2.0s`), and automatic track-change reconciliation.
+  - Styles: *Big Words*, *Lines*, *Fisheye (Lens)*, *Stars*, *Codestyle (Terminal)*, *Ship*, *Visual*, *Branches*, *Web*, *Cosmos (Constellation)*, and *Messages (Bubble)*.
+  - Interactive **Edit / Move & Resize** mode (`M` key or pill button) with 8-way edge/corner resizing and quick size presets (*Compact*, *Medium*, *Large*, *Full*).
 
-- **Synchronized Lyrics Stage**:
-  - High-precision LRC parser synchronized to media playback timestamps.
-  - Multiple rendering modes: *Lines*, *Big Words*, *Lens*, *Stars*, and *Terminal*.
+- **Verse Studio & Live Preview**:
+  - Dedicated Studio window with an always-available demo track when music is paused, instant-apply typography/font/color/size/screen popovers, pinned styles for tray quick-switching, and a 4-item live sync & audio diagnostic checklist.
 
-- **Ambient Audio & Beat Glow**:
-  - Real-time frequency spectrum analysis tap via PipeWire / PulseAudio monitor sinks.
-  - Subtle audio-reactive lighting effects responsive to low-end bass and transients.
+- **Lumn Edge Glow & Stage Mode**:
+  - Perimeter beat-reactive glow strips (*Music Sync*, *Calm*, *Pulse*) with configurable color presets, thickness, blur, brightness, and fullscreen visibility.
+  - Optional behind-windows Stage Wallpaper (*Aura Fluid*, *Album Vignette*, or *Black*).
 
-- **Local Weather Widget**:
-  - 6-hour meteorological forecast integration via MET Norway locationforecast API.
-  - Automatic geolocation detection via GeoClue2 D-Bus service.
-
-- **High-Performance Architecture**:
-  - Lightweight async Rust daemon (`aurastaged`) managing D-Bus polling, sockets, and worker tasks.
-  - Bounded memory footprint and minimal CPU idle overhead.
+- **Cross-Platform Media, Audio & Weather Engine (`aurastaged`)**:
+  - **Linux**: MPRIS2 D-Bus poller, PipeWire audio monitor 2048-point FFT beat detection, GeoClue2 geolocation, MET Norway 6-hour forecast, SNI D-Bus system tray, and authenticated Unix Domain Socket IPC.
+  - **Windows**: Windows SMTC timeline-stabilized poller (`SmtcTimelineTracker`), WASAPI loopback FFT + Core Audio volume control, native Electron tray, and authenticated loopback TCP IPC (`127.0.0.1:8766`).
 
 ---
 
@@ -91,112 +88,124 @@
 
 ## Project Architecture
 
-AuraStage employs a modular, two-tier client/daemon model connected through an authenticated Unix Domain Socket:
+Verse uses a two-tier client/daemon architecture over an authenticated local bridge:
 
 ```
-┌────────────────────────────────────────────────────────┐
-│                   AuraStage Client                     │
-│  (GTK4 · WebKitGTK 6.0 · React · Tailwind · Vite)       │
-└───────────────────────────▲────────────────────────────┘
-                            │ Unix Domain Socket IPC
-                            │ JSON-RPC / Bidirectional
-┌───────────────────────────▼────────────────────────────┐
-│                   aurastaged (Daemon)                  │
-│  (Tokio Runtime · MPRIS2 · PipeWire FFT · GeoClue2)    │
-└────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│                         Verse Desktop UI                           │
+│  Linux: GTK4 + WebKitGTK 6.0 · Local HTTP Bridge (Python)          │
+│  Windows: Electron (Chromium) · Local HTTP Bridge (Node.js)        │
+│  Frontend: React · TypeScript · Tailwind · WebGL Liquid Glass      │
+└───────────────────────────────▲────────────────────────────────────┘
+                                │ Unix Domain Socket (Linux)
+                                │ Loopback TCP 127.0.0.1:8766 (Win)
+┌───────────────────────────────▼────────────────────────────────────┐
+│                       aurastaged (Rust Daemon)                     │
+│   Tokio · MPRIS2 / Windows SMTC · PipeWire / WASAPI FFT · LRC      │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Workspace Crates
 
 | Crate | Purpose |
 |---|---|
-| `crates/aura-core` | Core shared data models, state machines, and IPC protocol definitions. |
-| `crates/aura-daemon` | Main system daemon orchestrating background threads and socket listeners. |
-| `crates/aura-mpris` | D-Bus MPRIS2 poller and controller. |
-| `crates/aura-lyrics` | LRC fetching, timestamp interpolation, and synchronized lyrics parser. |
-| `crates/aura-beat` | PipeWire audio monitor tap with 2048-point FFT frequency band analysis. |
-| `crates/aura-weather` | GeoClue2 coordinate locator and MET Norway weather client. |
-| `crates/aura-tray` | StatusNotifierItem (SNI) system tray integration. |
+| `crates/aura-core` | Core track/state models, SMTC timeline tracker, settings, and IPC protocol. |
+| `crates/aura-daemon` | Main async daemon orchestrating pollers, live position snapshots, and IPC listeners. |
+| `crates/aura-mpris` | D-Bus MPRIS2 poller (Linux) and Windows SMTC + Core Audio controller (Windows). |
+| `crates/aura-lyrics` | LRC / word-sync fetching, timestamp interpolation, and synced line matching. |
+| `crates/aura-beat` | PipeWire / WASAPI audio monitor tap with 2048-point FFT frequency band analysis. |
+| `crates/aura-weather` | GeoClue2 / IP geolocation and MET Norway weather forecast client. |
+| `crates/aura-tray` | Tray menu state model and action dispatch. |
 | `crates/aura-sounds` | Typing companion and feedback sound generator. |
 | `crates/aura-diary` | Local listening history and weekly analytics logger. |
 | `crates/aura-browser` | Native messaging bridge for browser media extensions. |
 
 ---
 
-## Installation & Setup
+## Prebuilt Downloads
 
-### Prerequisites
+### Linux (`linux/`)
 
-- **OS**: Linux (Ubuntu 22.04+, Fedora 39+, Arch Linux, Debian 12+)
-- **Display Server**: X11 or Wayland (with XWayland or layer-shell support)
-- **Rust Toolchain**: `rustc` and `cargo` (1.80+)
-- **System Libraries**:
-  ```bash
-  # Debian / Ubuntu
-  sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev
-  # Fedora
-  sudo dnf install gtk4-devel webkit2gtk4.1-devel pipewire-devel
-  # Arch Linux
-  sudo pacman -S gtk4 webkit2gtk-4.1 pipewire
-  ```
-
-### Build from Source
+A self-contained `x86_64` archive is available at [`linux/Verse-Linux-x86_64.tar.xz`](linux/Verse-Linux-x86_64.tar.xz) (includes `aurastaged`, Python GTK4/WebKitGTK host, compiled `web/dist`, Verse icons/desktop entry, and preconfigured settings in `linux/config/`):
 
 ```bash
-# Clone the repository
+tar -xJf linux/Verse-Linux-x86_64.tar.xz
+cd Verse
+
+# Option 1: Run directly (portable)
+./run.sh            # seeds missing ~/.config/aurastage files (use --apply-config to overwrite)
+
+# Option 2: Install binaries, desktop entry, icons, systemd user service & settings
+./install.sh        # backs up existing ~/.config/aurastage/*.json to *.bak
+```
+
+To rebuild the Linux `.tar.xz` archive from source:
+
+```bash
+./linux/package_linux.sh
+```
+
+### Windows 10 / 11 (`windows/`)
+
+Prebuilt Windows x64 packages (Electron + `aurastaged.exe`) are available in `windows/`:
+
+- **Installer**: [`windows/AuraStage-Setup-x64.exe`](windows/AuraStage-Setup-x64.exe) (automatically bundles VC++ 2015–2022 Redistributable if needed)
+- **Portable**: [`windows/AuraStage-Portable-x64.7z`](windows/AuraStage-Portable-x64.7z)
+
+---
+
+## Building from Source
+
+### Linux
+
+**Prerequisites**:
+- Rust toolchain (`rustc` / `cargo` 1.80+), Node.js 20+, Python 3.11+
+- System libraries:
+  ```bash
+  # Debian / Ubuntu
+  sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev python3-gi
+  # Fedora
+  sudo dnf install gtk4-devel webkitgtk6.0-devel pipewire-devel python3-gobject
+  # Arch Linux
+  sudo pacman -S gtk4 webkitgtk-6.0 pipewire python-gobject
+  ```
+
+**Build & Install**:
+```bash
 git clone https://github.com/entusedglue3125/AuraStage.git
 cd AuraStage
 
-# Build daemon and Rust workspace
 cargo build --release --bin aurastaged
+(cd web && npm ci && npm run build)
 
-# Build frontend UI assets
-cd web
-npm install
-npm run build
-cd ..
-
-# Run installer script
-./install.sh
+./install.sh        # installs `verse` (`aurastage` symlink), `aurastaged`, desktop entry, icons & systemd unit
 ```
 
-### AppImage Package
-
-To produce a portable standalone AppImage:
-
+**AppImage**:
 ```bash
 ./package_appimage.sh
 ```
-The compiled AppImage bundle will be generated in `dist/AuraStage-x86_64.AppImage`.
 
-### Windows 10 / 11 Build & Setup
+### Windows 10 / 11
 
-AuraStage also runs natively on Windows 10/11 using **Edge WebView2 (`pywebview`)**, **Win32 layered click-through overlays**, **SMTC (`Windows.Media.Control`)**, **WASAPI loopback FFT**, and local TCP IPC (`127.0.0.1:8766`).
+**Prerequisites**: Rust (`rustup`), Node.js 20+, and Inno Setup 6 (`winget install JRSoftware.InnoSetup`) for the setup `.exe`.
 
-**Prerequisites**:
-- **End Users (`AuraStage-Setup-x64.exe`)**: None required manually — the Windows Setup installer bundles and automatically installs **Microsoft Visual C++ 2015-2022 Redistributable (x64)** and **Microsoft Edge WebView2 Runtime** if missing on Windows 10/11.
-- **Building from Source on Windows**: Rust toolchain (`rustup`), Node.js 20+, Python 3.11+, and Inno Setup 6 (`winget install JRSoftware.InnoSetup`) for the graphical installer.
-
-**Build & Install (PowerShell)**:
 ```powershell
-# Build Windows Setup Installer (windows\dist\AuraStage-Setup-x64.exe) + portable bundle
+# Build portable Electron + Rust bundle + Setup installer (windows\dist\AuraStage-Setup-x64.exe)
 ./windows/build_windows.ps1
 
-# Or build portable bundle only (without Inno Setup):
+# Or build portable bundle only:
 ./windows/build_windows.ps1 -SkipInstaller
-
-# Or install the portable bundle directly for the current user:
-./windows/install.ps1
 ```
 
 ---
 
-## Controls & Usage
+## Controls & Shortcuts
 
-- **Click Island**: Toggle between compact status pill and expanded media controls.
-- **Drag Island**: Click and drag from the pill to reposition the island on any monitor.
-- **Settings Gear**: Open the configuration drawer to adjust background blur, lyrics styles, and widgets.
-- **Media Keys**: Fully responsive to hardware multimedia keys via MPRIS2.
+- **Drag Pill / Island**: Reposition the floating widget anywhere on screen; position persists per widget style.
+- **Settings Gear (`S`)**: Open the quick settings drawer or launch **Verse Studio** from the drawer / system tray.
+- **Move & Resize Lyrics (`M`)**: Toggle interactive resize handles, drag-box positioning, and size presets (*Compact*, *Medium*, *Large*, *Full*).
+- **Playback Shortcuts**: `Space` (play/pause), `ArrowLeft` / `ArrowRight` (`-5s` / `+5s` seek, or `Shift` + Arrow for previous/next track), `E` (expand/collapse), `F` (fullscreen), `1`–`0` (switch lyrics style), `Esc` (close drawer / exit edit mode).
 
 ---
 
