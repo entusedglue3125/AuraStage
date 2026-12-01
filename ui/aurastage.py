@@ -255,7 +255,42 @@ def get_primary_monitor(monitors: List[Dict[str, Any]]) -> Dict[str, Any]:
     return monitors[0] if monitors else {"name": "default", "x": 0, "y": 0, "w": 1920, "h": 1080, "primary": True}
 
 
+def _configure_preferred_gdk_backend() -> None:
+    """Select XWayland when Wayland lacks wlr-layer-shell (e.g. GNOME/Zorin/Ubuntu)."""
+    if sys.platform == "win32":
+        return
+    if os.environ.get("GDK_BACKEND"):
+        return
+    wayland_disp = (os.environ.get("WAYLAND_DISPLAY") or "").strip()
+    x11_disp = (os.environ.get("DISPLAY") or "").strip()
+    if not (wayland_disp and x11_disp):
+        return
+
+    desktop = " ".join(
+        (
+            os.environ.get("XDG_CURRENT_DESKTOP") or "",
+            os.environ.get("XDG_SESSION_DESKTOP") or "",
+            os.environ.get("DESKTOP_SESSION") or "",
+        )
+    ).lower()
+    mutter_like = any(
+        token in desktop for token in ("gnome", "zorin", "ubuntu", "budgie", "pantheon", "cinnamon")
+    )
+    has_layer_shell = False
+    if not mutter_like:
+        try:
+            ctypes.CDLL("libgtk4-layer-shell.so.0")
+            has_layer_shell = True
+        except OSError:
+            has_layer_shell = False
+
+    if mutter_like or not has_layer_shell:
+        os.environ["GDK_BACKEND"] = "x11"
+        print("[AuraStage] Wayland without layer-shell detected; using XWayland (GDK_BACKEND=x11)")
+
+
 def run_webkit_gtk_stage() -> None:
+    _configure_preferred_gdk_backend()
     session_type = detect_session_type()
     x11 = None
     xfixes = None
@@ -662,14 +697,32 @@ def run_webkit_gtk_stage() -> None:
         isl_surf = island_window.get_surface()
         isl_xid = isl_surf.get_xid() if (isl_surf and hasattr(isl_surf, "get_xid")) else 0
 
+        def _clamp_widget_pos(cx: int, cy: int, w: int, h: int) -> tuple:
+            mon = primary_mon
+            for m in monitors:
+                if m["x"] <= cx < m["x"] + m["w"]:
+                    mon = m
+                    break
+            pad_x = 12
+            pad_top = 34 if mon.get("primary") else 12
+            clamped_x = max(mon["x"] + pad_x, min(mon["x"] + mon["w"] - w - pad_x, cx))
+            clamped_y = max(mon["y"] + pad_top, min(mon["y"] + mon["h"] - h - 12, cy))
+            return clamped_x, clamped_y
+
+        def _sanitize_saved_widget_pos(pos: Dict[str, Any], w: int, h: int, widget_style: str) -> tuple:
+            rx = int(pos.get("x", -1))
+            ry = int(pos.get("y", -1))
+            on_monitor = any(
+                m["x"] <= rx < m["x"] + m["w"] and m["y"] <= ry < m["y"] + m["h"]
+                for m in monitors
+            )
+            if rx < 0 or ry < 0 or not on_monitor:
+                fb = get_default_widget_pos(widget_style)
+                rx, ry = int(fb["x"]), int(fb["y"])
+            return _clamp_widget_pos(rx, ry, w, h)
+
         saved_pos = load_widget_pos(init_widget)
-        raw_x = int(saved_pos.get("x", -1))
-        raw_y = int(saved_pos.get("y", -1))
-        if 0 <= raw_x <= max(100, total_w - 120) and 0 <= raw_y <= max(100, total_h - 50):
-            init_x, init_y = raw_x, raw_y
-        else:
-            fallback_pos = get_default_widget_pos(init_widget)
-            init_x, init_y = fallback_pos["x"], fallback_pos["y"]
+        init_x, init_y = _sanitize_saved_widget_pos(saved_pos, init_w, init_h, init_widget)
 
         if init_widget != "none":
             island_window.present()
@@ -683,18 +736,6 @@ def run_webkit_gtk_stage() -> None:
             "anchor_pos": None,
             "anchor_widget": None,
         }
-
-        def _clamp_widget_pos(cx: int, cy: int, w: int, h: int) -> tuple:
-            mon = primary_mon
-            for m in monitors:
-                if m["x"] <= cx < m["x"] + m["w"]:
-                    mon = m
-                    break
-            pad_x = 12
-            pad_top = 34 if mon.get("primary") else 12
-            clamped_x = max(mon["x"] + pad_x, min(mon["x"] + mon["w"] - w - pad_x, cx))
-            clamped_y = max(mon["y"] + pad_top, min(mon["y"] + mon["h"] - h - 12, cy))
-            return clamped_x, clamped_y
 
         def on_island_resize_gtk(w: int, h: int):
             def _do_resize():
@@ -752,16 +793,15 @@ def run_webkit_gtk_stage() -> None:
 
                         if cur_widget != (anchor_widget if was_modal else prev_widget):
                             target = load_widget_pos(cur_widget)
-                            tx, ty = target["x"], target["y"]
+                            clamped_x, clamped_y = _sanitize_saved_widget_pos(target, w, h, cur_widget)
                         elif was_modal and anchor_pos is not None:
-                            tx, ty = anchor_pos
+                            clamped_x, clamped_y = _clamp_widget_pos(anchor_pos[0], anchor_pos[1], w, h)
                         elif live_pos:
-                            tx, ty = live_pos
+                            clamped_x, clamped_y = _clamp_widget_pos(live_pos[0], live_pos[1], w, h)
                         else:
                             target = load_widget_pos(cur_widget)
-                            tx, ty = target["x"], target["y"]
+                            clamped_x, clamped_y = _sanitize_saved_widget_pos(target, w, h, cur_widget)
 
-                        clamped_x, clamped_y = _clamp_widget_pos(tx, ty, w, h)
                         set_island_pos(clamped_x, clamped_y)
                         x11.XRaiseWindow(disp, isl_xid)
                         x11.XFlush(disp)
@@ -899,7 +939,7 @@ def run_webkit_gtk_stage() -> None:
                         island_window.present()
                         if isl_xid and disp and x11:
                             x11.XResizeWindow(disp, isl_xid, w, h)
-                            cx, cy = _clamp_widget_pos(pos["x"], pos["y"], w, h)
+                            cx, cy = _sanitize_saved_widget_pos(pos, w, h, cur_widget)
                             set_island_pos(cx, cy)
                         island_ui_state["widget_style"] = cur_widget
 

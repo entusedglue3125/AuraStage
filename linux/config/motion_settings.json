@@ -9,10 +9,8 @@
   "lyricsOverlayEnabled": true,
   "stageModeEnabled": true,
   "keepScreenAwake": true,
-  "monitorSelection": "custom",
-  "enabledMonitors": [
-    "eDP-1-1"
-  ],
+  "monitorSelection": "all",
+  "enabledMonitors": [],
   "turntableMode": "sleeve",
   "islandShape": "floating",
   "islandLook": "glass",
@@ -41,5 +39,5 @@
     "bubble"
   ],
   "syncOffsetMs": 0,
-  "syncOffsetTrackKey": "Johnny B. Goode::Chuck Berry"
+  "syncOffsetTrackKey": ""
 }

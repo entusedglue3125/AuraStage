@@ -51,6 +51,16 @@ class Phase1CompositorTests(unittest.TestCase):
             compositor.detect_session_type({}),
             "x11",
         )
+        self.assertEqual(
+            compositor.detect_session_type(
+                {"XDG_SESSION_TYPE": "wayland", "WAYLAND_DISPLAY": "wayland-0", "GDK_BACKEND": "x11"}
+            ),
+            "xwayland",
+        )
+        self.assertEqual(
+            compositor.detect_session_type({"XDG_SESSION_TYPE": "wayland", "GDK_BACKEND": "x11"}),
+            "x11",
+        )
 
     def test_filter_enabled_monitors_all_primary_and_custom(self):
         monitors = [

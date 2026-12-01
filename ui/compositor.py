@@ -22,7 +22,12 @@ def detect_session_type(env: Optional[Dict[str, str]] = None) -> str:
     src = env if env is not None else os.environ
     xdg = (src.get("XDG_SESSION_TYPE") or "").strip().lower()
     wayland_disp = (src.get("WAYLAND_DISPLAY") or "").strip()
+    gdk_backend = (src.get("GDK_BACKEND") or "").split(",")[0].strip().lower()
 
+    if gdk_backend == "x11":
+        return "xwayland" if wayland_disp else "x11"
+    if gdk_backend == "wayland":
+        return "wayland"
     if xdg == "wayland":
         return "wayland"
     if xdg == "x11":

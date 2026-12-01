@@ -18,13 +18,56 @@ cargo build --release --bin aurastaged
 echo "-> Building web frontend..."
 (cd "${REPO_ROOT}/web" && npm run build)
 
-# 2. Refresh tracked Linux settings snapshot (never copying transient tokens/PIDs)
+# 2. Prepare sanitized portable Linux settings snapshot (never copying transient tokens/PIDs
+#    or machine-specific monitor names / off-screen multi-monitor coordinates)
 mkdir -p "${BUNDLED_CONFIG_DIR}"
-for cfg in motion_settings.json settings.json island.json lyrics_window.json; do
-    if [ -f "${SYSTEM_CONFIG_DIR}/${cfg}" ]; then
-        cp -f "${SYSTEM_CONFIG_DIR}/${cfg}" "${BUNDLED_CONFIG_DIR}/${cfg}"
-    fi
-done
+if [ "${1:-}" = "--sync-local-config" ]; then
+    for cfg in motion_settings.json settings.json island.json lyrics_window.json; do
+        if [ -f "${SYSTEM_CONFIG_DIR}/${cfg}" ]; then
+            cp -f "${SYSTEM_CONFIG_DIR}/${cfg}" "${BUNDLED_CONFIG_DIR}/${cfg}"
+        fi
+    done
+fi
+python3 - <<PYEOF
+import json, os
+
+cfg_dir = "${BUNDLED_CONFIG_DIR}"
+ms_path = os.path.join(cfg_dir, "motion_settings.json")
+if os.path.exists(ms_path):
+    with open(ms_path, "r", encoding="utf-8") as f:
+        ms = json.load(f)
+    ms["monitorSelection"] = "all"
+    ms["enabledMonitors"] = []
+    ms["syncOffsetTrackKey"] = ""
+    with open(ms_path, "w", encoding="utf-8") as f:
+        json.dump(ms, f, indent=2)
+
+s_path = os.path.join(cfg_dir, "settings.json")
+if os.path.exists(s_path):
+    with open(s_path, "r", encoding="utf-8") as f:
+        s = json.load(f)
+    s["monitor_selection"] = "all"
+    s["enabled_monitors"] = []
+    s["sync_offset_track_key"] = ""
+    with open(s_path, "w", encoding="utf-8") as f:
+        json.dump(s, f, indent=2)
+
+isl_path = os.path.join(cfg_dir, "island.json")
+with open(isl_path, "w", encoding="utf-8") as f:
+    json.dump({
+        "x": 772,
+        "y": 14,
+        "widgets": {
+            "vinyl_corner": {"x": 24, "y": 906},
+            "minimal_pill": {"x": 772, "y": 14},
+            "top_island": {"x": 760, "y": 14},
+        },
+    }, f)
+
+lw_path = os.path.join(cfg_dir, "lyrics_window.json")
+with open(lw_path, "w", encoding="utf-8") as f:
+    f.write("{}\n")
+PYEOF
 
 # 3. Assemble clean Verse/ staging directory in /tmp
 STAGE_PARENT="$(mktemp -d /tmp/verse_linux_pkg_XXXXXX)"
@@ -96,7 +139,7 @@ export AURASTAGE_DIST_DIR="${ROOT}/share/aurastage/web/dist"
 export VERSE_ICON_DIR="${ROOT}/share/aurastage/icons"
 export PYTHONPATH="${ROOT}/share/aurastage:${ROOT}/share/aurastage/ui:${PYTHONPATH:-}"
 
-if ! pgrep -x "aurastaged" >/dev/null 2>&1; then
+if ! pgrep -u "$(id -u)" -x "aurastaged" >/dev/null 2>&1; then
     "${ROOT}/bin/aurastaged" >/dev/null 2>&1 &
     DAEMON_PID=$!
     trap 'kill "${DAEMON_PID}" 2>/dev/null || true' EXIT INT TERM
@@ -159,7 +202,20 @@ for a in "$@"; do
 done
 
 echo "=== Installing Verse for Linux ==="
+if ! python3 -c "import gi, PIL, yaml, cairo; gi.require_version('Gtk', '4.0'); gi.require_version('WebKit', '6.0')" 2>/dev/null; then
+    echo ""
+    echo "ERROR: Missing required Python/GTK4/WebKitGTK 6.0 runtime packages."
+    echo "On Ubuntu / Zorin / Debian, install them first with:"
+    echo "  sudo apt update && sudo apt install -y python3-gi python3-gi-cairo python3-pil python3-yaml gir1.2-gtk-4.0 gir1.2-webkit-6.0 libx11-6 libxfixes3"
+    exit 1
+fi
+
 mkdir -p "${BIN_DIR}" "${DATA_DIR}/ui" "${DATA_DIR}/web" "${CFG_DIR}" "${SYSTEMD_USER_DIR}" "${APPS_DIR}" "${ICON_ROOT}"
+
+# Stop any stray daemon before replacing binary
+systemctl --user stop aurastaged.service 2>/dev/null || true
+pkill -u "$(id -u)" -x "aurastaged" 2>/dev/null || true
+sleep 0.2
 
 # 1. Install daemon & runner
 cp -f "${ROOT}/bin/aurastaged" "${BIN_DIR}/aurastaged"
@@ -171,8 +227,17 @@ SCRIPT_PATH="$(dirname "$(readlink -f "$0")")/../share/aurastage"
 if [ ! -d "${SCRIPT_PATH}" ]; then
     SCRIPT_PATH="${HOME}/.local/share/aurastage"
 fi
+export AURASTAGE_DIST_DIR="${SCRIPT_PATH}/web/dist"
 export VERSE_ICON_DIR="${HOME}/.local/share/icons/hicolor/256x256/apps"
 export PYTHONPATH="${SCRIPT_PATH}:${SCRIPT_PATH}/ui:${PYTHONPATH:-}"
+if ! pgrep -u "$(id -u)" -x "aurastaged" >/dev/null 2>&1; then
+    if command -v systemctl >/dev/null 2>&1 && systemctl --user start aurastaged.service >/dev/null 2>&1; then
+        sleep 0.15
+    elif [ -x "${HOME}/.local/bin/aurastaged" ]; then
+        "${HOME}/.local/bin/aurastaged" >/dev/null 2>&1 &
+        sleep 0.25
+    fi
+fi
 exec python3 "${SCRIPT_PATH}/ui/aurastage.py" "$@"
 RUNNER_EOF
 chmod +x "${BIN_DIR}/verse"
@@ -211,9 +276,20 @@ systemctl --user daemon-reload || true
 systemctl --user enable --now aurastaged.service || true
 systemctl --user restart aurastaged.service || true
 
+# 6. Ensure ~/.local/bin is in interactive PATH (~/.bashrc)
+if [ -f "${HOME}/.bashrc" ] && ! grep -q '\.local/bin' "${HOME}/.bashrc"; then
+    {
+        echo ''
+        echo '# Added by Verse installer'
+        echo 'export PATH="$HOME/.local/bin:$PATH"'
+    } >> "${HOME}/.bashrc"
+elif [ ! -f "${HOME}/.bashrc" ]; then
+    echo 'export PATH="$HOME/.local/bin:$PATH"' > "${HOME}/.bashrc"
+fi
+
 echo ""
 echo "=== Verse Installation Complete! ==="
-echo "Launch Verse from your application menu or run: verse"
+echo "Launch Verse from your application menu or run: ${BIN_DIR}/verse"
 EOF
 chmod +x "${PKG_DIR}/install.sh"
 

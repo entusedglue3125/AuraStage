@@ -26,6 +26,9 @@ mkdir -p "${BIN_DIR}" "${DATA_DIR}" "${SYSTEMD_USER_DIR}" "${APPS_DIR}" "${ICONS
 
 # 3. Install daemon binary
 echo "-> Installing aurastaged to ${BIN_DIR}/aurastaged..."
+systemctl --user stop aurastaged.service 2>/dev/null || true
+pkill -u "$(id -u)" -x "aurastaged" 2>/dev/null || true
+sleep 0.2
 cp -f "${SCRIPT_DIR}/target/release/aurastaged" "${BIN_DIR}/aurastaged"
 chmod +x "${BIN_DIR}/aurastaged"
 
@@ -41,7 +44,17 @@ SCRIPT_PATH="$(dirname "$(readlink -f "$0")")/../share/aurastage"
 if [ ! -d "${SCRIPT_PATH}" ]; then
     SCRIPT_PATH="${HOME}/.local/share/aurastage"
 fi
+export AURASTAGE_DIST_DIR="${SCRIPT_PATH}/web/dist"
+export VERSE_ICON_DIR="${HOME}/.local/share/icons/hicolor/256x256/apps"
 export PYTHONPATH="${SCRIPT_PATH}:${SCRIPT_PATH}/ui:${PYTHONPATH:-}"
+if ! pgrep -u "$(id -u)" -x "aurastaged" >/dev/null 2>&1; then
+    if command -v systemctl >/dev/null 2>&1 && systemctl --user start aurastaged.service >/dev/null 2>&1; then
+        sleep 0.15
+    elif [ -x "${HOME}/.local/bin/aurastaged" ]; then
+        "${HOME}/.local/bin/aurastaged" >/dev/null 2>&1 &
+        sleep 0.25
+    fi
+fi
 exec python3 "${SCRIPT_PATH}/ui/aurastage.py" "$@"
 EOF
 chmod +x "${BIN_DIR}/verse"
@@ -94,10 +107,20 @@ cat > "${CHROME_NM_DIR}/app.aurastage.linux.json" << EOF
 }
 EOF
 
+if [ -f "${HOME}/.bashrc" ] && ! grep -q '\.local/bin' "${HOME}/.bashrc"; then
+    {
+        echo ''
+        echo '# Added by Verse installer'
+        echo 'export PATH="$HOME/.local/bin:$PATH"'
+    } >> "${HOME}/.bashrc"
+elif [ ! -f "${HOME}/.bashrc" ]; then
+    echo 'export PATH="$HOME/.local/bin:$PATH"' > "${HOME}/.bashrc"
+fi
+
 echo ""
 echo "=== Verse Installation Complete! ==="
 echo "You can now launch Verse from your application menu, or run:"
-echo "  aurastage"
+echo "  verse"
 echo ""
 echo "Status of aurastaged daemon:"
 systemctl --user status aurastaged.service --no-pager || true

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "AuraStage",
-  "description": "Shows the video playing in Safari in AuraStage's island around the notch: its picture, the site, play and pause, 15 seconds back or on.",
+  "name": "Verse",
+  "description": "Shows the video playing in your browser in Verse's floating island: artwork, track info, play/pause, and 15s skip controls.",
   "version": "0.1",
   "icons": { "48": "icons/48.png", "96": "icons/96.png", "128": "icons/128.png", "256": "icons/256.png" },
   "background": { "service_worker": "background.js" },
