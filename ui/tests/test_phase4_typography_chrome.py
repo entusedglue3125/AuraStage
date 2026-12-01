@@ -92,6 +92,34 @@ class Phase4TypographyChromeTests(unittest.TestCase):
         self.assertGreater(mid_px[0], 60)
         self.assertLess(mid_px[0], 220)
 
+    def test_skip_blur_defers_gaussian_until_non_raw_requested(self):
+        import io
+        from PIL import Image
+        import backdrop_blur  # noqa: E402
+
+        cap = backdrop_blur.DesktopBackdropCapturer()
+        try:
+            cap._disp = None
+            cap._wp_source = Image.new("RGB", (600, 120), (40, 120, 180))
+            cap._wp_checked_ts = 1e12
+            raw_bytes, ver = cap.capture_and_blur(
+                0, 0, 200, 60, monitors=[{"x": 0, "y": 0, "w": 600, "h": 120}], skip_blur=True
+            )
+            self.assertIsNotNone(raw_bytes)
+            self.assertEqual(ver, 1)
+            self.assertIsNone(cap._cached_jpeg)
+            cached_raw, raw_ver = cap.get_cached(raw=True)
+            self.assertEqual(raw_ver, 1)
+            self.assertEqual(cached_raw, raw_bytes)
+            # Lazily synthesizes blurred JPEG only if get_cached(raw=False) is requested
+            cached_blur, blur_ver = cap.get_cached(raw=False)
+            self.assertEqual(blur_ver, 1)
+            self.assertIsNotNone(cached_blur)
+            blur_img = Image.open(io.BytesIO(cached_blur))
+            self.assertEqual(blur_img.size, (200, 60))
+        finally:
+            cap.close()
+
 
 if __name__ == "__main__":
     unittest.main()

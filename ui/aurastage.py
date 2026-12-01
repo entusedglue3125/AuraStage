@@ -287,8 +287,12 @@ def run_webkit_gtk_stage() -> None:
 
     _ensure_single_instance(PORT)
 
-    GLib.set_application_name("AuraStage")
-    GLib.set_prgname("aurastage")
+    GLib.set_application_name("Verse")
+    GLib.set_prgname("verse")
+    try:
+        Gtk.Window.set_default_icon_name("verse")
+    except Exception:
+        pass
 
     start_bridge_server(PORT)
     launch_tag = int(time.time())
@@ -426,7 +430,7 @@ def run_webkit_gtk_stage() -> None:
                 )
 
             win = Gtk.Window(application=application)
-            win.set_title(f"AuraStage Lyrics Overlay ({mon_name})")
+            win.set_title(f"Verse Lyrics Overlay ({mon_name})")
             configure_no_focus_window(win)
             win.set_default_size(init_w, init_h)
             win.set_size_request(init_w, init_h)
@@ -584,7 +588,7 @@ def run_webkit_gtk_stage() -> None:
                     continue
                 mx, my, mw, mh = int(mon["x"]), int(mon["y"]), int(mon["w"]), int(mon["h"])
                 win = Gtk.Window(application=application)
-                win.set_title(f"AuraStage Stage ({mon_name})")
+                win.set_title(f"Verse Stage ({mon_name})")
                 configure_no_focus_window(win)
                 win.set_default_size(mw, mh)
                 win.set_size_request(mw, mh)
@@ -645,7 +649,7 @@ def run_webkit_gtk_stage() -> None:
         init_w, init_h = get_widget_size(init_widget)
 
         island_window = Gtk.Window(application=application)
-        island_window.set_title("AuraStage Dynamic Island")
+        island_window.set_title("Verse Dynamic Island")
         island_window.set_decorated(False)
         island_window.set_default_size(init_w, init_h)
         island_window.set_size_request(init_w, init_h)
@@ -941,7 +945,7 @@ def run_webkit_gtk_stage() -> None:
             win = preview_win_ref[0]
             if win is None:
                 win = Gtk.Window(application=application)
-                win.set_title("AuraStage Studio & Live Preview")
+                win.set_title("Verse Studio & Live Preview")
                 win.set_default_size(1060, 700)
                 win.set_resizable(True)
                 dark_rgba = Gdk.RGBA()
@@ -1127,8 +1131,10 @@ def run_webkit_gtk_stage() -> None:
                     fs_snapshot = dict(cached_fs)
                     GLib.idle_add(lambda fs=fs_snapshot: (edge_controller.update_fullscreen(fs), sync_overlays(), False)[-1])
 
+                m_obj = get_x11_manager()
                 if (
                     now - last_backdrop_ts >= 0.45
+                    and not (m_obj and getattr(m_obj, "_is_dragging", False))
                     and str(settings.get("islandLook", "glass")) == "glass"
                     and str(settings.get("nowPlayingWidget", "minimal_pill")) != "none"
                     and island_ui_state["mode"] != "settings"
@@ -1139,7 +1145,7 @@ def run_webkit_gtk_stage() -> None:
                         excl = [int(e["xid"]) for e in lyrics_overlays.values() if e.get("xid")]
                         excl.extend(int(s["xid"]) for s in edge_controller.strips if s.get("xid"))
                         set_backdrop_exclude_xids(excl)
-                        refresh_island_backdrop()
+                        refresh_island_backdrop(raw_only=True)
                     except Exception:
                         pass
 

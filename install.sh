@@ -9,7 +9,7 @@ SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
 APPS_DIR="${HOME}/.local/share/applications"
 ICONS_DIR="${HOME}/.local/share/icons/hicolor/256x256/apps"
 
-echo "=== Installing AuraStage for Linux (1:1 Native Counterpart) ==="
+echo "=== Installing Verse for Linux ==="
 
 # 1. Build release binaries
 echo "-> Building aurastaged daemon..."
@@ -33,9 +33,9 @@ chmod +x "${BIN_DIR}/aurastaged"
 echo "-> Installing application assets & audio packs..."
 cp -r "${SCRIPT_DIR}/ui/assets/"* "${DATA_DIR}/"
 
-# 5. Install UI runner script
-echo "-> Creating aurastage runner at ${BIN_DIR}/aurastage..."
-cat > "${BIN_DIR}/aurastage" << 'EOF'
+# 5. Install UI runner scripts (`verse` and legacy `aurastage` alias)
+echo "-> Creating verse runner at ${BIN_DIR}/verse..."
+cat > "${BIN_DIR}/verse" << 'EOF'
 #!/usr/bin/env bash
 SCRIPT_PATH="$(dirname "$(readlink -f "$0")")/../share/aurastage"
 if [ ! -d "${SCRIPT_PATH}" ]; then
@@ -44,7 +44,8 @@ fi
 export PYTHONPATH="${SCRIPT_PATH}:${SCRIPT_PATH}/ui:${PYTHONPATH:-}"
 exec python3 "${SCRIPT_PATH}/ui/aurastage.py" "$@"
 EOF
-chmod +x "${BIN_DIR}/aurastage"
+chmod +x "${BIN_DIR}/verse"
+ln -sf "${BIN_DIR}/verse" "${BIN_DIR}/aurastage"
 
 # Copy python UI code and compiled web dist to data directory
 mkdir -p "${DATA_DIR}/ui" "${DATA_DIR}/web"
@@ -52,12 +53,22 @@ cp -r "${SCRIPT_DIR}/ui/"*.py "${DATA_DIR}/ui/"
 rm -rf "${DATA_DIR}/web/dist"
 cp -r "${SCRIPT_DIR}/web/dist" "${DATA_DIR}/web/"
 
-# 6. Install desktop entry and icon
-echo "-> Installing desktop entry and icon..."
-cp -f "${SCRIPT_DIR}/aurastage.desktop" "${APPS_DIR}/aurastage.desktop"
-sed -i "s|^Exec=.*|Exec=${BIN_DIR}/aurastage|" "${APPS_DIR}/aurastage.desktop"
-if [ -f "${SCRIPT_DIR}/assets/icons/256.png" ]; then
-    cp -f "${SCRIPT_DIR}/assets/icons/256.png" "${ICONS_DIR}/aurastage.png"
+# 6. Install desktop entry and Verse icons
+echo "-> Installing desktop entry and icons..."
+cp -f "${SCRIPT_DIR}/aurastage.desktop" "${APPS_DIR}/verse.desktop"
+rm -f "${APPS_DIR}/aurastage.desktop"
+sed -i "s|^Exec=.*|Exec=${BIN_DIR}/verse|" "${APPS_DIR}/verse.desktop"
+for sz in 48 96 128 256; do
+    if [ -f "${SCRIPT_DIR}/assets/icons/${sz}.png" ]; then
+         SzDir="${HOME}/.local/share/icons/hicolor/${sz}x${sz}/apps"
+         mkdir -p "${SzDir}"
+         cp -f "${SCRIPT_DIR}/assets/icons/${sz}.png" "${SzDir}/verse.png"
+         cp -f "${SCRIPT_DIR}/assets/icons/${sz}.png" "${SzDir}/aurastage.png"
+    fi
+done
+if [ -f "${SCRIPT_DIR}/assets/icons/verse-logo.svg" ]; then
+    mkdir -p "${HOME}/.local/share/icons/hicolor/scalable/apps"
+    cp -f "${SCRIPT_DIR}/assets/icons/verse-logo.svg" "${HOME}/.local/share/icons/hicolor/scalable/apps/verse.svg"
 fi
 update-desktop-database "${APPS_DIR}" 2>/dev/null || true
 gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" 2>/dev/null || true
@@ -84,8 +95,8 @@ cat > "${CHROME_NM_DIR}/app.aurastage.linux.json" << EOF
 EOF
 
 echo ""
-echo "=== AuraStage Installation Complete! ==="
-echo "You can now launch AuraStage from your application menu, or run:"
+echo "=== Verse Installation Complete! ==="
+echo "You can now launch Verse from your application menu, or run:"
 echo "  aurastage"
 echo ""
 echo "Status of aurastaged daemon:"

@@ -1,0 +1,40 @@
+{
+  "island_shape": "floating",
+  "island_look": "glass",
+  "weather_enabled": false,
+  "lyrics_enabled": true,
+  "lyrics_style": "big_words",
+  "beat_glow_enabled": true,
+  "lyrics_overlay_enabled": true,
+  "edge_glow_enabled": true,
+  "stage_mode_enabled": true,
+  "keep_screen_awake": true,
+  "monitor_selection": "custom",
+  "enabled_monitors": [
+    "eDP-1-1"
+  ],
+  "font_family": "rounded",
+  "text_scale_pct": 160,
+  "match_album_cover": true,
+  "lyric_color": "#FFFFFF",
+  "highlight_color": "#e01b24",
+  "secondary_color": "#B8C4D4",
+  "now_playing_widget": "vinyl_corner",
+  "pinned_styles": [
+    "big_words",
+    "ship",
+    "branches",
+    "bubble"
+  ],
+  "sync_offset_ms": 0,
+  "sync_offset_track_key": "Johnny B. Goode::Chuck Berry",
+  "desktop_mode": "sleeve",
+  "desktop_widget_visible": false,
+  "face_unlock_enabled": false,
+  "michael_enabled": false,
+  "michael_sounds": "office",
+  "unlock_sound": true,
+  "diary_enabled": true,
+  "license_code": null,
+  "auto_update": true
+}

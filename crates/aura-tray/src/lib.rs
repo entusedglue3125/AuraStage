@@ -44,7 +44,7 @@ pub struct TrayManager {
 impl TrayManager {
     pub fn new() -> Self {
         let initial_menu = TrayMenuState {
-            title: "AuraStage".to_string(),
+            title: "Verse".to_string(),
             subtitle: "Not Playing".to_string(),
             is_playing: false,
             has_player: false,
@@ -88,7 +88,7 @@ impl TrayManager {
                 enabled: true,
             },
             TrayMenuItem {
-                label: "Quit AuraStage".to_string(),
+                label: "Quit Verse".to_string(),
                 action: Some(TrayAction::Quit),
                 enabled: true,
             },
@@ -105,7 +105,7 @@ impl TrayManager {
             menu.has_player = true;
             menu.items = Self::build_default_items(true, track.playing);
         } else {
-            menu.title = "AuraStage".to_string();
+            menu.title = "Verse".to_string();
             menu.subtitle = "Not Playing".to_string();
             menu.is_playing = false;
             menu.has_player = false;
@@ -147,7 +147,7 @@ mod tests {
     async fn test_tray_manager_initial_state() {
         let tray = TrayManager::new();
         let menu = tray.current_menu().await;
-        assert_eq!(menu.title, "AuraStage");
+        assert_eq!(menu.title, "Verse");
         assert_eq!(menu.subtitle, "Not Playing");
         assert!(!menu.has_player);
         assert!(!menu.is_playing);

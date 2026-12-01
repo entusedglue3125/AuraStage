@@ -814,12 +814,12 @@ class X11DisplayManager:
                     ctypes.byref(mask),
                 )
 
-                # Clamp click grab offsets
+                # Clamp click grab offsets cleanly across wide widgets (e.g. 680px pill)
                 off_x = int(click_x) if click_x is not None else 50
                 off_y = int(click_y) if click_y is not None else 20
-                if off_x < 0 or off_x > 600:
+                if off_x < 0 or off_x > 2400:
                     off_x = 50
-                if off_y < 0 or off_y > 400:
+                if off_y < 0 or off_y > 1600:
                     off_y = 20
 
                 last_x = -9999
@@ -842,7 +842,7 @@ class X11DisplayManager:
                 # Drag loop: tracks hardware pointer while mouse button 1 is pressed (mask & 0x100)
                 start_time = time.time()
                 while getattr(self, "_is_dragging", False) and (time.time() - start_time < 45.0):
-                    time.sleep(0.008)  # ~125Hz smooth refresh
+                    time.sleep(0.004)  # ~250Hz low-latency pointer tracking
                     self._x11.XQueryPointer(
                         drag_disp,
                         root,
@@ -875,16 +875,11 @@ class X11DisplayManager:
                         with _pos_lock:
                             _island_pos["x"] = target_x
                             _island_pos["y"] = target_y
-                        now_ts = time.monotonic()
-                        if now_ts - _last_drag_backdrop_ts >= 0.05:
-                            globals()["_last_drag_backdrop_ts"] = now_ts
-                            try:
-                                refresh_island_backdrop(target_x, target_y)
-                            except Exception:
-                                pass
+                        schedule_drag_backdrop_refresh(target_x, target_y)
 
-                # Final flush and persistence
+                # Final backdrop sync and persistence on pointer release
                 if last_x != -9999 and last_y != -9999:
+                    schedule_drag_backdrop_refresh(last_x, last_y)
                     save_island_pos({"x": last_x, "y": last_y})
             except Exception:
                 pass
@@ -1231,8 +1226,43 @@ _island_size: Tuple[int, int] = WIDGET_GEOMETRIES["minimal_pill"]
 _island_pos = load_island_pos()
 _backdrop_capturer: Optional[DesktopBackdropCapturer] = None
 _backdrop_lock = threading.Lock()
-_last_drag_backdrop_ts: float = 0.0
+_drag_backdrop_lock = threading.Lock()
+_drag_backdrop_event = threading.Event()
+_drag_backdrop_target: Optional[Tuple[int, int]] = None
+_drag_backdrop_worker_started: bool = False
 _backdrop_exclude_xids: List[int] = []
+
+
+def _drag_backdrop_worker_loop() -> None:
+    while True:
+        _drag_backdrop_event.wait()
+        while True:
+            with _drag_backdrop_lock:
+                _drag_backdrop_event.clear()
+                target = _drag_backdrop_target
+                globals()["_drag_backdrop_target"] = None
+            if target is None:
+                break
+            try:
+                refresh_island_backdrop(target[0], target[1], raw_only=True)
+            except Exception:
+                pass
+            time.sleep(0.01)
+
+
+def schedule_drag_backdrop_refresh(x: int, y: int) -> None:
+    """Coalesce drag-time backdrop captures on an async worker so pointer dragging never stalls."""
+    global _drag_backdrop_target, _drag_backdrop_worker_started
+    with _drag_backdrop_lock:
+        _drag_backdrop_target = (int(x), int(y))
+        if not _drag_backdrop_worker_started:
+            _drag_backdrop_worker_started = True
+            threading.Thread(
+                target=_drag_backdrop_worker_loop,
+                daemon=True,
+                name="AuraStageDragBackdrop",
+            ).start()
+        _drag_backdrop_event.set()
 
 
 def _get_backdrop_capturer() -> DesktopBackdropCapturer:
@@ -1250,17 +1280,25 @@ def set_backdrop_exclude_xids(xids: List[int]) -> None:
         _backdrop_exclude_xids = [int(x) for x in xids if x]
 
 
-def refresh_island_backdrop(x: Optional[int] = None, y: Optional[int] = None) -> int:
+def refresh_island_backdrop(
+    x: Optional[int] = None,
+    y: Optional[int] = None,
+    raw_only: bool = False,
+) -> int:
     with _pos_lock:
+        xid = _island_xid
+        ww, wh = _island_size
+        if x is None and y is None and xid and _x11_mgr and not getattr(_x11_mgr, "_is_dragging", False):
+            live = _x11_mgr.get_window_root_pos(xid)
+            if live and live[0] >= 0 and live[1] >= 0:
+                _island_pos["x"], _island_pos["y"] = live
         wx = int(x if x is not None else _island_pos.get("x", 0))
         wy = int(y if y is not None else _island_pos.get("y", 0))
-        ww, wh = _island_size
-        xid = _island_xid
     with _backdrop_lock:
         excl = list(_backdrop_exclude_xids)
     monitors = get_displays()
     _, ver = _get_backdrop_capturer().capture_and_blur(
-        wx, wy, ww, wh, monitors=monitors, exclude_xids=excl, island_xid=xid
+        wx, wy, ww, wh, monitors=monitors, exclude_xids=excl, island_xid=xid, skip_blur=raw_only
     )
     return ver
 
@@ -1269,15 +1307,15 @@ def get_backdrop_version() -> int:
     with _backdrop_lock:
         if _backdrop_capturer is None:
             return 0
-    _, ver = _backdrop_capturer.get_cached()
+    _, ver = _backdrop_capturer.get_cached(raw=True)
     return ver
 
 
-def get_backdrop_jpeg() -> Optional[bytes]:
-    data, _ = _get_backdrop_capturer().get_cached()
+def get_backdrop_jpeg(raw: bool = False) -> Optional[bytes]:
+    data, _ = _get_backdrop_capturer().get_cached(raw=raw)
     if data is None:
-        refresh_island_backdrop()
-        data, _ = _get_backdrop_capturer().get_cached()
+        refresh_island_backdrop(raw_only=raw)
+        data, _ = _get_backdrop_capturer().get_cached(raw=raw)
     return data
 _callbacks_lock = threading.RLock()
 _resize_callbacks: List[Callable[[int, int], None]] = []
@@ -1374,6 +1412,7 @@ def save_island_pos(pos=None, widget_style: Optional[str] = None):
                 if live and (live[0] >= 0 and live[1] >= 0):
                     _island_pos["x"], _island_pos["y"] = live
             target = {"x": int(_island_pos.get("x", 0)), "y": int(_island_pos.get("y", 14))}
+        schedule_drag_backdrop_refresh(target["x"], target["y"])
 
         coord = (target["x"], target["y"])
         if _last_persisted_pos.get(style) == coord:
@@ -2145,7 +2184,9 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if parsed.path == "/api/backdrop":
-            data = get_backdrop_jpeg()
+            qs = urllib.parse.parse_qs(parsed.query)
+            want_raw = qs.get("mode", [""])[0] == "raw"
+            data = get_backdrop_jpeg(raw=want_raw)
             if not data:
                 self.send_error(404, "Backdrop unavailable")
                 return

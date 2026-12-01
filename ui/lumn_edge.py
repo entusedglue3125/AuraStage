@@ -462,7 +462,7 @@ def create_lumn_edge_overlay(
         for side in ("top", "bottom", "left", "right"):
             sx, sy, sw, sh = _edge_rect_for_side(side, mx, my, mw, mh, top_offset, thickness)
             win = Gtk.Window(application=application)
-            win.set_title(f"AuraStage Lumn Edge ({mon_name}:{side})")
+            win.set_title(f"Verse Lumn Edge ({mon_name}:{side})")
             configure_no_focus_window(win)
             win.set_default_size(sw, sh)
             win.set_size_request(sw, sh)

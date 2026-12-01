@@ -19,7 +19,7 @@ class AuraStageSystemTray(QSystemTrayIcon):
         self.on_open_widget = on_open_widget
 
         self.setIcon(self.create_tray_icon())
-        self.setToolTip("AuraStage — a record player for your Linux desktop")
+        self.setToolTip("Verse — a record player for your desktop")
 
         self.menu = QMenu()
         self.init_menu()
@@ -56,7 +56,7 @@ class AuraStageSystemTray(QSystemTrayIcon):
         return QIcon(pixmap)
 
     def init_menu(self):
-        self.track_action = self.menu.addAction("AuraStage: Not Playing")
+        self.track_action = self.menu.addAction("Verse: Not Playing")
         self.track_action.setEnabled(False)
 
         self.menu.addSeparator()
@@ -80,7 +80,7 @@ class AuraStageSystemTray(QSystemTrayIcon):
         self.settings_action.triggered.connect(self.on_open_settings)
 
         self.menu.addSeparator()
-        self.quit_action = self.menu.addAction("Quit AuraStage")
+        self.quit_action = self.menu.addAction("Quit Verse")
         self.quit_action.triggered.connect(self.parent().close if self.parent() else lambda: None)
 
     def update_track(self, title: str, artist: str, playing: bool):
@@ -88,5 +88,5 @@ class AuraStageSystemTray(QSystemTrayIcon):
             self.track_action.setText(f"{title} — {artist}")
             self.play_action.setText("Pause" if playing else "Play")
         else:
-            self.track_action.setText("AuraStage: Not Playing")
+            self.track_action.setText("Verse: Not Playing")
             self.play_action.setText("Play")

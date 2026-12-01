@@ -532,7 +532,7 @@ class ScreenAwakeController:
     def __init__(
         self,
         backend: Optional[ScreenSaverBackend] = None,
-        app_name: str = "AuraStage",
+        app_name: str = "Verse",
         reason: str = "Playing music with synchronized desktop lyrics",
         retry_backoff_sec: float = 15.0,
     ) -> None:

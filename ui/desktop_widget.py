@@ -103,7 +103,7 @@ class DesktopWidgetWindow(QWidget):
             # Sleeve title
             painter.setPen(QPen(QColor(255, 255, 255, 200), 1))
             painter.setFont(QFont("Geist", 10, QFont.Weight.Bold))
-            painter.drawText(art_rect.adjusted(12, 12, -12, -12), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft, "AuraStage\nVinyl")
+            painter.drawText(art_rect.adjusted(12, 12, -12, -12), Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft, "Verse\nVinyl")
             return
 
         # Vinyl Record Disc (180px diameter for turntable & aura)

@@ -59,7 +59,7 @@ class SettingsDialog(QDialog):
         self.on_apply = on_apply
         self.current_settings: Dict[str, Any] = {}
 
-        self.setWindowTitle("AuraStage — Settings")
+        self.setWindowTitle("Verse — Settings")
         self.setFixedSize(700, 540)
         self.setStyleSheet("""
             QDialog {
@@ -407,7 +407,7 @@ class SettingsDialog(QDialog):
         # 9: General
         p_gen = QWidget()
         lay_gen = QVBoxLayout(p_gen)
-        lay_gen.addWidget(QLabel("<b>AuraStage License</b>"))
+        lay_gen.addWidget(QLabel("<b>Verse License</b>"))
         self.license_code = QLineEdit()
         self.license_code.setPlaceholderText("Enter your activation code")
         lay_gen.addWidget(self.license_code)
@@ -421,9 +421,9 @@ class SettingsDialog(QDialog):
 
         lay_gen.addSpacing(16)
         lay_gen.addWidget(QLabel("<b>Version & Updates</b>"))
-        lay_gen.addWidget(QLabel("AuraStage for Linux v1.1.1 — 1:1 Native Counterpart (Rust + Python)."))
+        lay_gen.addWidget(QLabel("Verse for Linux v1.1.1 — Native Counterpart (Rust + Python)."))
         btn_check = QPushButton("Check for Updates")
-        btn_check.clicked.connect(lambda: self.status_label.setText("✓ AuraStage is up to date (v1.1.1)"))
+        btn_check.clicked.connect(lambda: self.status_label.setText("✓ Verse is up to date (v1.1.1)"))
         lay_gen.addWidget(btn_check)
         lay_gen.addStretch()
         self.stack.addWidget(p_gen)
@@ -625,7 +625,7 @@ class SettingsDialog(QDialog):
         code = self.license_code.text().strip()
         if code:
             self.ipc.save_settings({"license_code": code})
-            self.license_status.setText("✓ AuraStage Pro Activated (Lifetime License)")
+            self.license_status.setText("✓ Verse Pro Activated (Lifetime License)")
             self.license_status.setStyleSheet("color: #00E676; font-size: 12px; font-weight: 600;")
         else:
             self.license_status.setText("Please enter a valid activation code")

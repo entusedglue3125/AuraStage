@@ -1,6 +1,6 @@
 [Unit]
-Description=AuraStage Daemon — Ambient Music Companion Daemon (Linux Native)
-Documentation=https://aurastage.dev
+Description=Verse Daemon — Ambient Music Companion Daemon (Linux Native)
+Documentation=https://github.com/entusedglue3125/AuraStage
 After=graphical-session.target pipewire.service
 PartOf=graphical-session.target
 

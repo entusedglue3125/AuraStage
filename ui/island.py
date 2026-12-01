@@ -377,7 +377,7 @@ class IslandHUDWindow(QWidget):
         self.mini_vinyl = MiniVinylWidget(w)
         layout.addWidget(self.mini_vinyl)
 
-        self.closed_title = QLabel("AuraStage", w)
+        self.closed_title = QLabel("Verse", w)
         self.closed_title.setStyleSheet(
             "color: #FFFFFF; font-weight: 600; font-size: 11px; background: transparent;"
         )
@@ -476,7 +476,7 @@ class IslandHUDWindow(QWidget):
 
         # Settings Button
         self.settings_btn = QPushButton("⚙")
-        self.settings_btn.setToolTip("Open AuraStage Settings")
+        self.settings_btn.setToolTip("Open Verse Settings")
         self.settings_btn.setFixedSize(28, 28)
         self.settings_btn.setStyleSheet("""
             QPushButton {
@@ -820,7 +820,7 @@ class IslandHUDWindow(QWidget):
             else:
                 self.lyric_line.setText("")
         else:
-            self.closed_title.setText("AuraStage")
+            self.closed_title.setText("Verse")
             self.open_title.setText("Not Playing")
             self.open_artist.setText("—")
             self.play_btn.setText("▶")

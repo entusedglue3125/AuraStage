@@ -7,7 +7,7 @@ APP_DIR="${SCRIPT_DIR}/build/AuraStage-x86_64.AppDir"
 OUT_DIR="${SCRIPT_DIR}/dist"
 APPIMAGE_TOOL="${HOME}/.local/bin/appimagetool"
 
-echo "=== Building AuraStage AppImage ==="
+echo "=== Building Verse AppImage ==="
 
 # 1. Ensure Rust release binary is built
 echo "-> Building release aurastaged..."
@@ -45,7 +45,7 @@ fi
 echo "-> Installing desktop entry and icons..."
 cat > "${APP_DIR}/aurastage.desktop" << 'EOF'
 [Desktop Entry]
-Name=AuraStage
+Name=Verse
 GenericName=Fluid Dynamic Island & Ambient Music Stage
 Comment=Desktop music companion and ambient overlay for Linux.
 Exec=AppRun

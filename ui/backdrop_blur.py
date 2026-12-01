@@ -136,7 +136,7 @@ def apply_liquid_glass_blur(
     region: Image.Image,
     blur_radius: float = 20.0,
     saturation: float = 1.48,
-    brightness: float = 1.05,
+    brightness: float = 1.0,
 ) -> Image.Image:
     """Apply fast downsampled Gaussian blur + vibrancy boost matching Liquid Glass."""
     w, h = region.size
@@ -179,6 +179,8 @@ class DesktopBackdropCapturer:
         self._last_hash: Optional[bytes] = None
         self._last_rect: Optional[Tuple[int, int, int, int]] = None
         self._cached_jpeg: Optional[bytes] = None
+        self._cached_raw_jpeg: Optional[bytes] = None
+        self._cached_raw_image: Optional[Image.Image] = None
         self._version: int = 0
 
     def _init_x11(self) -> None:
@@ -378,8 +380,9 @@ class DesktopBackdropCapturer:
         monitors: Sequence[Dict[str, Any]],
         exclude_xids: Iterable[int] = (),
         island_xid: Optional[int] = None,
+        skip_blur: bool = False,
     ) -> Tuple[Optional[bytes], int]:
-        """Composite region `(x, y, w, h)` beneath `island_xid`, blur, and cache JPEG bytes."""
+        """Composite region `(x, y, w, h)` beneath `island_xid` and cache raw/blurred JPEG bytes."""
         rw = max(1, int(w))
         rh = max(1, int(h))
         rx = int(x)
@@ -437,18 +440,39 @@ class DesktopBackdropCapturer:
             thumb = canvas.convert("RGB").resize((24, 8), Image.Resampling.BILINEAR)
             digest = hashlib.blake2b(thumb.tobytes(), digest_size=16).digest()
             rect = (rx, ry, rw, rh)
-            if digest == self._last_hash and rect == self._last_rect and self._cached_jpeg is not None:
-                return self._cached_jpeg, self._version
+            if digest == self._last_hash and rect == self._last_rect:
+                if skip_blur and self._cached_raw_jpeg is not None:
+                    return self._cached_raw_jpeg, self._version
+                if not skip_blur and self._cached_jpeg is not None:
+                    return self._cached_jpeg, self._version
 
-            blurred = apply_liquid_glass_blur(canvas)
-            buf = io.BytesIO()
-            blurred.save(buf, format="JPEG", quality=88)
-            self._cached_jpeg = buf.getvalue()
+            raw_rgb = canvas.convert("RGB")
+            raw_buf = io.BytesIO()
+            raw_rgb.save(raw_buf, format="JPEG", quality=84 if skip_blur else 90)
+            self._cached_raw_jpeg = raw_buf.getvalue()
+            self._cached_raw_image = raw_rgb
             self._last_hash = digest
             self._last_rect = rect
             self._version += 1
+
+            if skip_blur:
+                # Defer CPU Gaussian blur until a non-raw consumer actually requests get_cached(raw=False).
+                self._cached_jpeg = None
+                return self._cached_raw_jpeg, self._version
+
+            blurred = apply_liquid_glass_blur(raw_rgb)
+            buf = io.BytesIO()
+            blurred.save(buf, format="JPEG", quality=88)
+            self._cached_jpeg = buf.getvalue()
             return self._cached_jpeg, self._version
 
-    def get_cached(self) -> Tuple[Optional[bytes], int]:
+    def get_cached(self, raw: bool = False) -> Tuple[Optional[bytes], int]:
         with self._lock:
+            if raw:
+                return self._cached_raw_jpeg, self._version
+            if self._cached_jpeg is None and self._cached_raw_image is not None:
+                blurred = apply_liquid_glass_blur(self._cached_raw_image)
+                buf = io.BytesIO()
+                blurred.save(buf, format="JPEG", quality=88)
+                self._cached_jpeg = buf.getvalue()
             return self._cached_jpeg, self._version

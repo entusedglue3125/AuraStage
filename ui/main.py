@@ -52,14 +52,14 @@ def acquire_single_instance_lock():
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return fd
     except (IOError, BlockingIOError, OSError):
-        print("AuraStage UI is already running.")
+        print("Verse UI is already running.")
         sys.exit(0)
 
 
 def main():
     _lock = acquire_single_instance_lock()
     app = QApplication(sys.argv)
-    app.setApplicationName("AuraStage")
+    app.setApplicationName("Verse")
     app.setQuitOnLastWindowClosed(False)
 
     ipc = AuraStageIpcClient()

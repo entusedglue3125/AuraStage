@@ -1,9 +1,9 @@
 [Desktop Entry]
-Name=AuraStage
+Name=Verse
 GenericName=Fluid Dynamic Island & Ambient Music Stage
 Comment=Desktop music companion and ambient overlay for Linux.
-Exec=aurastage
-Icon=aurastage
+Exec=verse
+Icon=verse
 Terminal=false
 Type=Application
 Categories=AudioVideo;Audio;Player;

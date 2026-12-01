@@ -27,6 +27,7 @@ SNI_XML = """
     <property name="Title" type="s" access="read"/>
     <property name="Status" type="s" access="read"/>
     <property name="IconName" type="s" access="read"/>
+    <property name="IconThemePath" type="s" access="read"/>
     <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
     <property name="ItemIsMenu" type="b" access="read"/>
     <property name="Menu" type="o" access="read"/>
@@ -185,7 +186,7 @@ def build_sni_menu_tree(
         })
 
     return [
-        {"id": 1, "label": "Open AuraStage", "action": "open_preview"},
+        {"id": 1, "label": "Open Verse", "action": "open_preview"},
         {"id": 2, "type": "separator"},
         {"id": 10, "label": "Pinned Styles", "children": pinned_children},
         {"id": 15, "label": "Now Playing Widget", "children": widget_children},
@@ -393,15 +394,26 @@ class AuraStageSniTray:
         if prop_name == "Category":
             return GLib.Variant("s", "ApplicationStatus")
         if prop_name == "Id":
-            return GLib.Variant("s", "aurastage")
+            return GLib.Variant("s", "verse")
         if prop_name == "Title":
-            return GLib.Variant("s", "AuraStage")
+            return GLib.Variant("s", "Verse")
         if prop_name == "Status":
             return GLib.Variant("s", "Active")
         if prop_name == "IconName":
-            return GLib.Variant("s", "aurastage")
+            return GLib.Variant("s", "verse")
+        if prop_name == "IconThemePath":
+            import os
+            candidates = [
+                os.environ.get("VERSE_ICON_DIR", ""),
+                os.path.join(os.path.dirname(__file__), "assets", "icons"),
+                os.path.expanduser("~/.local/share/icons/hicolor/256x256/apps"),
+            ]
+            for d in candidates:
+                if d and os.path.isdir(d):
+                    return GLib.Variant("s", d)
+            return GLib.Variant("s", "")
         if prop_name == "ToolTip":
-            return GLib.Variant("(sa(iiay)ss)", ("aurastage", [], "AuraStage", "Desktop Lyrics & Lumn Edge Lighting"))
+            return GLib.Variant("(sa(iiay)ss)", ("verse", [], "Verse", "Desktop Lyrics & Lumn Edge Lighting"))
         if prop_name == "ItemIsMenu":
             return GLib.Variant("b", False)
         if prop_name == "Menu":

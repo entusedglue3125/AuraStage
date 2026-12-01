@@ -35,7 +35,7 @@ class Phase5TrayDiagnosticsTests(unittest.TestCase):
         menu = tray_sni.build_sni_menu_tree(settings=settings, displays=displays)
         labels = [item["label"] for item in menu if item.get("type") != "separator"]
 
-        self.assertIn("Open AuraStage", labels)
+        self.assertIn("Open Verse", labels)
         self.assertIn("Pinned Styles", labels)
         self.assertTrue(any("Lyrics" in lbl for lbl in labels))
         self.assertTrue(any("Edge Glow" in lbl for lbl in labels))
