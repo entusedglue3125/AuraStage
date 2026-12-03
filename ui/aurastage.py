@@ -346,11 +346,25 @@ def run_webkit_gtk_stage() -> None:
 
     css_provider = Gtk.CssProvider()
     css_data = (
-        b"window, window.background, .background, .transparent, contents, webview, widget {"
+        b"window.transparent, window.transparent.background, .transparent, "
+        b".transparent contents, .transparent drawingarea, webview {"
         b"  background-color: transparent;"
         b"  background-image: none;"
         b"  border: none;"
         b"  box-shadow: none;"
+        b"}"
+        b"tooltip, window.tooltip, tooltip.background {"
+        b"  background-color: rgba(16, 16, 24, 0.94);"
+        b"  background-image: none;"
+        b"  color: #F5F5F7;"
+        b"  border: 1px solid rgba(255, 255, 255, 0.18);"
+        b"  border-radius: 10px;"
+        b"  padding: 5px 10px;"
+        b"  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);"
+        b"}"
+        b"tooltip label, window.tooltip label {"
+        b"  color: #F5F5F7;"
+        b"  background-color: transparent;"
         b"}"
     )
     css_provider.load_from_data(css_data)
