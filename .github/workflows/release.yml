@@ -35,11 +35,13 @@ jobs:
           python-version: "3.11"
 
       - name: Sync VERSION from tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             echo "${GITHUB_REF#refs/tags/v}" > VERSION
-          elif [[ -n "${{ github.event.inputs.tag }}" ]]; then
-            echo "${{ github.event.inputs.tag#v }}" > VERSION
+          elif [[ -n "${INPUT_TAG}" ]]; then
+            echo "${INPUT_TAG#v}" > VERSION
           fi
           cat VERSION
 
@@ -93,11 +95,13 @@ jobs:
 
       - name: Sync VERSION from tag
         shell: pwsh
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           if ("${env:GITHUB_REF}" -like "refs/tags/v*") {
             ("${env:GITHUB_REF}" -replace '^refs/tags/v', '') | Set-Content -NoNewline VERSION
-          } elseif ("${{ github.event.inputs.tag }}") {
-            ("${{ github.event.inputs.tag }}" -replace '^v', '') | Set-Content -NoNewline VERSION
+          } elseif ("${env:INPUT_TAG}") {
+            ("${env:INPUT_TAG}" -replace '^v', '') | Set-Content -NoNewline VERSION
           }
           Get-Content VERSION
 
@@ -131,6 +135,8 @@ jobs:
           path: release-assets
 
       - name: Generate SHA256SUMS.txt and latest.json
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           mkdir -p dist-release
           cp release-assets/release-linux/Verse-Linux-x86_64.tar.xz dist-release/
@@ -139,7 +145,7 @@ jobs:
 
           TAG="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
-            TAG="${{ github.event.inputs.tag }}"
+            TAG="${INPUT_TAG}"
             if [[ -z "${TAG}" ]]; then
               TAG="v$(tr -d '[:space:]' < VERSION)"
             fi
