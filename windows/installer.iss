@@ -3,7 +3,7 @@
 ; Bundles VC++ 2015-2022 Redistributable (x64) when missing from target machine.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.0"
+  #define MyAppVersion "1.2.1"
 #endif
 #ifndef BundleDir
   #define BundleDir "dist\AuraStage"
