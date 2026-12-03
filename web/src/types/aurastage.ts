@@ -124,6 +124,45 @@ export interface AuraStageMotionSettings {
   syncOffsetMs?: number;
   syncOffsetTrackKey?: string;
   reduceMotion?: boolean;
+  autoCheckUpdates?: boolean;
+}
+
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'up_to_date'
+  | 'downloading'
+  | 'ready'
+  | 'installing'
+  | 'error';
+
+export type UpdateInstallMode =
+  | 'linux_local'
+  | 'linux_appimage'
+  | 'linux_portable'
+  | 'windows_setup'
+  | 'windows_portable'
+  | 'source_checkout';
+
+export interface UpdateState {
+  currentVersion: string;
+  status: UpdateStatus;
+  latestVersion: string | null;
+  releaseNotes: string | null;
+  releaseUrl: string;
+  publishedAt: string | null;
+  assetName: string | null;
+  assetUrl: string | null;
+  sha256: string | null;
+  bytesDownloaded: number;
+  totalBytes: number;
+  progressPct: number;
+  installMode: UpdateInstallMode;
+  canSelfInstall: boolean;
+  downloadedPath: string | null;
+  lastCheckedAt: string | null;
+  error: string | null;
 }
 
 export interface WeatherData {

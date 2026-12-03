@@ -17,6 +17,7 @@ import {
   Columns2,
   Disc,
   Disc3,
+  Download,
   Eye,
   GitBranch,
   Image as ImageIcon,
@@ -49,9 +50,11 @@ import type {
   MonitorSelectionMode,
   NowPlayingWidgetStyle,
   TrackState,
+  UpdateState,
 } from '../../types/aurastage';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from '../../services/demoData';
 import { ipcService } from '../../services/ipc';
+import { UpdatePanel } from '../Updates/UpdatePanel';
 import {
   applySyncOffsetMs,
   clampSyncOffsetMs,
@@ -80,7 +83,7 @@ interface PreviewWindowProps {
   onToggleLyricsEditMode?: () => void;
 }
 
-type PopoverKey = 'size' | 'font' | 'screen' | 'aesthetics' | 'diagnostics' | null;
+type PopoverKey = 'size' | 'font' | 'screen' | 'aesthetics' | 'diagnostics' | 'updates' | null;
 
 const STYLE_CARDS: { id: LyricStyle; label: string; icon: React.ReactNode }[] = [
   { id: 'big_words', label: 'Big Words', icon: <Type className="w-3.5 h-3.5" /> },
@@ -124,6 +127,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     settings.standbyModeEnabled ? 'standby' : 'lyrics',
   );
   const [localSettings, setLocalSettings] = useState<AuraStageMotionSettings>(settings);
+  const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const demoRafRef = useRef<number | null>(null);
   const demoLastTsRef = useRef<number>(performance.now());
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -182,6 +186,34 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     const t = window.setInterval(loadDiag, 2500);
     return () => window.clearInterval(t);
   }, [openPopover]);
+
+  // Expose tray shortcut to jump directly to Updates popover and poll update status
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      (window as any).openStudioUpdates = () => setOpenPopover('updates');
+    }
+    let active = true;
+    const pollMs =
+      updateState?.status === 'checking' ||
+      updateState?.status === 'downloading' ||
+      updateState?.status === 'installing'
+        ? 500
+        : openPopover === 'updates'
+          ? 2500
+          : 30000;
+    const loadUpdate = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      ipcService.getUpdateStatus().then(st => {
+        if (active && st) setUpdateState(st);
+      }).catch(() => {});
+    };
+    loadUpdate();
+    const t = window.setInterval(loadUpdate, pollMs);
+    return () => {
+      active = false;
+      window.clearInterval(t);
+    };
+  }, [openPopover, updateState?.status]);
 
   // Close popovers when clicking outside top bar
   useEffect(() => {
@@ -347,7 +379,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           </div>
         </div>
 
-        {/* 4 Compact Top Bar Popovers */}
+        {/* Compact Top Bar Popovers */}
         <div className="flex items-center gap-1.5">
           {([
             { id: 'size', label: 'Size', icon: <Type className="w-3.5 h-3.5" /> },
@@ -371,6 +403,29 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setOpenPopover(prev => (prev === 'updates' ? null : 'updates'))}
+            className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+              openPopover === 'updates'
+                ? 'bg-white/20 text-white border border-white/30'
+                : 'bg-white/5 text-white/70 hover:bg-white/10 hover:text-white border border-transparent'
+            }`}
+            title="Check for Verse updates"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>
+              {updateState?.status === 'available' || updateState?.status === 'ready'
+                ? `v${updateState.latestVersion}`
+                : 'Updates'}
+            </span>
+            {(updateState?.status === 'available' || updateState?.status === 'ready') && (
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: updateState.status === 'ready' ? '#34d399' : '#FF5500' }}
+              />
+            )}
+          </button>
           <button
             onClick={() => ipcService.quitApp()}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-500/15 text-red-300 hover:bg-red-500/30 border border-red-400/25 transition-colors"
@@ -471,6 +526,40 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                 </button>
               </div>
             </div>
+            </LiquidGlassSurface>
+          </div>
+        )}
+
+        {openPopover === 'updates' && (
+          <div className="absolute top-full right-3 mt-2 w-[340px] max-w-[92vw] z-50">
+            <LiquidGlassSurface
+              enabled={useLiquidGlass}
+              cornerRadius={16}
+              displacementScale={44}
+              blurAmount={0.14}
+              elasticity={0.04}
+              tintColor="rgba(20, 20, 30, 0.78)"
+              className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
+              contentClassName="w-full h-full p-3.5"
+            >
+              <UpdatePanel
+                updateState={updateState}
+                autoCheckUpdates={localSettings.autoCheckUpdates !== false}
+                onToggleAutoCheck={next => update('autoCheckUpdates', next)}
+                onCheck={() => {
+                  ipcService.checkForUpdates().then(st => { if (st) setUpdateState(st); }).catch(() => {});
+                }}
+                onDownload={() => {
+                  ipcService.downloadUpdate().then(st => { if (st) setUpdateState(st); }).catch(() => {});
+                }}
+                onInstall={() => {
+                  ipcService.installUpdate().then(st => { if (st) setUpdateState(st); }).catch(() => {});
+                }}
+                onOpenRelease={() => {
+                  ipcService.openReleasePage(updateState?.releaseUrl).catch(() => {});
+                }}
+                accentColor={previewPalette.accent || '#FF5500'}
+              />
             </LiquidGlassSurface>
           </div>
         )}

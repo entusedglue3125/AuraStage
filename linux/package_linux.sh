@@ -90,8 +90,11 @@ if command -v strip >/dev/null 2>&1; then
     strip --strip-unneeded "${PKG_DIR}/bin/aurastaged" || true
 fi
 
-# UI, compiled web bundle, audio packs, and Verse icons
+# UI, VERSION metadata, compiled web bundle, audio packs, and Verse icons
 cp -f "${REPO_ROOT}/ui/"*.py "${PKG_DIR}/share/aurastage/ui/"
+if [ -f "${REPO_ROOT}/VERSION" ]; then
+    cp -f "${REPO_ROOT}/VERSION" "${PKG_DIR}/share/aurastage/VERSION"
+fi
 rm -rf "${PKG_DIR}/share/aurastage/web/dist"
 cp -r "${REPO_ROOT}/web/dist" "${PKG_DIR}/share/aurastage/web/dist"
 if [ -d "${REPO_ROOT}/ui/assets" ]; then
@@ -243,8 +246,11 @@ RUNNER_EOF
 chmod +x "${BIN_DIR}/verse"
 ln -sf "${BIN_DIR}/verse" "${BIN_DIR}/aurastage"
 
-# 2. Install UI, web bundle, sounds, and icons
+# 2. Install UI, VERSION metadata, web bundle, sounds, and icons
 cp -f "${ROOT}/share/aurastage/ui/"*.py "${DATA_DIR}/ui/"
+if [ -f "${ROOT}/share/aurastage/VERSION" ]; then
+    cp -f "${ROOT}/share/aurastage/VERSION" "${DATA_DIR}/VERSION"
+fi
 rm -rf "${DATA_DIR}/web/dist"
 cp -r "${ROOT}/share/aurastage/web/dist" "${DATA_DIR}/web/"
 cp -rf "${ROOT}/share/aurastage/assets/"* "${DATA_DIR}/"

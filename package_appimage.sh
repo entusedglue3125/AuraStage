@@ -36,6 +36,9 @@ cp "${SCRIPT_DIR}/target/release/aurastaged" "${APP_DIR}/usr/bin/aurastaged"
 chmod +x "${APP_DIR}/usr/bin/aurastaged"
 
 cp "${SCRIPT_DIR}/ui/"*.py "${APP_DIR}/usr/share/aurastage/ui/"
+if [ -f "${SCRIPT_DIR}/VERSION" ]; then
+    cp -f "${SCRIPT_DIR}/VERSION" "${APP_DIR}/usr/share/aurastage/VERSION"
+fi
 cp -r "${SCRIPT_DIR}/web/dist" "${APP_DIR}/usr/share/aurastage/web/"
 if [ -d "${SCRIPT_DIR}/ui/assets" ]; then
     cp -r "${SCRIPT_DIR}/ui/assets/"* "${APP_DIR}/usr/share/aurastage/assets/"

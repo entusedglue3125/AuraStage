@@ -25,6 +25,10 @@ import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from ui.backdrop_blur import DesktopBackdropCapturer
 from ui.ipc_client import AuraStageIpcClient
+try:
+    from ui.updater import UpdateManager, is_safe_update_url
+except ImportError:
+    from updater import UpdateManager, is_safe_update_url
 
 _ARTWORK_LOCK = threading.Lock()
 _ARTWORK_ALLOWLIST: "collections.OrderedDict[str, str]" = collections.OrderedDict()
@@ -165,10 +169,12 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "pinnedStyles": ["big_words", "ship", "branches", "bubble"],
     "syncOffsetMs": 0,
     "syncOffsetTrackKey": "",
+    "autoCheckUpdates": True,
 }
 
 _open_preview_callbacks: List[Callable[[], None]] = []
 _quit_callbacks: List[Callable[[], None]] = []
+_update_change_callbacks: List[Callable[[Dict[str, Any]], None]] = []
 
 _settings_lock = threading.RLock()
 _daemon_forward_lock = threading.Lock()
@@ -232,6 +238,50 @@ def trigger_quit() -> None:
             cb()
         except Exception:
             pass
+
+
+def register_update_change_callback(cb: Callable[[Dict[str, Any]], None]) -> None:
+    if callable(cb):
+        with _callbacks_lock:
+            if cb not in _update_change_callbacks:
+                _update_change_callbacks.append(cb)
+
+
+def _notify_update_change(state: Dict[str, Any]) -> None:
+    with _callbacks_lock:
+        cbs = list(_update_change_callbacks)
+    for cb in cbs:
+        try:
+            cb(state)
+        except Exception:
+            pass
+
+
+_update_manager_lock = threading.Lock()
+_update_manager: Optional[UpdateManager] = None
+
+
+def get_update_manager() -> UpdateManager:
+    global _update_manager
+    with _update_manager_lock:
+        if _update_manager is None:
+            _update_manager = UpdateManager(
+                on_quit=trigger_quit,
+                on_state_change=_notify_update_change,
+            )
+        return _update_manager
+
+
+def open_release_page(url: Optional[str] = None) -> bool:
+    import webbrowser
+    target = url or get_update_manager().get_state().get("releaseUrl") or ""
+    if not is_safe_update_url(target):
+        return False
+    try:
+        webbrowser.open(target)
+        return True
+    except Exception:
+        return False
 
 
 def set_displays(monitors: List[Dict[str, Any]]) -> None:
@@ -476,6 +526,15 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
         "pinnedStyles": _norm_pinned_styles(data.get("pinnedStyles")),
         "syncOffsetMs": _norm_int(data.get("syncOffsetMs"), -2000, 2000, DEFAULT_MOTION_SETTINGS["syncOffsetMs"]),
         "syncOffsetTrackKey": str(data.get("syncOffsetTrackKey") or ""),
+        "autoCheckUpdates": (
+            bool(data.get("autoCheckUpdates"))
+            if data.get("autoCheckUpdates") is not None
+            else (
+                bool(data.get("auto_update"))
+                if data.get("auto_update") is not None
+                else DEFAULT_MOTION_SETTINGS["autoCheckUpdates"]
+            )
+        ),
     }
 
 
@@ -2319,6 +2378,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, {"status": "ok", **get_lyrics_window_state()})
             return
 
+        if parsed.path == "/api/update/status":
+            self._send_json(200, {"status": "ok", "update": get_update_manager().get_state()})
+            return
+
         filepath = os.path.join(DIST_DIR, parsed.path.lstrip("/"))
         if not os.path.exists(filepath) and not parsed.path.startswith("/api/"):
             self.path = "/index.html"
@@ -2379,6 +2442,41 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 target = data.get("settings", data)
                 updated = save_motion_settings(target)
                 self._send_json(200, {"status": "ok", "settings": updated})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed.path == "/api/update/check":
+            try:
+                state = get_update_manager().check_for_updates(background=True)
+                self._send_json(200, {"status": "ok", "update": state})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed.path == "/api/update/download":
+            try:
+                state = get_update_manager().download_update(background=True)
+                self._send_json(200, {"status": "ok", "update": state})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed.path == "/api/update/install":
+            try:
+                state = get_update_manager().install_update()
+                self._send_json(200, {"status": "ok", "update": state})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed.path == "/api/update/open-release":
+            content_length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                data = json.loads(body.decode("utf-8")) if body else {}
+                opened = open_release_page(data.get("url"))
+                self._send_json(200, {"status": "ok", "opened": opened})
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
             return
@@ -2522,6 +2620,19 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 elif action == "snap_lyrics_fullscreen":
                     mon = payload.get("mon") if isinstance(payload, dict) else None
                     snap_lyrics_fullscreen(mon_name=mon)
+                elif action == "check_updates":
+                    self._send_json(200, {"status": "ok", "dispatched": action, "update": get_update_manager().check_for_updates(background=True)})
+                    return
+                elif action == "download_update":
+                    self._send_json(200, {"status": "ok", "dispatched": action, "update": get_update_manager().download_update(background=True)})
+                    return
+                elif action == "install_update":
+                    self._send_json(200, {"status": "ok", "dispatched": action, "update": get_update_manager().install_update()})
+                    return
+                elif action == "open_release_page":
+                    url = payload.get("url") if isinstance(payload, dict) else (payload if isinstance(payload, str) else None)
+                    self._send_json(200, {"status": "ok", "dispatched": action, "opened": open_release_page(url)})
+                    return
 
                 self._send_json(200, {"status": "ok", "dispatched": action})
             except Exception as e:
@@ -2558,6 +2669,16 @@ def start_bridge_server(port: int = PORT) -> ThreadedTCPServer:
         thread = threading.Thread(target=server.serve_forever, daemon=True, name="AuraStageBridgeServer")
         thread.start()
         _server_instance = server
+        if port != 0 and os.environ.get("AURASTAGE_DISABLE_AUTO_UPDATE") != "1":
+            def _auto_check():
+                try:
+                    if load_motion_settings().get("autoCheckUpdates", True):
+                        get_update_manager().check_for_updates(background=True)
+                except Exception:
+                    pass
+            timer = threading.Timer(5.0, _auto_check)
+            timer.daemon = True
+            timer.start()
         return server
 
 

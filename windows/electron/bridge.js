@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const { URL, fileURLToPath } = require('url');
 const { AuraStageIpcClient, defaultConfigDir } = require('./ipc-client');
+const { UpdateManager, isSafeUpdateUrl } = require('./updater');
 
 let yamlLib = null;
 try {
@@ -77,6 +78,7 @@ const DEFAULT_MOTION_SETTINGS = {
   pinnedStyles: ['big_words', 'ship', 'branches', 'bubble'],
   syncOffsetMs: 0,
   syncOffsetTrackKey: '',
+  autoCheckUpdates: true,
 };
 
 const MIME_BY_EXT = {
@@ -283,6 +285,12 @@ function normalizeMotionSettings(data = {}) {
     pinnedStyles: normPinnedStyles(src.pinnedStyles),
     syncOffsetMs: normInt(src.syncOffsetMs, -2000, 2000, DEFAULT_MOTION_SETTINGS.syncOffsetMs),
     syncOffsetTrackKey: String(src.syncOffsetTrackKey || ''),
+    autoCheckUpdates:
+      src.autoCheckUpdates !== undefined && src.autoCheckUpdates !== null
+        ? Boolean(src.autoCheckUpdates)
+        : src.auto_update !== undefined && src.auto_update !== null
+          ? Boolean(src.auto_update)
+          : DEFAULT_MOTION_SETTINGS.autoCheckUpdates,
   };
 }
 
@@ -450,6 +458,13 @@ class BridgeServer {
     this.lyricsEditMode = false;
     this.lyricsOverlays = {};
     this.server = null;
+    this.updateManager = opts.updateManager || new UpdateManager({
+      appVersion: opts.appVersion,
+      feedUrl: opts.updateFeedUrl,
+      cacheDir: opts.updateCacheDir,
+      onQuit: () => this.handlers.onQuit?.(),
+      onStateChange: st => this.handlers.onUpdateChange?.(st),
+    });
 
     this._writeBridgeToken();
   }
@@ -1018,6 +1033,10 @@ class BridgeServer {
       this._sendJson(res, req, 200, { status: 'ok', ...this.getLyricsWindowState() });
       return;
     }
+    if (p === '/api/update/status') {
+      this._sendJson(res, req, 200, { status: 'ok', update: this.updateManager.getState() });
+      return;
+    }
 
     if (p.startsWith('/api/')) {
       res.writeHead(404, this._commonHeaders(req));
@@ -1082,6 +1101,31 @@ class BridgeServer {
       const target = bodyObj.settings || bodyObj;
       const updated = this.saveMotionSettings(target);
       this._sendJson(res, req, 200, { status: 'ok', settings: updated });
+      return;
+    }
+
+    if (p === '/api/update/check') {
+      const state = await this.updateManager.checkForUpdates({ background: true });
+      this._sendJson(res, req, 200, { status: 'ok', update: state });
+      return;
+    }
+
+    if (p === '/api/update/download') {
+      const state = await this.updateManager.downloadUpdate({ background: true });
+      this._sendJson(res, req, 200, { status: 'ok', update: state });
+      return;
+    }
+
+    if (p === '/api/update/install') {
+      const state = await this.updateManager.installUpdate();
+      this._sendJson(res, req, 200, { status: 'ok', update: state });
+      return;
+    }
+
+    if (p === '/api/update/open-release') {
+      const targetUrl = bodyObj.url || this.updateManager.getState().releaseUrl;
+      const opened = isSafeUpdateUrl(targetUrl) ? Boolean(this.handlers.onOpenReleasePage?.(targetUrl)) : false;
+      this._sendJson(res, req, 200, { status: 'ok', opened });
       return;
     }
 
@@ -1187,6 +1231,24 @@ class BridgeServer {
       } else if (action === 'snap_lyrics_fullscreen') {
         const mon = typeof payload === 'object' && payload !== null ? payload.mon : null;
         this.snapLyricsPreset('fullscreen', mon);
+      } else if (action === 'check_updates') {
+        const state = await this.updateManager.checkForUpdates({ background: true });
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action, update: state });
+        return;
+      } else if (action === 'download_update') {
+        const state = await this.updateManager.downloadUpdate({ background: true });
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action, update: state });
+        return;
+      } else if (action === 'install_update') {
+        const state = await this.updateManager.installUpdate();
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action, update: state });
+        return;
+      } else if (action === 'open_release_page') {
+        const rawUrl = typeof payload === 'string' ? payload : payload?.url;
+        const targetUrl = rawUrl || this.updateManager.getState().releaseUrl;
+        const opened = isSafeUpdateUrl(targetUrl) ? Boolean(this.handlers.onOpenReleasePage?.(targetUrl)) : false;
+        this._sendJson(res, req, 200, { status: 'ok', dispatched: action, opened });
+        return;
       }
 
       this._sendJson(res, req, 200, { status: 'ok', dispatched: action });

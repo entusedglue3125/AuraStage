@@ -92,6 +92,7 @@ def build_sni_menu_tree(
     settings: Dict[str, Any],
     displays: List[Dict[str, Any]],
     lyrics_edit: bool = False,
+    update_state: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """Build declarative mid-song tray quick-menu structure for SNI & tests."""
     cur_style = str(settings.get("style", "big_words"))
@@ -252,6 +253,18 @@ def build_sni_menu_tree(
         },
         {"id": 30, "label": "Text Size", "children": size_children},
         {"id": 40, "label": "Displays", "children": display_children},
+        {"id": 85, "type": "separator"},
+        {
+            "id": 86,
+            "label": (
+                f"Update Ready (v{update_state.get('latestVersion')})"
+                if isinstance(update_state, dict)
+                and update_state.get("status") in ("available", "ready")
+                and update_state.get("latestVersion")
+                else "Check for Updates..."
+            ),
+            "action": "check_updates",
+        },
         {"id": 90, "type": "separator"},
         {"id": 99, "label": "Quit", "action": "quit"},
     ]
@@ -266,11 +279,13 @@ class AuraStageSniTray:
         get_displays_fn: Callable[[], List[Dict[str, Any]]],
         on_action_fn: Callable[[str, Any], None],
         get_lyrics_edit_fn: Optional[Callable[[], bool]] = None,
+        get_update_state_fn: Optional[Callable[[], Dict[str, Any]]] = None,
     ) -> None:
         self._get_settings = get_settings_fn
         self._get_displays = get_displays_fn
         self._on_action = on_action_fn
         self._get_lyrics_edit = get_lyrics_edit_fn or (lambda: False)
+        self._get_update_state = get_update_state_fn or (lambda: {})
         self._revision = 1
         self._conn = None
         self._sni_reg_id = 0
@@ -377,6 +392,7 @@ class AuraStageSniTray:
             self._get_settings() or {},
             self._get_displays() or [],
             lyrics_edit=bool(self._get_lyrics_edit()),
+            update_state=self._get_update_state() or {},
         )
         mapping: Dict[int, Dict[str, Any]] = {}
 

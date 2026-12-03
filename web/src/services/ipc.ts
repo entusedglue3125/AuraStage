@@ -1,4 +1,4 @@
-import { AudioSpectrum, ColorPalette, DisplayInfo, LyricLine, AuraStageMotionSettings, PowerState, TrackState } from '../types/aurastage';
+import { AudioSpectrum, ColorPalette, DisplayInfo, LyricLine, AuraStageMotionSettings, PowerState, TrackState, UpdateState } from '../types/aurastage';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './demoData';
 import { parseAndInterpolateLRC } from './interpolator';
 import { shouldTickAnimation } from './overlayMode';
@@ -711,6 +711,83 @@ class AuraStageIPCService {
 
   public quitApp(): void {
     this.sendHttpCommand('quit');
+  }
+
+  public async getUpdateStatus(): Promise<UpdateState | null> {
+    try {
+      const res = await fetch(`${getBridgeOrigin()}/api/update/status`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.update) return data.update as UpdateState;
+      }
+    } catch {}
+    return null;
+  }
+
+  public async checkForUpdates(): Promise<UpdateState | null> {
+    try {
+      const res = await fetch(`${getBridgeOrigin()}/api/update/check`, {
+        method: 'POST',
+        headers: getBridgeHeaders(),
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return (data?.update as UpdateState) || null;
+      }
+    } catch {}
+    return null;
+  }
+
+  public async downloadUpdate(): Promise<UpdateState | null> {
+    try {
+      const res = await fetch(`${getBridgeOrigin()}/api/update/download`, {
+        method: 'POST',
+        headers: getBridgeHeaders(),
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return (data?.update as UpdateState) || null;
+      }
+    } catch {}
+    return null;
+  }
+
+  public async installUpdate(): Promise<UpdateState | null> {
+    try {
+      const res = await fetch(`${getBridgeOrigin()}/api/update/install`, {
+        method: 'POST',
+        headers: getBridgeHeaders(),
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return (data?.update as UpdateState) || null;
+      }
+    } catch {}
+    return null;
+  }
+
+  public async openReleasePage(url?: string): Promise<boolean> {
+    try {
+      const res = await fetch(`${getBridgeOrigin()}/api/update/open-release`, {
+        method: 'POST',
+        headers: getBridgeHeaders(),
+        body: JSON.stringify(url ? { url } : {}),
+        signal: AbortSignal.timeout(2000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return Boolean(data?.opened);
+      }
+    } catch {}
+    return false;
   }
 
   public saveSyncOffset(syncOffsetMs: number, syncOffsetTrackKey: string): void {

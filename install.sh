@@ -60,9 +60,12 @@ EOF
 chmod +x "${BIN_DIR}/verse"
 ln -sf "${BIN_DIR}/verse" "${BIN_DIR}/aurastage"
 
-# Copy python UI code and compiled web dist to data directory
+# Copy python UI code, VERSION metadata, and compiled web dist to data directory
 mkdir -p "${DATA_DIR}/ui" "${DATA_DIR}/web"
 cp -r "${SCRIPT_DIR}/ui/"*.py "${DATA_DIR}/ui/"
+if [ -f "${SCRIPT_DIR}/VERSION" ]; then
+    cp -f "${SCRIPT_DIR}/VERSION" "${DATA_DIR}/VERSION"
+fi
 rm -rf "${DATA_DIR}/web/dist"
 cp -r "${SCRIPT_DIR}/web/dist" "${DATA_DIR}/web/"
 

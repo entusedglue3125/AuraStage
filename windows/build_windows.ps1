@@ -100,6 +100,13 @@ $TargetWebDist = Join-Path $ResourcesDir "web\dist"
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TargetWebDist) | Out-Null
 Copy-Item -Recurse -Force $WebDist $TargetWebDist
 
+$VersionFile = Join-Path $RepoRoot "VERSION"
+$AppVersion = "1.1.1"
+if (Test-Path $VersionFile) {
+    $AppVersion = (Get-Content -Raw $VersionFile).Trim().TrimStart('v', 'V')
+    Copy-Item -Force $VersionFile (Join-Path $ResourcesDir "VERSION")
+}
+
 if (Test-Path $IconPath) {
     Copy-Item -Force $IconPath (Join-Path $ResourcesDir "verse.ico")
 }
@@ -143,7 +150,7 @@ if (-not $SkipInstaller) {
         throw "Inno Setup (ISCC.exe) not found. Install Inno Setup 6 (`winget install JRSoftware.InnoSetup`) or pass -SkipInstaller."
     }
 
-    & $Iscc "/DBundleDir=$BundleDir" "/DPrereqsDir=$PrereqsDir" "/DSetupIcon=$IconPath" "/O$OutputDir" (Join-Path $PSScriptRoot "installer.iss")
+    & $Iscc "/DMyAppVersion=$AppVersion" "/DBundleDir=$BundleDir" "/DPrereqsDir=$PrereqsDir" "/DSetupIcon=$IconPath" "/O$OutputDir" (Join-Path $PSScriptRoot "installer.iss")
     if ($LASTEXITCODE -ne 0) {
         throw "ISCC.exe exited with code $LASTEXITCODE"
     }

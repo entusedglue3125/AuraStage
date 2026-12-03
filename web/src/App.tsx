@@ -68,6 +68,7 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   syncOffsetMs: 0,
   syncOffsetTrackKey: '',
   reduceMotion: false,
+  autoCheckUpdates: true,
 };
 
 export type IslandMode = 'compact' | 'expanded' | 'settings';

@@ -36,6 +36,7 @@ from ui.bridge_server import (
     get_displays,
     get_lyrics_edit_mode,
     get_palette_version,
+    get_update_manager,
     get_widget_size,
     get_x11_manager,
     load_island_pos,
@@ -50,6 +51,7 @@ from ui.bridge_server import (
     register_quit_callback,
     register_resize_callback,
     register_settings_change_callback,
+    register_update_change_callback,
     save_island_pos,
     save_motion_settings,
     set_backdrop_exclude_xids,
@@ -1097,6 +1099,20 @@ def run_webkit_gtk_stage() -> None:
                 s = load_motion_settings()
                 if action == "open_preview":
                     open_preview_window()
+                elif action == "check_updates":
+                    get_update_manager().check_for_updates(background=True)
+                    open_preview_window()
+                    pwin = preview_win_ref[0]
+                    if pwin is not None:
+                        try:
+                            pview = pwin.get_child()
+                            if pview is not None:
+                                pview.evaluate_javascript(
+                                    "window.openStudioUpdates && window.openStudioUpdates();",
+                                    -1, None, None, None, None, None,
+                                )
+                        except Exception:
+                            pass
                 elif action == "quit":
                     awake_ctrl.release()
                     application.quit()
@@ -1153,10 +1169,12 @@ def run_webkit_gtk_stage() -> None:
             get_displays_fn=get_displays,
             on_action_fn=on_tray_action,
             get_lyrics_edit_fn=get_lyrics_edit_mode,
+            get_update_state_fn=lambda: get_update_manager().get_state(),
         )
         tray.start()
         register_settings_change_callback(lambda _s: GLib.idle_add(lambda: (tray.notify_updated(), False)[-1]))
         register_lyrics_edit_callback(lambda _e: GLib.idle_add(lambda: (tray.notify_updated(), False)[-1]))
+        register_update_change_callback(lambda _u: GLib.idle_add(lambda: (tray.notify_updated(), False)[-1]))
 
         def _cleanup_on_shutdown(*_args):
             stop_event.set()

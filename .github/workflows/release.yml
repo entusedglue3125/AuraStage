@@ -1,0 +1,189 @@
+name: Release Verse (Linux + Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (defaults to v<VERSION>)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Sync VERSION from tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "${GITHUB_REF#refs/tags/v}" > VERSION
+          elif [[ -n "${{ github.event.inputs.tag }}" ]]; then
+            echo "${{ github.event.inputs.tag#v }}" > VERSION
+          fi
+          cat VERSION
+
+      - name: Run tests
+        run: |
+          cd web
+          npm ci
+          npm run build
+          cd ..
+          node --test web/tests/*.test.mjs
+          cargo test --workspace
+          python3 -m pip install pillow
+          python3 -m py_compile ui/*.py
+          python3 -m unittest discover -s ui/tests -v
+
+      - name: Package Linux Release (.tar.xz)
+        run: ./linux/package_linux.sh
+
+      - name: Upload Linux tarball artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: linux/Verse-Linux-x86_64.tar.xz
+
+  build-windows-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Sync VERSION from tag
+        shell: pwsh
+        run: |
+          if ("${env:GITHUB_REF}" -like "refs/tags/v*") {
+            ("${env:GITHUB_REF}" -replace '^refs/tags/v', '') | Set-Content -NoNewline VERSION
+          } elseif ("${{ github.event.inputs.tag }}") {
+            ("${{ github.event.inputs.tag }}" -replace '^v', '') | Set-Content -NoNewline VERSION
+          }
+          Get-Content VERSION
+
+      - name: Build Windows Setup & Portable ZIP
+        shell: pwsh
+        run: |
+          cargo test --workspace
+          ./windows/build_windows.ps1
+          Compress-Archive -Path "windows/dist/AuraStage/*" -DestinationPath "windows/dist/AuraStage-Portable-x64.zip" -Force
+          python -m pip install pillow
+          python -m unittest discover -s ui/tests -v
+          node --test web/tests/*.test.mjs
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            windows/dist/AuraStage-Setup-x64.exe
+            windows/dist/AuraStage-Portable-x64.zip
+
+  publish-release:
+    needs: [build-linux-release, build-windows-release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Generate SHA256SUMS.txt and latest.json
+        run: |
+          mkdir -p dist-release
+          cp release-assets/release-linux/Verse-Linux-x86_64.tar.xz dist-release/
+          cp release-assets/release-windows/AuraStage-Setup-x64.exe dist-release/
+          cp release-assets/release-windows/AuraStage-Portable-x64.zip dist-release/
+
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
+            TAG="${{ github.event.inputs.tag }}"
+            if [[ -z "${TAG}" ]]; then
+              TAG="v$(tr -d '[:space:]' < VERSION)"
+            fi
+          fi
+          VER="${TAG#v}"
+          echo "RELEASE_TAG=${TAG}" >> "${GITHUB_ENV}"
+
+          (cd dist-release && sha256sum Verse-Linux-x86_64.tar.xz AuraStage-Setup-x64.exe AuraStage-Portable-x64.zip > SHA256SUMS.txt)
+
+          python3 - <<PYEOF
+          import hashlib, json, os, time
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = "${TAG}"
+          ver = "${VER}"
+          base = f"https://github.com/{repo}/releases/download/{tag}"
+
+          def meta(fname):
+              p = os.path.join("dist-release", fname)
+              h = hashlib.sha256(open(p, "rb").read()).hexdigest()
+              return {"name": fname, "url": f"{base}/{fname}", "sha256": h, "size": os.path.getsize(p)}
+
+          manifest = {
+              "version": ver,
+              "tag": tag,
+              "publishedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+              "releaseUrl": f"https://github.com/{repo}/releases/tag/{tag}",
+              "assets": {
+                  "linux_tarball": meta("Verse-Linux-x86_64.tar.xz"),
+                  "windows_setup": meta("AuraStage-Setup-x64.exe"),
+                  "windows_portable_zip": meta("AuraStage-Portable-x64.zip"),
+              },
+          }
+          with open("dist-release/latest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          PYEOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          files: |
+            dist-release/Verse-Linux-x86_64.tar.xz
+            dist-release/AuraStage-Setup-x64.exe
+            dist-release/AuraStage-Portable-x64.zip
+            dist-release/SHA256SUMS.txt
+            dist-release/latest.json

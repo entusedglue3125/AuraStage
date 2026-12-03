@@ -5,6 +5,7 @@ import {
   Columns2,
   Disc,
   Disc3,
+  Download,
   Eye,
   GitBranch,
   Image as ImageIcon,
@@ -35,6 +36,7 @@ import {
   NowPlayingWidgetStyle,
   StandbyDesign,
   AuraStageMotionSettings,
+  UpdateState,
 } from '../../types/aurastage';
 
 interface ControlBarProps {
@@ -60,6 +62,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 }) => {
   const [localSettings, setLocalSettings] = useState<AuraStageMotionSettings>({ ...settings });
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
+  const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [isRendered, setIsRendered] = useState(isOpen);
   const [isVisible, setIsVisible] = useState(isOpen);
   const throttleTimer = useRef<number | null>(null);
@@ -72,9 +75,20 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onExitedRef.current = onExited;
 
   useEffect(() => {
-    if (isOpen) {
-      ipcService.getDisplays().then(setDisplays).catch(() => {});
-    }
+    if (!isOpen) return;
+    ipcService.getDisplays().then(setDisplays).catch(() => {});
+    let active = true;
+    const poll = () => {
+      ipcService.getUpdateStatus().then(st => {
+        if (active && st) setUpdateState(st);
+      }).catch(() => {});
+    };
+    poll();
+    const t = window.setInterval(poll, 1200);
+    return () => {
+      active = false;
+      window.clearInterval(t);
+    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -980,6 +994,69 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                   <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* Software Updates Row */}
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/5 border border-white/10">
+            <div className="flex items-center gap-2 min-w-0">
+              <Download className="w-3.5 h-3.5 shrink-0 text-white/70" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-white/85 truncate tabular-nums">
+                  Verse v{updateState?.currentVersion ?? '1.1.1'}
+                  {updateState?.status === 'available' && updateState.latestVersion
+                    ? ` · v${updateState.latestVersion} available`
+                    : updateState?.status === 'ready' && updateState.latestVersion
+                      ? ` · v${updateState.latestVersion} ready`
+                      : updateState?.status === 'downloading'
+                        ? ` · Downloading ${updateState.progressPct}%`
+                        : updateState?.status === 'up_to_date'
+                          ? ' · Up to date'
+                          : ''}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => update('autoCheckUpdates', localSettings.autoCheckUpdates === false)}
+                className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
+                  localSettings.autoCheckUpdates !== false
+                    ? 'bg-white/15 border-white/25 text-white'
+                    : 'bg-white/5 border-white/10 text-white/50'
+                }`}
+                title="Automatically check for updates on launch"
+              >
+                Auto
+              </button>
+              {updateState?.status === 'ready' && updateState.canSelfInstall ? (
+                <button
+                  type="button"
+                  onClick={() => ipcService.installUpdate().then(st => { if (st) setUpdateState(st); })}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white"
+                  style={{ backgroundColor: palette.accent }}
+                >
+                  Install & Restart
+                </button>
+              ) : updateState?.status === 'available' && updateState.canSelfInstall ? (
+                <button
+                  type="button"
+                  onClick={() => ipcService.downloadUpdate().then(st => { if (st) setUpdateState(st); })}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white"
+                  style={{ backgroundColor: palette.accent }}
+                >
+                  Download
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => ipcService.checkForUpdates().then(st => { if (st) setUpdateState(st); })}
+                  disabled={updateState?.status === 'checking' || updateState?.status === 'downloading'}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-white/85 disabled:opacity-50 transition-colors"
+                >
+                  {updateState?.status === 'checking' ? 'Checking...' : 'Check Updates'}
+                </button>
+              )}
             </div>
           </div>
         </div>

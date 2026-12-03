@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, Tray, nativeImage, powerMonitor, powerSaveBlocker, screen } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, powerMonitor, powerSaveBlocker, screen, shell } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -628,6 +628,21 @@ function buildTrayMenu() {
     },
     { type: 'separator' },
     { label: 'Open Studio & Settings', click: () => openPreview() },
+    {
+      label: (() => {
+        const up = bridge?.updateManager?.getState?.();
+        return up && (up.status === 'available' || up.status === 'ready') && up.latestVersion
+          ? `Update Ready (v${up.latestVersion})...`
+          : 'Check for Updates...';
+      })(),
+      click: () => {
+        bridge?.updateManager?.checkForUpdates({ background: true }).catch(() => {});
+        openPreview();
+        if (previewWin && !previewWin.isDestroyed()) {
+          previewWin.webContents.executeJavaScript('window.openStudioUpdates && window.openStudioUpdates();').catch(() => {});
+        }
+      },
+    },
     { type: 'separator' },
     { label: 'Quit Verse', click: () => shutdownApp() },
   ]);
@@ -765,10 +780,18 @@ app.whenReady().then(async () => {
       distDir,
       configDir,
       ipc: ipcClient,
+      appVersion: app.getVersion(),
       handlers: {
         onSettingsChange: () => {
           syncOverlays();
           refreshTrayMenu();
+        },
+        onUpdateChange: () => {
+          refreshTrayMenu();
+        },
+        onOpenReleasePage: url => {
+          shell.openExternal(url).catch(() => {});
+          return true;
         },
         onOpenPreview: () => openPreview(),
         onQuit: () => shutdownApp(),
@@ -982,6 +1005,16 @@ app.whenReady().then(async () => {
     tray.setToolTip('Verse');
     tray.setContextMenu(buildTrayMenu());
     tray.on('double-click', () => openPreview());
+
+    if (process.env.AURASTAGE_DISABLE_AUTO_UPDATE !== '1') {
+      setTimeout(() => {
+        if (isQuitting || !bridge) return;
+        const s = bridge.loadMotionSettings();
+        if (s.autoCheckUpdates !== false) {
+          bridge.updateManager.checkForUpdates({ background: true }).catch(() => {});
+        }
+      }, 5000);
+    }
 
     syncOverlays();
     watchTimer = setInterval(async () => {
