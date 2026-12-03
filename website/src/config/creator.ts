@@ -7,6 +7,7 @@ export interface CreatorConfig {
   gmail: string;
   portfolioUrl: string;
   instagramUrl: string;
+  instagramHandle: string;
   linkedinUrl: string;
 }
 
@@ -17,8 +18,8 @@ export const CREATOR_CONFIG: CreatorConfig = {
   githubRepo: 'https://github.com/entusedglue3125/AuraStage',
   githubProfile: 'https://github.com/entusedglue3125',
   gmail: 'peelachakradhar9116@gmail.com',
-  // Set your exact public URLs below when ready:
-  portfolioUrl: '',
-  instagramUrl: '',
-  linkedinUrl: '',
+  portfolioUrl: 'https://chakradhar-portfolio-hazel.vercel.app/',
+  instagramUrl: 'https://www.instagram.com/chakradharpeela/',
+  instagramHandle: '@chakradharpeela',
+  linkedinUrl: 'https://www.linkedin.com/in/chakradhar-peela-231b64218/',
 };

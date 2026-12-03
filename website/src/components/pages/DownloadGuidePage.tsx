@@ -240,7 +240,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
       {
         id: 'portfolio',
         label: 'Portfolio Website',
-        handle: CREATOR_CONFIG.portfolioUrl ? CREATOR_CONFIG.portfolioUrl : 'Configure in creator.ts',
+        handle: 'chakradhar-portfolio-hazel.vercel.app',
         desc: 'Robotics simulations, CAD hardware mechanisms, AI agents & software builds.',
         href: CREATOR_CONFIG.portfolioUrl,
         icon: Globe,
@@ -249,7 +249,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
       {
         id: 'instagram',
         label: 'Instagram',
-        handle: CREATOR_CONFIG.instagramUrl ? CREATOR_CONFIG.instagramUrl : 'Configure in creator.ts',
+        handle: CREATOR_CONFIG.instagramHandle,
         desc: 'Desktop setups, shader experiments, hardware builds & behind-the-scenes clips.',
         href: CREATOR_CONFIG.instagramUrl,
         icon: Instagram,
@@ -258,7 +258,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
       {
         id: 'linkedin',
         label: 'LinkedIn',
-        handle: CREATOR_CONFIG.linkedinUrl ? CREATOR_CONFIG.linkedinUrl : 'Configure in creator.ts',
+        handle: 'in/chakradhar-peela-231b64218',
         desc: 'Engineering profile, robotics projects, optical simulation work & collaborations.',
         href: CREATOR_CONFIG.linkedinUrl,
         icon: Linkedin,
@@ -630,25 +630,19 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                   }
                   socialActions={[
                     {
-                      label: 'GitHub',
-                      icon: Github,
-                      href: CREATOR_CONFIG.githubRepo,
-                    },
-                    {
-                      label: 'Email',
-                      icon: Mail,
-                      href: `mailto:${CREATOR_CONFIG.gmail}`,
+                      label: 'Instagram',
+                      icon: Instagram,
+                      href: CREATOR_CONFIG.instagramUrl,
                     },
                     {
                       label: 'LinkedIn',
                       icon: Linkedin,
-                      href: CREATOR_CONFIG.linkedinUrl || undefined,
-                      onClick: CREATOR_CONFIG.linkedinUrl
-                        ? undefined
-                        : () =>
-                            document
-                              .getElementById('creator-links')
-                              ?.scrollIntoView({ behavior: 'smooth' }),
+                      href: CREATOR_CONFIG.linkedinUrl,
+                    },
+                    {
+                      label: 'GitHub',
+                      icon: Github,
+                      href: CREATOR_CONFIG.githubRepo,
                     },
                   ]}
                   badgeNode={
