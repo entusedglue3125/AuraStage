@@ -1,0 +1,249 @@
+import React, { useState } from 'react';
+import { ArrowRight, Check, Copy, Cpu, Download, Github, Terminal } from 'lucide-react';
+import { CREATOR_CONFIG } from '@/config/creator';
+
+interface ArchitectureDownloadSectionProps {
+  onOpenGuide?: () => void;
+}
+
+const CRATES = [
+  { name: 'aura-core', desc: 'Track/state models, SMTC timeline tracker, settings, and IPC protocol' },
+  { name: 'aura-daemon', desc: 'Main Tokio async daemon orchestrating pollers and IPC listeners' },
+  { name: 'aura-mpris', desc: 'D-Bus MPRIS2 poller (Linux) and Windows SMTC + Core Audio controller' },
+  { name: 'aura-lyrics', desc: 'LRC / word-sync fetching, timestamp interpolation, and line matching' },
+  { name: 'aura-beat', desc: 'PipeWire / WASAPI audio monitor tap with 2048-point FFT band analysis' },
+  { name: 'aura-weather', desc: 'GeoClue2 / IP geolocation and MET Norway 6-hour forecast client' },
+  { name: 'aura-tray', desc: 'SNI D-Bus & native Electron tray menu state and action dispatch' },
+  { name: 'aura-sounds', desc: 'Typing companion and tactile feedback sound generator' },
+  { name: 'aura-diary', desc: 'Local listening history and weekly analytics logger' },
+  { name: 'aura-browser', desc: 'Native messaging bridge for browser media extensions' },
+];
+
+type PlatformTab = 'linux' | 'windows' | 'source';
+
+const INSTALL_SNIPPETS: Record<
+  PlatformTab,
+  { title: string; subtitle: string; commands: string; artifact: string }
+> = {
+  linux: {
+    title: 'Linux x86_64 (Wayland & X11)',
+    subtitle: 'Includes aurastaged, GTK4 + WebKitGTK 6.0 host, compiled web/dist, Verse icons, and systemd user unit.',
+    artifact: 'linux/Verse-Linux-x86_64.tar.xz',
+    commands: `tar -xJf linux/Verse-Linux-x86_64.tar.xz\ncd Verse\n./install.sh   # installs verse, aurastaged, desktop entry & systemd service`,
+  },
+  windows: {
+    title: 'Windows 10 / 11 (x64)',
+    subtitle: 'Bundles Electron UI, aurastaged.exe over loopback TCP 127.0.0.1:8766, SMTC + WASAPI FFT, and native tray.',
+    artifact: 'windows/AuraStage-Setup-x64.exe',
+    commands: `# Run Setup Installer:\n.\\windows\\AuraStage-Setup-x64.exe\n\n# Or build portable + setup from source:\n.\\windows\\build_windows.ps1`,
+  },
+  source: {
+    title: 'Build from Source (Rust 1.80+ · Node 20+)',
+    subtitle: 'Compile the async Rust daemon and React/WebGL desktop overlay directly from the repository.',
+    artifact: 'github.com/entusedglue3125/AuraStage',
+    commands: `git clone https://github.com/entusedglue3125/AuraStage.git\ncd AuraStage\ncargo build --release --bin aurastaged\n(cd web && npm ci && npm run build)\n./install.sh`,
+  },
+};
+
+export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionProps> = React.memo(({ onOpenGuide }) => {
+  const [tab, setTab] = useState<PlatformTab>('linux');
+  const [copied, setCopied] = useState(false);
+
+  const activeSnippet = INSTALL_SNIPPETS[tab];
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(activeSnippet.commands);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
+  return (
+    <>
+      {/* Architecture & Crates */}
+      <section
+        id="architecture"
+        className="mx-auto w-full max-w-[1360px] px-6 py-20 md:px-10 md:py-24"
+      >
+        <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+              Two-Tier Client / Rust Daemon
+            </p>
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              Powered by aurastaged &amp; 10 Modular Rust Crates
+            </h2>
+          </div>
+          <p className="max-w-md text-sm text-muted-foreground">
+            Zero-latency IPC over Unix Domain Sockets on Linux and authenticated loopback TCP (127.0.0.1:8766) on Windows.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-5">
+            <div className="mb-4 flex items-center gap-2.5">
+              <Cpu className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+              <h3 className="text-sm font-medium text-zinc-100">Platform Pipelines</h3>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <div className="verse-glass-inset rounded-xl p-4">
+                <div className="font-mono text-xs font-semibold text-white">
+                  Linux · Wayland &amp; X11
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
+                  GTK4 + WebKitGTK 6.0 host, Python HTTP bridge, MPRIS2 D-Bus media tracking, PipeWire 2048-pt FFT audio tap, X11 backdrop blur capture, and SNI tray.
+                </p>
+              </div>
+              <div className="verse-glass-inset rounded-xl p-4">
+                <div className="font-mono text-xs font-semibold text-white">
+                  Windows 10 / 11 · x64
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
+                  Electron desktop shell, Node.js bridge on 127.0.0.1:8766, Windows SMTC timeline-stabilized tracker, WASAPI loopback FFT, and Core Audio volume control.
+                </p>
+              </div>
+              <div className="verse-glass-inset rounded-xl p-4">
+                <div className="font-mono text-xs font-semibold text-white">
+                  Desktop Shortcuts
+                </div>
+                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-zinc-300">
+                  Space Play/Pause · M Edit Lyrics · S Settings · E Expand · 1–0 Styles
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-7">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Terminal className="h-4 w-4 text-zinc-300" strokeWidth={1.5} />
+                <h3 className="text-sm font-medium text-zinc-100">Rust Workspace Crates</h3>
+              </div>
+              <span className="font-mono text-[11px] text-zinc-400">Rust 1.80+ · Tokio</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {CRATES.map((c) => (
+                <div
+                  key={c.name}
+                  className="verse-glass-inset rounded-xl p-3"
+                >
+                  <div className="font-mono text-xs font-medium text-zinc-100">
+                    crates/{c.name}
+                  </div>
+                  <div className="mt-1 text-xs text-zinc-300">{c.desc}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Downloads & Install */}
+      <section
+        id="download"
+        className="mx-auto w-full max-w-[1360px] px-6 pb-24 pt-6 md:px-10"
+      >
+        <div className="verse-card min-w-0 rounded-2xl p-6 md:p-8">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#09090b]">
+                <Download className="h-4 w-4 text-zinc-200" strokeWidth={1.5} />
+              </div>
+              <div>
+                <h2 className="text-xl font-semibold text-white">
+                  Install Verse Desktop
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  Prebuilt Linux and Windows releases plus full source build instructions.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1 rounded-lg border border-white/10 bg-[#09090b] p-1">
+              {(['linux', 'windows', 'source'] as PlatformTab[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setTab(p)}
+                  className={`rounded-md px-3 py-1.5 font-mono text-xs capitalize transition-colors ${
+                    tab === p
+                      ? 'bg-zinc-100 text-zinc-950'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="flex min-w-0 flex-col justify-between gap-4 lg:col-span-5">
+              <div>
+                <h3 className="text-base font-medium text-white">{activeSnippet.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-zinc-300">
+                  {activeSnippet.subtitle}
+                </p>
+              </div>
+              <div className="verse-glass-inset truncate rounded-xl px-4 py-3 font-mono text-xs text-zinc-200">
+                Package: {activeSnippet.artifact}
+              </div>
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                {onOpenGuide && (
+                  <button
+                    type="button"
+                    onClick={onOpenGuide}
+                    className="inline-flex items-center gap-2 rounded-xl bg-zinc-100 px-4 py-2 font-mono text-xs font-semibold text-zinc-950 transition hover:bg-white"
+                  >
+                    <span>Open Install Guide &amp; Creator</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <a
+                  href={CREATOR_CONFIG.githubRepo}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 font-mono text-xs text-zinc-200 transition hover:border-white/30 hover:text-white"
+                >
+                  <Github className="h-3.5 w-3.5" />
+                  <span>GitHub Repo</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="relative min-w-0 lg:col-span-7">
+              <div className="flex items-center justify-between rounded-t-xl border border-b-0 border-white/15 bg-white/[0.06] px-4 py-2">
+                <span className="font-mono text-[11px] text-zinc-300">Shell</span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy()}
+                  className="flex items-center gap-1.5 rounded-md border border-white/15 bg-white/[0.08] px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-white/30 hover:text-white"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <pre className="verse-glass-inset overflow-x-auto rounded-b-xl border-t-0 p-4 font-mono text-xs leading-relaxed text-zinc-100">
+                <code>{activeSnippet.commands}</code>
+              </pre>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+});

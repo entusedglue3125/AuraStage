@@ -1,0 +1,263 @@
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { Disc3, Layers, PanelTop, Settings2, Sparkles } from 'lucide-react';
+import { GlassRevealVerse } from '@/components/ui/liquid-glass-logo-reveal';
+import { WidgetChromeMode } from '../../types/verse';
+
+interface WidgetsShowcaseProps {
+  isDark: boolean;
+  isPlaying: boolean;
+  primaryColor: string;
+  trackTitle: string;
+  trackArtist: string;
+  onTogglePlay: () => void;
+  onSelectWidgetMode: (mode: WidgetChromeMode) => void;
+}
+
+const CHROME_VIEWS = [
+  {
+    id: 'standby_reel',
+    label: 'Standby Reel',
+    video: './assets/verse-standby-reel.mp4',
+    image: './assets/screenshots/widget_sleeve.png',
+    widgetMode: 'vinyl_corner' as WidgetChromeMode,
+    detail: 'Real desktop capture across Cover, Split Cover + Synced Lyrics, and Album Sleeve transitions.',
+  },
+  {
+    id: 'island_compact',
+    label: 'Dynamic Island',
+    image: './assets/screenshots/island_expanded.png',
+    widgetMode: 'top_island' as WidgetChromeMode,
+    detail: 'Expands seamlessly for playback controls, 15s scrub, volume, and live MET Norway weather.',
+  },
+  {
+    id: 'minimal_pill',
+    label: 'Minimal Pill',
+    image: './assets/screenshots/widget_minimal_pill.png',
+    widgetMode: 'minimal_pill' as WidgetChromeMode,
+    detail: 'WebGL Liquid Glass refraction with biconvex edge blur and pointer-reactive highlights.',
+  },
+  {
+    id: 'vinyl_corner',
+    label: 'Vinyl Corner',
+    image: './assets/screenshots/widget_vinyl_corner.png',
+    widgetMode: 'vinyl_corner' as WidgetChromeMode,
+    detail: 'Compact rotating vinyl corner widget with album-matched palette extraction.',
+  },
+  {
+    id: 'settings_drawer',
+    label: 'Settings Drawer',
+    image: './assets/screenshots/island_settings.png',
+    widgetMode: 'top_island' as WidgetChromeMode,
+    detail: 'Instant typography, Lumn Edge Glow presets, and multi-monitor layout selection.',
+  },
+];
+
+export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
+  isDark,
+  isPlaying,
+  primaryColor,
+  trackTitle,
+  trackArtist,
+  onTogglePlay,
+  onSelectWidgetMode,
+}) => {
+  const [selectedView, setSelectedView] = useState(CHROME_VIEWS[0]);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hasVideo = 'video' in selectedView && Boolean(selectedView.video);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !hasVideo) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          void video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, [hasVideo, selectedView.id]);
+
+  return (
+    <section
+      id="widgets"
+      className="mx-auto w-full max-w-[1360px] px-6 py-20 md:px-10 md:py-24"
+    >
+      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+            WebGL Liquid Glass Chrome
+          </p>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            Floating Now Playing Widgets &amp; Optical Glass Mark
+          </h2>
+        </div>
+        <p className="max-w-md text-sm text-muted-foreground">
+          Real WebGL2 optical dispersion, biconvex edge refraction, and tactile desktop widgets. Click the glass emblem or turntable tonearm to interact.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Left: Real Liquid Glass Widget Gallery */}
+        <div className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <PanelTop className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+              <h3 className="text-sm font-medium text-zinc-100">{selectedView.label}</h3>
+            </div>
+
+            <div className="flex flex-wrap gap-1 rounded-lg border border-white/10 bg-[#09090b] p-0.5">
+              {CHROME_VIEWS.map((view) => (
+                <button
+                  key={view.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedView(view);
+                    onSelectWidgetMode(view.widgetMode);
+                  }}
+                  className={`rounded-md px-2 py-1 font-mono text-[10px] transition-colors ${
+                    selectedView.id === view.id
+                      ? 'bg-zinc-100 text-zinc-950'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {view.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <p className="mb-4 text-xs text-zinc-400">{selectedView.detail}</p>
+
+          <div className="flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-[#09090b] p-2">
+            {'video' in selectedView && selectedView.video ? (
+              <video
+                ref={videoRef}
+                src={selectedView.video}
+                poster={selectedView.image}
+                preload="metadata"
+                loop
+                muted
+                playsInline
+                controls
+                className="h-full w-full rounded-lg object-cover"
+              />
+            ) : (
+              <img
+                src={selectedView.image}
+                alt={selectedView.label}
+                className="max-h-full max-w-full rounded-lg object-contain transition-transform duration-300 ease-out hover:scale-[1.02]"
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Middle: WebGL2 Liquid Glass Verse Logo Reveal */}
+        <div className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-3">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+              <h3 className="text-sm font-medium text-zinc-100">Glass Refraction</h3>
+            </div>
+            <span className="font-mono text-[10px] text-zinc-500">Click Tile</span>
+          </div>
+
+          <div
+            className="relative flex flex-1 items-center justify-center overflow-hidden rounded-xl border border-white/10"
+            style={{ backgroundColor: isDark ? '#09090b' : '#f4f4f6' }}
+          >
+            <GlassRevealVerse
+              look={isDark ? 'dark' : 'light'}
+              background={isDark ? '#09090b' : '#f4f4f6'}
+              plateColor={isDark ? '#11131a' : '#ffffff'}
+              logoColor={isDark ? '#f6f7f9' : '#09090b'}
+              tileSize={210}
+              className="h-full min-h-[260px] w-full"
+            />
+          </div>
+
+          <div className="mt-4 flex items-center justify-between font-mono text-[11px] text-zinc-500">
+            <span>20-λ Dispersion</span>
+            <span>WebGL2 SDF</span>
+          </div>
+        </div>
+
+        {/* Right: Interactive Tactile Turntable */}
+        <div className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-4">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Disc3 className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+              <h3 className="text-sm font-medium text-zinc-100">Interactive Turntable</h3>
+            </div>
+            <span className="font-mono text-[11px] text-zinc-500">
+              Click Tonearm
+            </span>
+          </div>
+
+          <div className="relative flex flex-1 flex-col items-center justify-center rounded-xl border border-white/[0.07] bg-[#09090b] p-5">
+            <button
+              type="button"
+              onClick={onTogglePlay}
+              aria-label={isPlaying ? 'Lift tonearm to pause' : 'Drop tonearm to play'}
+              className="group relative flex h-48 w-48 items-center justify-center rounded-2xl border border-white/10 bg-[#12141a] shadow-2xl focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+            >
+              <div
+                className={`relative flex h-36 w-36 items-center justify-center rounded-full border border-white/10 bg-[#070709] shadow-inner ${
+                  isPlaying ? 'animate-spin' : ''
+                }`}
+                style={{ animationDuration: '3.6s' }}
+              >
+                <div className="absolute inset-3 rounded-full border border-white/[0.04]" />
+                <div className="absolute inset-6 rounded-full border border-white/[0.05]" />
+                <div
+                  className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20"
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  <div className="h-2 w-2 rounded-full bg-[#09090b]" />
+                </div>
+              </div>
+
+              <div
+                className="pointer-events-none absolute right-3.5 top-3.5 origin-top-right transition-transform duration-300 ease-out"
+                style={{
+                  transform: isPlaying ? 'rotate(24deg)' : 'rotate(-4deg)',
+                }}
+              >
+                <div className="h-3.5 w-3.5 rounded-full border border-white/25 bg-zinc-300" />
+                <div className="mx-auto h-24 w-[3px] rounded-full bg-zinc-400" />
+                <div className="mx-auto h-3 w-2 rounded-sm bg-zinc-200" />
+              </div>
+            </button>
+
+            <div className="mt-4 flex w-full items-center justify-between border-t border-white/[0.07] pt-3 text-xs">
+              <div className="min-w-0">
+                <div className="truncate font-medium text-zinc-100">{trackTitle}</div>
+                <div className="truncate font-mono text-[11px] text-zinc-500">{trackArtist}</div>
+              </div>
+              <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] text-zinc-300">
+                {isPlaying ? 'SPINNING' : 'PARKED'}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5 font-mono text-[11px]">
+              <Layers className="h-3.5 w-3.5" strokeWidth={1.5} />
+              X11 / Wayland / Win11
+            </span>
+            <span className="flex items-center gap-1.5 font-mono text-[11px]">
+              <Settings2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Click-Through Overlay
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+});

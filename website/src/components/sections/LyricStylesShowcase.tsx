@@ -1,0 +1,311 @@
+import React, { memo, useEffect, useRef, useState } from 'react';
+import {
+  AlignJustify,
+  Code2,
+  Compass,
+  Eye,
+  Film,
+  GitBranch,
+  Layers,
+  MessageSquare,
+  Network,
+  Sparkles,
+  Type,
+  Waves,
+} from 'lucide-react';
+import { LyricDisplayMode } from '../../types/verse';
+
+interface LyricStylesShowcaseProps {
+  onSyncStageMode: (mode: LyricDisplayMode) => void;
+}
+
+interface VerseStyleItem {
+  id: string;
+  label: string;
+  shortcut: string;
+  screenshot: string;
+  stageMode: LyricDisplayMode;
+  summary: string;
+  reelSeekSec?: number;
+  songLabel?: string;
+  icon: React.FC<{ className?: string; strokeWidth?: number }>;
+}
+
+const VERSE_STYLES: VerseStyleItem[] = [
+  {
+    id: 'branches',
+    label: 'Branches',
+    shortcut: '8',
+    screenshot: './assets/screenshots/lyrics_branches.jpg',
+    stageMode: 'split_drift',
+    summary: 'Spline timeline path with branching word nodes and live Expanded Dynamic Island.',
+    reelSeekSec: 0.2,
+    songLabel: 'Woman · Doja Cat',
+    icon: GitBranch,
+  },
+  {
+    id: 'ship',
+    label: 'Ship',
+    shortcut: '6',
+    screenshot: './assets/screenshots/lyrics_ship.jpg',
+    stageMode: 'split_drift',
+    summary: 'Floating horizon trajectory with high-contrast pill cards and beat tilt.',
+    reelSeekSec: 7.2,
+    songLabel: 'Confident',
+    icon: Compass,
+  },
+  {
+    id: 'web',
+    label: 'Web',
+    shortcut: '9',
+    screenshot: './assets/screenshots/island_hero.png',
+    stageMode: 'strobe_word',
+    summary: 'Geometric spiderweb constellation synced to word timing and Lumn rim glow.',
+    reelSeekSec: 11.5,
+    songLabel: 'El Tigreso',
+    icon: Network,
+  },
+  {
+    id: 'messages',
+    label: 'Messages',
+    shortcut: '0',
+    screenshot: './assets/screenshots/lyrics_bubble.jpg',
+    stageMode: 'pulse_line',
+    summary: 'Conversational glass bubbles stepping upward as each synced phrase arrives.',
+    reelSeekSec: 17.0,
+    songLabel: 'Earrings · Malcolm Todd',
+    icon: MessageSquare,
+  },
+  {
+    id: 'big_words',
+    label: 'Big Words',
+    shortcut: '1',
+    screenshot: './assets/screenshots/lyrics_big_words.jpg',
+    stageMode: 'strobe_word',
+    summary: 'Full-viewport kinetic word emphasis synchronized to LRC syllable timing and beat onset.',
+    icon: Type,
+  },
+  {
+    id: 'codestyle',
+    label: 'Codestyle',
+    shortcut: '5',
+    screenshot: './assets/screenshots/lyrics_terminal.jpg',
+    stageMode: 'pulse_line',
+    summary: 'Monospace terminal stream rendering active lyrics as annotated console output.',
+    icon: Code2,
+  },
+  {
+    id: 'fisheye',
+    label: 'Fisheye',
+    shortcut: '3',
+    screenshot: './assets/screenshots/lyrics_lens.jpg',
+    stageMode: 'pulse_line',
+    summary: 'Optical lens magnification over the active phrase with soft radial edge falloff.',
+    icon: Eye,
+  },
+  {
+    id: 'stars',
+    label: 'Stars',
+    shortcut: '4',
+    screenshot: './assets/screenshots/lyrics_stars.jpg',
+    stageMode: 'split_drift',
+    summary: 'Deep-field parallax starscape driven by PipeWire and WASAPI high-band energy.',
+    icon: Sparkles,
+  },
+  {
+    id: 'lines',
+    label: 'Lines',
+    shortcut: '2',
+    screenshot: './assets/screenshots/lyrics_lines.jpg',
+    stageMode: 'pulse_line',
+    summary: 'Multi-line vertical scroll stage with spring-damped focus on the active lyric.',
+    icon: AlignJustify,
+  },
+  {
+    id: 'visual',
+    label: 'Visual',
+    shortcut: '7',
+    screenshot: './assets/screenshots/studio_preview.png',
+    stageMode: 'strobe_word',
+    summary: 'Verse Studio live canvas pairing typography controls with instant style pinning.',
+    icon: Layers,
+  },
+  {
+    id: 'cosmos',
+    label: 'Cosmos',
+    shortcut: '-',
+    screenshot: './assets/screenshots/lyrics_stars.jpg',
+    stageMode: 'split_drift',
+    summary: 'Constellation nodes linking consecutive words across album-extracted color palettes.',
+    icon: Waves,
+  },
+];
+
+const REEL_CHAPTERS = VERSE_STYLES.filter((s) => s.reelSeekSec !== undefined);
+
+export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
+  onSyncStageMode,
+}) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [viewMode, setViewMode] = useState<'reel' | 'still'>('reel');
+  const [activeId, setActiveId] = useState<string>('branches');
+  const activeStyle = VERSE_STYLES.find((s) => s.id === activeId) ?? VERSE_STYLES[0];
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && viewMode === 'reel') {
+          void video.play().catch(() => {});
+        } else {
+          video.pause();
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, [viewMode]);
+
+  const handleSelect = (item: VerseStyleItem) => {
+    setActiveId(item.id);
+    onSyncStageMode(item.stageMode);
+    if (item.reelSeekSec !== undefined && videoRef.current) {
+      setViewMode('reel');
+      videoRef.current.currentTime = item.reelSeekSec;
+      void videoRef.current.play().catch(() => {});
+    } else {
+      setViewMode('still');
+    }
+  };
+
+  return (
+    <section
+      id="styles"
+      className="mx-auto w-full max-w-[1360px] px-6 py-20 md:px-10 md:py-24"
+    >
+      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+            aura-lyrics · LRCLIB Word-Sync
+          </p>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            11 Synchronized Kinetic Lyric Engines
+          </h2>
+        </div>
+        <p className="max-w-md text-sm text-muted-foreground">
+          Watch Verse cycle live across 5 songs and lyric designs in the recorded studio reel, or inspect any of the 11 modes directly.
+        </p>
+      </div>
+
+      <div className="verse-card overflow-hidden rounded-2xl p-4 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="rounded-md border border-white/15 bg-[#09090b] px-2.5 py-1 font-mono text-[11px] text-zinc-200">
+              Key {activeStyle.shortcut}
+            </span>
+            <h3 className="text-base font-medium text-white">{activeStyle.label}</h3>
+            <span className="hidden text-xs text-zinc-400 md:inline">
+              — {activeStyle.summary}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#09090b] p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode('reel')}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                viewMode === 'reel'
+                  ? 'bg-zinc-100 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Film className="h-3 w-3" />
+              <span>Multi-Song Video</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('still')}
+              className={`rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                viewMode === 'still'
+                  ? 'bg-zinc-100 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Style Still
+            </button>
+          </div>
+        </div>
+
+        {/* Song Chapters Strip (seeks the real multi-song recording) */}
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+            Recorded Songs:
+          </span>
+          {REEL_CHAPTERS.map((ch) => (
+            <button
+              key={ch.id}
+              type="button"
+              onClick={() => handleSelect(ch)}
+              className={`rounded-full border px-2.5 py-1 font-mono text-[10px] transition-colors ${
+                activeId === ch.id && viewMode === 'reel'
+                  ? 'border-white/30 bg-white/15 text-white'
+                  : 'border-white/10 bg-[#09090b]/70 text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+              }`}
+            >
+              {ch.songLabel} · {ch.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Video Reel or Style Still Frame (zero text captions underneath) */}
+        <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-white/10 bg-[#09090b]">
+          <video
+            ref={videoRef}
+            src="./assets/verse-lyrics-reel.mp4"
+            poster="./assets/screenshots/studio_preview.png"
+            preload="metadata"
+            loop
+            muted
+            playsInline
+            controls
+            className={`h-full w-full object-cover ${viewMode === 'reel' ? 'block' : 'hidden'}`}
+          />
+          {viewMode === 'still' && (
+            <img
+              src={activeStyle.screenshot}
+              alt={`${activeStyle.label} kinetic lyric overlay`}
+              className="h-full w-full object-cover transition-transform duration-300 ease-out hover:scale-[1.015]"
+            />
+          )}
+        </div>
+
+        {/* 11-Style Verse Studio Dock */}
+        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-11">
+          {VERSE_STYLES.map((item) => {
+            const Icon = item.icon;
+            const isSelected = item.id === activeId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelect(item)}
+                className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 transition-all duration-150 ${
+                  isSelected
+                    ? 'border-white/30 bg-white/12 text-white'
+                    : 'border-white/[0.07] bg-[#09090b]/70 text-zinc-400 hover:border-white/15 hover:text-zinc-200'
+                }`}
+              >
+                <Icon className="h-4 w-4" strokeWidth={1.5} />
+                <span className="truncate font-mono text-[10px]">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+});
