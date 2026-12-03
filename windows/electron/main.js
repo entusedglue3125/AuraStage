@@ -154,6 +154,7 @@ let islandWin = null;
 const lyricsWins = new Map();
 const edgeWins = new Map();
 const stageWins = new Map();
+const standbyWins = new Map();
 let tray = null;
 
 let isQuitting = false;
@@ -280,6 +281,7 @@ function evalAllWindows(script) {
     ...lyricsWins.values(),
     ...edgeWins.values(),
     ...stageWins.values(),
+    ...standbyWins.values(),
   ];
   for (const w of targets) {
     if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) {
@@ -325,7 +327,7 @@ function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTo
     hasShadow: false,
     roundedCorners: false,
     autoHideMenuBar: true,
-    resizable: Boolean(transparent),
+    resizable: Boolean(transparent) || kind === 'standby',
     maximizable: false,
     minimizable: false,
     skipTaskbar: true,
@@ -340,6 +342,14 @@ function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTo
     },
   });
   win.setMenuBarVisibility(false);
+  if (kind === 'standby') {
+    win.on('close', e => {
+      if (!isQuitting) {
+        e.preventDefault();
+        bridge.saveMotionSettings({ standbyModeEnabled: false });
+      }
+    });
+  }
   if (alwaysOnTop) {
     win.setAlwaysOnTop(true, 'screen-saver');
     if (process.platform !== 'win32') {
@@ -360,6 +370,8 @@ function syncOverlays() {
   const byName = new Map(displays.map(m => [m.name, m]));
   const enabledSet = new Set(filterEnabledMonitors(displays, s.monitorSelection, s.enabledMonitors).map(m => m.name));
 
+  const standbyActive = Boolean(s.standbyModeEnabled) && !screenLocked;
+
   // 1. Island Window visibility & style size
   const nextStyle = String(s.nowPlayingWidget || 'minimal_pill');
   if (islandWin && !islandWin.isDestroyed()) {
@@ -373,7 +385,7 @@ function syncOverlays() {
     } else {
       currentWidgetStyle = nextStyle;
     }
-    const wantIsland = shouldShowIsland(nextStyle, screenLocked);
+    const wantIsland = shouldShowIsland(nextStyle, screenLocked) && (!standbyActive || currentIslandMode === 'settings');
     islandDesiredVisible = wantIsland;
     if (wantIsland) {
       if (!islandWin.isVisible()) islandWin.showInactive();
@@ -383,8 +395,8 @@ function syncOverlays() {
     }
   }
 
-  // 2. Desktop Lyrics (All 10 animated Chromium designs!)
-  const lyricsOn = shouldRenderOverlay(s.lyricsOverlayEnabled, playbackPlaying, screenLocked, editMode);
+  // 2. Desktop Lyrics (All 10 animated Chromium designs! Suppressed during Standby Mode)
+  const lyricsOn = !standbyActive && shouldRenderOverlay(s.lyricsOverlayEnabled, playbackPlaying, screenLocked, editMode);
   const lyricsMeta = bridge.getLyricsWindowState().overlays;
   for (const [mname, mon] of byName.entries()) {
     const wantLyr = lyricsOn && enabledSet.has(mname);
@@ -427,9 +439,9 @@ function syncOverlays() {
     }
   }
 
-  // 3. Edge Glow (Chromium BeatGlowRim overlay)
+  // 3. Edge Glow (Chromium BeatGlowRim overlay; Standby renders its own contained BeatGlowRim)
   const edgeEnabled = Boolean(s.edgeGlowEnabled) && String(s.edgeGlowMode || 'music_sync') !== 'off';
-  const edgeOn = shouldRenderOverlay(edgeEnabled, playbackPlaying, screenLocked, false);
+  const edgeOn = !standbyActive && shouldRenderOverlay(edgeEnabled, playbackPlaying, screenLocked, false);
   for (const [mname, mon] of byName.entries()) {
     const wantEdge = edgeOn && enabledSet.has(mname);
     if (wantEdge) {
@@ -452,7 +464,7 @@ function syncOverlays() {
   }
 
   // 4. Stage Mode Wallpaper
-  const stageOn = shouldRenderOverlay(s.stageModeEnabled, playbackPlaying, screenLocked, false);
+  const stageOn = !standbyActive && shouldRenderOverlay(s.stageModeEnabled, playbackPlaying, screenLocked, false);
   for (const [mname, mon] of byName.entries()) {
     const wantStage = stageOn && enabledSet.has(mname);
     if (wantStage) {
@@ -471,6 +483,33 @@ function syncOverlays() {
     } else {
       const existing = stageWins.get(mname);
       if (existing && !existing.isDestroyed() && existing.isVisible()) {
+        existing.hide();
+      }
+    }
+  }
+
+  // 5. Standby Mode (Album Cover / Turntable / Sleeve / Cover & Lyrics)
+  for (const [mname, mon] of byName.entries()) {
+    const wantStandby = standbyActive && enabledSet.has(mname);
+    if (wantStandby) {
+      const win = ensureOverlayWindow(standbyWins, 'standby', mon, mon, {
+        transparent: false,
+        alwaysOnTop: false,
+        focusable: true,
+        clickThrough: false,
+        bg: '#050508',
+      });
+      if (!win.isFullScreen()) {
+        win.setBounds({ x: mon.x, y: mon.y, width: mon.width, height: mon.height });
+        win.setFullScreen(true);
+      }
+      if (!win.isVisible()) {
+        win.show();
+      }
+    } else {
+      const existing = standbyWins.get(mname);
+      if (existing && !existing.isDestroyed() && existing.isVisible()) {
+        if (existing.isFullScreen()) existing.setFullScreen(false);
         existing.hide();
       }
     }
@@ -529,6 +568,26 @@ function buildTrayMenu() {
         type: 'radio',
         checked: s.nowPlayingWidget === id,
         click: () => bridge.saveMotionSettings({ nowPlayingWidget: id }),
+      })),
+    },
+    {
+      label: 'Standby Mode',
+      type: 'checkbox',
+      checked: Boolean(s.standbyModeEnabled),
+      click: () => bridge.saveMotionSettings({ standbyModeEnabled: !s.standbyModeEnabled }),
+    },
+    {
+      label: 'Standby Design',
+      submenu: [
+        ['cover', 'Big Cover (No Lyrics)'],
+        ['turntable', 'Turntable (No Lyrics)'],
+        ['sleeve', 'Vinyl Sleeve (No Lyrics)'],
+        ['split', 'Cover & Lyrics (Split)'],
+      ].map(([id, label]) => ({
+        label,
+        type: 'radio',
+        checked: (s.standbyDesign || 'cover') === id,
+        click: () => bridge.saveMotionSettings({ standbyDesign: id, standbyModeEnabled: true }),
       })),
     },
     { type: 'separator' },
@@ -635,7 +694,7 @@ async function shutdownApp() {
     tray = null;
   }
   // Destroy all Electron windows immediately so UI closes without waiting for HTTP keep-alive sockets.
-  for (const w of [previewWin, islandWin, ...lyricsWins.values(), ...edgeWins.values(), ...stageWins.values()]) {
+  for (const w of [previewWin, islandWin, ...lyricsWins.values(), ...edgeWins.values(), ...stageWins.values(), ...standbyWins.values()]) {
     if (w && !w.isDestroyed()) {
       try {
         w.destroy();
@@ -942,6 +1001,8 @@ app.whenReady().then(async () => {
           s.edgeGlowEnabled,
           s.edgeGlowMode,
           s.stageModeEnabled,
+          s.standbyModeEnabled,
+          s.standbyDesign,
           s.nowPlayingWidget,
           s.monitorSelection,
           s.enabledMonitors,

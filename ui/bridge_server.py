@@ -132,6 +132,9 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "edgeGlowEnabled": True,
     "lyricsOverlayEnabled": True,
     "stageModeEnabled": False,
+    "standbyModeEnabled": False,
+    "standbyDesign": "cover",
+    "standbyShowClock": True,
     "keepScreenAwake": True,
     "monitorSelection": "all",
     "enabledMonitors": [],
@@ -365,6 +368,22 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
         stage_mode = data.get("stage_mode_enabled", DEFAULT_MOTION_SETTINGS["stageModeEnabled"])
     stage_mode = bool(stage_mode)
 
+    standby_mode = data.get("standbyModeEnabled")
+    if standby_mode is None:
+        standby_mode = data.get("standby_mode_enabled", DEFAULT_MOTION_SETTINGS["standbyModeEnabled"])
+    standby_mode = bool(standby_mode)
+
+    standby_design = _norm_choice(
+        data.get("standbyDesign") or data.get("standby_design"),
+        ("cover", "turntable", "sleeve", "split"),
+        DEFAULT_MOTION_SETTINGS["standbyDesign"],
+    )
+
+    standby_clock = data.get("standbyShowClock")
+    if standby_clock is None:
+        standby_clock = data.get("standby_show_clock", DEFAULT_MOTION_SETTINGS["standbyShowClock"])
+    standby_clock = bool(standby_clock)
+
     keep_awake = data.get("keepScreenAwake")
     if keep_awake is None:
         keep_awake = data.get("keep_screen_awake", DEFAULT_MOTION_SETTINGS["keepScreenAwake"])
@@ -406,6 +425,9 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
         "edgeGlowEnabled": beat_glow,
         "lyricsOverlayEnabled": lyrics_overlay,
         "stageModeEnabled": stage_mode,
+        "standbyModeEnabled": standby_mode,
+        "standbyDesign": standby_design,
+        "standbyShowClock": standby_clock,
         "keepScreenAwake": keep_awake,
         "monitorSelection": mon_sel,
         "enabledMonitors": enabled_mons,
@@ -556,6 +578,9 @@ def forward_settings_to_daemon(motion_settings: Dict[str, Any]):
                 "edge_glow_enabled": motion_settings["edgeGlowEnabled"],
                 "lyrics_overlay_enabled": motion_settings["lyricsOverlayEnabled"],
                 "stage_mode_enabled": motion_settings["stageModeEnabled"],
+                "standby_mode_enabled": motion_settings["standbyModeEnabled"],
+                "standby_design": motion_settings["standbyDesign"],
+                "standby_show_clock": motion_settings["standbyShowClock"],
                 "keep_screen_awake": motion_settings["keepScreenAwake"],
                 "monitor_selection": motion_settings["monitorSelection"],
                 "enabled_monitors": motion_settings["enabledMonitors"],

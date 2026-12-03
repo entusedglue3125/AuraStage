@@ -333,6 +333,7 @@ def run_webkit_gtk_stage() -> None:
     launch_tag = int(time.time())
     lyrics_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=lyrics&v={launch_tag}"
     stage_bg_url = f"http://127.0.0.1:{PORT}/index.html?view=stage&v={launch_tag}"
+    standby_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=standby&v={launch_tag}"
     island_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=island&v={launch_tag}"
     preview_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=preview&v={launch_tag}"
 
@@ -678,6 +679,83 @@ def run_webkit_gtk_stage() -> None:
                         "h": mh,
                     }
 
+        # ── 3b. STANDBY MODE FULLSCREEN LAYER (Album Cover / Turntable / Sleeve / Split)
+        standby_overlays: Dict[str, Dict[str, Any]] = {}
+        standby_lock = threading.Lock()
+
+        def _ensure_standby_windows(enabled_names: set) -> None:
+            with standby_lock:
+                for mon_name in list(standby_overlays.keys()):
+                    if mon_name not in enabled_names:
+                        entry = standby_overlays.pop(mon_name)
+                        try:
+                            entry["win"].destroy()
+                        except Exception:
+                            pass
+
+            for mon in monitors:
+                mon_name = str(mon["name"])
+                with standby_lock:
+                    already_exists = mon_name in standby_overlays
+                if mon_name not in enabled_names or already_exists:
+                    continue
+                mx, my, mw, mh = int(mon["x"]), int(mon["y"]), int(mon["w"]), int(mon["h"])
+                win = Gtk.Window(application=application)
+                win.set_title(f"Verse Standby ({mon_name})")
+                win.set_decorated(False)
+                win.set_default_size(mw, mh)
+                win.set_size_request(mw, mh)
+                win.set_resizable(True)
+
+                dark_rgba = Gdk.RGBA()
+                dark_rgba.parse("#050508")
+                mon_standby_url = f"{standby_stage_url}&mon={urllib.parse.quote(mon_name)}"
+                view = _create_webview(mon_standby_url, f"Standby({mon_name})", dark_rgba)
+                win.set_child(view)
+
+                def _on_standby_close(_w):
+                    save_motion_settings({"standbyModeEnabled": False})
+                    return True
+
+                win.connect("close-request", _on_standby_close)
+                win.realize()
+
+                surf = win.get_surface()
+                xid = surf.get_xid() if (surf and hasattr(surf, "get_xid")) else 0
+                if xid and disp and x11:
+                    apply_ewmh_skip_taskbar(x11, disp, root, xid, below=False)
+                    x11.XMoveResizeWindow(disp, xid, mx, my, mw, mh)
+                    x11.XFlush(disp)
+
+                gdk_mon = gdk_mon_map.get(mon_name)
+                try:
+                    if gdk_mon is not None and hasattr(win, "fullscreen_on_monitor"):
+                        win.fullscreen_on_monitor(gdk_mon)
+                    else:
+                        win.fullscreen()
+                except Exception:
+                    try:
+                        win.fullscreen()
+                    except Exception:
+                        pass
+
+                win.present()
+                if xid and disp and x11:
+                    x11.XMoveResizeWindow(disp, xid, mx, my, mw, mh)
+                    x11.XRaiseWindow(disp, xid)
+                    x11.XFlush(disp)
+
+                with standby_lock:
+                    standby_overlays[mon_name] = {
+                        "win": win,
+                        "view": view,
+                        "xid": xid,
+                        "x": mx,
+                        "y": my,
+                        "w": mw,
+                        "h": mh,
+                    }
+
         # ── 4. FLOATING NOW PLAYING WIDGET / DYNAMIC ISLAND WINDOW ──────────────────
         init_settings = load_motion_settings()
         init_widget = str(init_settings.get("nowPlayingWidget", "minimal_pill"))
@@ -864,9 +942,10 @@ def run_webkit_gtk_stage() -> None:
             )
             enabled_names = {str(m["name"]) for m in enabled_mons}
 
-            # Layer 1: Desktop Lyrics Overlay (transparent above windows when playing & unlocked, or edit mode)
+            # Layer 1: Desktop Lyrics Overlay (transparent above windows when playing & unlocked, or edit mode; suppressed during Standby)
+            standby_active = bool(settings.get("standbyModeEnabled", False)) and not locked
             edit_mode = get_lyrics_edit_mode()
-            want_lyrics = should_render_overlay(
+            want_lyrics = (not standby_active) and should_render_overlay(
                 bool(settings.get("lyricsOverlayEnabled", True)),
                 playing,
                 locked,
@@ -910,11 +989,12 @@ def run_webkit_gtk_stage() -> None:
                 except Exception:
                     pass
 
-            # Layer 2: Edge Glow Overlay
-            edge_controller.update_state(playing, locked, settings, monitors)
+            # Layer 2: Edge Glow Overlay (suppressed during Standby, which renders its own rim)
+            edge_settings = {**settings, "edgeGlowEnabled": False} if standby_active else settings
+            edge_controller.update_state(playing, locked, edge_settings, monitors)
 
             # Layer 3: Optional Stage Mode Wallpaper (behind windows when enabled)
-            want_stage = bool(settings.get("stageModeEnabled", False)) and not locked
+            want_stage = bool(settings.get("stageModeEnabled", False)) and not locked and not standby_active
             _ensure_stage_windows(enabled_names if want_stage else set())
             for entry in stage_overlays.values():
                 try:
@@ -922,10 +1002,20 @@ def run_webkit_gtk_stage() -> None:
                 except Exception:
                     pass
 
+            # Layer 3b: Standby Mode Fullscreen Stage
+            _ensure_standby_windows(enabled_names if standby_active else set())
+            with standby_lock:
+                for entry in standby_overlays.values():
+                    try:
+                        entry["view"].evaluate_javascript(power_js, -1, None, None, None, None, None)
+                    except Exception:
+                        pass
+
             cur_widget = str(settings.get("nowPlayingWidget", "minimal_pill"))
             if island_ui_state["mode"] == "widget":
-                if cur_widget == "none":
-                    island_ui_state["widget_style"] = cur_widget
+                if cur_widget == "none" or standby_active:
+                    if cur_widget == "none":
+                        island_ui_state["widget_style"] = cur_widget
                     if island_window.get_visible():
                         island_window.set_visible(False)
                 else:
@@ -1030,6 +1120,10 @@ def run_webkit_gtk_stage() -> None:
                     })
                 elif action == "toggle_keep_awake":
                     save_motion_settings({"keepScreenAwake": not bool(s.get("keepScreenAwake", True))})
+                elif action == "toggle_standby":
+                    save_motion_settings({"standbyModeEnabled": not bool(s.get("standbyModeEnabled", False))})
+                elif action == "set_standby_design" and payload:
+                    save_motion_settings({"standbyDesign": str(payload), "standbyModeEnabled": True})
                 elif action == "set_text_scale" and payload is not None:
                     save_motion_settings({"textScalePct": int(payload)})
                 elif action == "set_monitor_mode" and payload:
@@ -1100,6 +1194,10 @@ def run_webkit_gtk_stage() -> None:
                     for entry in stage_overlays.values():
                         if entry.get("xid"):
                             xids.append(int(entry["xid"]))
+                with standby_lock:
+                    for entry in standby_overlays.values():
+                        if entry.get("xid"):
+                            xids.append(int(entry["xid"]))
                 for item in edge_controller.strips:
                     if item.get("xid"):
                         xids.append(int(item["xid"]))
@@ -1162,6 +1260,8 @@ def run_webkit_gtk_stage() -> None:
                     bool(settings.get("edgeShowOverFullscreen", False)),
                     tuple(sorted(cached_fs.items())),
                     bool(settings.get("stageModeEnabled", False)),
+                    bool(settings.get("standbyModeEnabled", False)),
+                    str(settings.get("standbyDesign", "cover")),
                     str(settings.get("nowPlayingWidget", "minimal_pill")),
                     settings.get("monitorSelection", "all"),
                     tuple(settings.get("enabledMonitors") or []),
@@ -1209,6 +1309,10 @@ def run_webkit_gtk_stage() -> None:
                     if entry["visible"] and entry.get("xid"):
                         _apply_lyrics_input_mode(entry, edit_mode)
                         x11.XRaiseWindow(disp, entry["xid"])
+                with standby_lock:
+                    for entry in standby_overlays.values():
+                        if entry.get("xid"):
+                            x11.XRaiseWindow(disp, entry["xid"])
                 edge_controller.raise_strips()
                 if isl_xid and island_window.get_visible():
                     x11.XRaiseWindow(disp, isl_xid)

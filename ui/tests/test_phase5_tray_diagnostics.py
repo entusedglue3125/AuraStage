@@ -37,7 +37,13 @@ class Phase5TrayDiagnosticsTests(unittest.TestCase):
 
         self.assertIn("Open Verse", labels)
         self.assertIn("Pinned Styles", labels)
+        self.assertIn("Standby Mode", labels)
+        self.assertIn("Standby Design", labels)
         self.assertTrue(any("Lyrics" in lbl for lbl in labels))
+
+        standby_node = next(item for item in menu if item.get("label") == "Standby Design")
+        standby_payloads = [c["payload"] for c in standby_node.get("children", [])]
+        self.assertEqual(standby_payloads, ["cover", "turntable", "sleeve", "split"])
         self.assertTrue(any("Edge Glow" in lbl for lbl in labels))
         self.assertTrue(any("Keep Screen Awake" in lbl for lbl in labels))
         self.assertIn("Text Size", labels)
@@ -60,10 +66,21 @@ class Phase5TrayDiagnosticsTests(unittest.TestCase):
             "pinnedStyles": ["ship", "invalid_style", "bubble", "ship"],
             "syncOffsetMs": 3200,
             "syncOffsetTrackKey": "Song::Artist",
+            "standbyModeEnabled": True,
+            "standbyDesign": "sleeve",
+            "standbyShowClock": False,
         })
         self.assertEqual(norm["pinnedStyles"], ["ship", "bubble"])
         self.assertEqual(norm["syncOffsetMs"], 2000)
         self.assertEqual(norm["syncOffsetTrackKey"], "Song::Artist")
+        self.assertTrue(norm["standbyModeEnabled"])
+        self.assertEqual(norm["standbyDesign"], "sleeve")
+        self.assertFalse(norm["standbyShowClock"])
+
+        fallback_standby = bridge_server.normalize_motion_settings({"standbyDesign": "bad"})
+        self.assertEqual(fallback_standby["standbyDesign"], "cover")
+        self.assertFalse(fallback_standby["standbyModeEnabled"])
+        self.assertTrue(fallback_standby["standbyShowClock"])
 
         diag = bridge_server.build_diagnostics_payload(
             state={

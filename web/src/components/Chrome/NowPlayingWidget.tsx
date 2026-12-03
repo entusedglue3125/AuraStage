@@ -8,6 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Disc3,
+  Monitor,
   Move,
   Pause,
   Play,
@@ -50,6 +51,8 @@ interface NowPlayingWidgetProps {
   onToggleFullscreen?: () => void;
   lyricsEditMode?: boolean;
   onToggleLyricsEditMode?: () => void;
+  standbyEnabled?: boolean;
+  onToggleStandby?: () => void;
 }
 
 const IDLE_HIDE_MS = 3800;
@@ -75,6 +78,8 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
   onToggleFullscreen,
   lyricsEditMode = false,
   onToggleLyricsEditMode,
+  standbyEnabled = false,
+  onToggleStandby,
 }) => {
   const widgetStyle = settings.nowPlayingWidget ?? 'minimal_pill';
   const [awake, setAwake] = useState(true);
@@ -243,6 +248,8 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
           onToggleFullscreen={onToggleFullscreen}
           lyricsEditMode={lyricsEditMode}
           onToggleLyricsEditMode={onToggleLyricsEditMode}
+          standbyEnabled={standbyEnabled}
+          onToggleStandby={onToggleStandby}
         />
       </div>
     );
@@ -300,6 +307,19 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
               <p className="text-[11px] text-white/60 truncate">{track.artist || 'Ready'}</p>
             </div>
             <div className="flex items-center gap-0.5 shrink-0">
+              {onToggleStandby && (
+                <button
+                  onClick={onToggleStandby}
+                  title={standbyEnabled ? 'Exit Standby Mode (B)' : 'Enter Standby Mode (B)'}
+                  className={`p-1.5 rounded-lg transition-colors shrink-0 ${
+                    standbyEnabled
+                      ? 'bg-[#FF5500] text-white shadow'
+                      : 'text-white/55 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                </button>
+              )}
               {onToggleLyricsEditMode && (
                 <button
                   onClick={onToggleLyricsEditMode}
@@ -421,7 +441,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
         </div>
       )}
 
-      <div className={`min-w-0 max-w-[136px] ${isStandaloneWindow ? 'block' : 'hidden sm:block'} pr-1`}>
+      <div className={`min-w-0 max-w-[116px] ${isStandaloneWindow ? 'block' : 'hidden sm:block'} pr-1`}>
         <p className="text-xs font-bold text-white truncate">{track.title || 'Verse'}</p>
         <p className="text-[10px] text-white/60 truncate">{track.artist || 'Ambient Player'}</p>
       </div>
@@ -491,6 +511,19 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
+        {onToggleStandby && (
+          <button
+            onClick={onToggleStandby}
+            title={standbyEnabled ? 'Exit Standby Mode (B)' : 'Enter Standby Mode (B)'}
+            className={`p-1.5 rounded-full transition-colors shrink-0 ${
+              standbyEnabled
+                ? 'bg-[#FF5500] text-white shadow'
+                : 'text-white/60 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <Monitor className="w-3.5 h-3.5" />
+          </button>
+        )}
         {onToggleLyricsEditMode && (
           <button
             onClick={onToggleLyricsEditMode}

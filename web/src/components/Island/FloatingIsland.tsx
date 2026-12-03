@@ -6,6 +6,7 @@ import {
   GripHorizontal,
   Layers,
   Maximize2,
+  Monitor,
   Move,
   Music2,
   Pause,
@@ -45,6 +46,8 @@ interface FloatingIslandProps {
   onToggleFullscreen?: () => void;
   lyricsEditMode?: boolean;
   onToggleLyricsEditMode?: () => void;
+  standbyEnabled?: boolean;
+  onToggleStandby?: () => void;
 }
 
 function formatTime(secs: number): string {
@@ -73,6 +76,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   onToggleFullscreen,
   lyricsEditMode = false,
   onToggleLyricsEditMode,
+  standbyEnabled = false,
+  onToggleStandby,
 }) => {
   const [localExpanded, setLocalExpanded] = useState(false);
   const isControlledExpanded = isExpanded !== undefined;
@@ -450,6 +455,19 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
               </div>
 
               <div className="flex items-center space-x-1.5">
+                {onToggleStandby && (
+                  <button
+                    onClick={onToggleStandby}
+                    title={standbyEnabled ? 'Exit Standby Mode (B)' : 'Enter Standby Mode (B)'}
+                    className={`p-1.5 rounded-full transition-colors ${
+                      standbyEnabled
+                        ? 'bg-[#FF5500] text-white shadow'
+                        : 'hover:bg-white/10 text-white/40 hover:text-white'
+                    }`}
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 {onToggleLyricsEditMode && (
                   <button
                     onClick={onToggleLyricsEditMode}

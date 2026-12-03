@@ -104,6 +104,25 @@ def build_sni_menu_tree(
     mon_sel = str(settings.get("monitorSelection", "all")).lower()
     enabled_mons = [str(m) for m in (settings.get("enabledMonitors") or [])]
     cur_widget = str(settings.get("nowPlayingWidget", "minimal_pill"))
+    standby_on = bool(settings.get("standbyModeEnabled", False))
+    cur_standby_design = str(settings.get("standbyDesign", "cover"))
+
+    standby_children = [
+        {
+            "id": 170 + idx,
+            "label": label,
+            "toggle_type": "radio",
+            "toggle_state": 1 if cur_standby_design == sdid else 0,
+            "action": "set_standby_design",
+            "payload": sdid,
+        }
+        for idx, (sdid, label) in enumerate((
+            ("cover", "Big Cover (No Lyrics)"),
+            ("turntable", "Turntable (No Lyrics)"),
+            ("sleeve", "Vinyl Sleeve (No Lyrics)"),
+            ("split", "Cover & Lyrics (Split)"),
+        ))
+    ]
 
     widget_children = [
         {
@@ -190,6 +209,14 @@ def build_sni_menu_tree(
         {"id": 2, "type": "separator"},
         {"id": 10, "label": "Pinned Styles", "children": pinned_children},
         {"id": 15, "label": "Now Playing Widget", "children": widget_children},
+        {
+            "id": 25,
+            "label": "Standby Mode",
+            "toggle_type": "checkmark",
+            "toggle_state": 1 if standby_on else 0,
+            "action": "toggle_standby",
+        },
+        {"id": 16, "label": "Standby Design", "children": standby_children},
         {
             "id": 20,
             "label": "Show/Hide Lyrics",

@@ -7,6 +7,7 @@ import { LyricsStage } from './components/LyricsStage/LyricsStage';
 import { LyricsDragShell } from './components/LyricsStage/LyricsDragShell';
 import { NowPlayingWidget } from './components/Chrome/NowPlayingWidget';
 import { PreviewWindow } from './components/Preview/PreviewWindow';
+import { StandbyStage } from './components/Standby/StandbyStage';
 import { extractPaletteFromImage, PRESET_PALETTES } from './services/colorExtractor';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './services/demoData';
 import { getBridgeOrigin, ipcService } from './services/ipc';
@@ -46,6 +47,9 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   edgeShowOverFullscreen: false,
   lyricsOverlayEnabled: true,
   stageModeEnabled: false,
+  standbyModeEnabled: false,
+  standbyDesign: 'cover',
+  standbyShowClock: true,
   keepScreenAwake: true,
   monitorSelection: 'all',
   enabledMonitors: [],
@@ -240,6 +244,13 @@ export const App: React.FC = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (viewMode === 'standby' || (isRawBrowserFallback && settings.standbyModeEnabled)) {
+          const updated = { ...settings, standbyModeEnabled: false };
+          setSettings(updated);
+          motionSync.broadcastSettings(updated);
+          ipcService.saveSettings(updated);
+          return;
+        }
         if (islandMode === 'settings') {
           handleCloseSettings();
         } else {
@@ -253,6 +264,14 @@ export const App: React.FC = () => {
       // Don't intercept other shortcuts if typing/scrubbing inside an input
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if ((e.target as HTMLElement)?.isContentEditable) return;
+
+      if (e.key === 'b' || e.key === 'B') {
+        const updated = { ...settings, standbyModeEnabled: !settings.standbyModeEnabled };
+        setSettings(updated);
+        motionSync.broadcastSettings(updated);
+        ipcService.saveSettings(updated);
+        return;
+      }
 
       if (e.key === 'm' || e.key === 'M') {
         handleSetLyricsEditMode(!lyricsEditMode);
@@ -285,6 +304,20 @@ export const App: React.FC = () => {
           document.documentElement.requestFullscreen().catch(() => {});
         } else {
           document.exitFullscreen().catch(() => {});
+        }
+      } else if (['1', '2', '3', '4'].includes(e.key) && (viewMode === 'standby' || (isRawBrowserFallback && settings.standbyModeEnabled))) {
+        const designMap: Record<string, 'cover' | 'turntable' | 'sleeve' | 'split'> = {
+          '1': 'cover',
+          '2': 'turntable',
+          '3': 'sleeve',
+          '4': 'split',
+        };
+        const nextDesign = designMap[e.key];
+        if (nextDesign) {
+          const updated = { ...settings, standbyDesign: nextDesign };
+          setSettings(updated);
+          motionSync.broadcastSettings(updated);
+          ipcService.saveSettings(updated);
         }
       } else if (['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].includes(e.key)) {
         const styleMap: Record<string, LyricStyle> = {
@@ -451,6 +484,10 @@ export const App: React.FC = () => {
             isSettingsOpen={isSettingsOpen}
             lyricsEditMode={lyricsEditMode}
             onToggleLyricsEditMode={() => handleSetLyricsEditMode(!lyricsEditMode)}
+            standbyEnabled={Boolean(settings.standbyModeEnabled)}
+            onToggleStandby={() =>
+              handleUpdateSettings({ ...settings, standbyModeEnabled: !settings.standbyModeEnabled })
+            }
             onExpand={() => setIslandMode('expanded')}
             onCollapse={() => setIslandMode('compact')}
             onOpenSettings={() => {
@@ -596,6 +633,62 @@ export const App: React.FC = () => {
     );
   }
 
+  // ── VIEW 3b: DEDICATED STANDBY MODE (Album Cover / Turntable / Sleeve / Split)
+  if (viewMode === 'standby') {
+    const standbyActive = (track.playing || powerState.playing) && !powerState.screenLocked;
+    return (
+      <main className="relative w-screen h-screen overflow-hidden select-none bg-[#050508]">
+        {settings.background === 'aura' && (
+          <AuraShader palette={palette} spectrum={spectrum} active={standbyActive} />
+        )}
+        {settings.background === 'album' && (
+          <AlbumCoverBg
+            artworkUrl={track.artwork_url}
+            palette={palette}
+            spectrum={spectrum}
+          />
+        )}
+        {settings.background === 'black' && (
+          <div className="absolute inset-0 bg-[#050505]" />
+        )}
+        {settings.background === 'white' && (
+          <div className="absolute inset-0 bg-white" />
+        )}
+        <BeatGlowRim
+          contained={true}
+          palette={palette}
+          spectrum={spectrum}
+          enabled={settings.edgeGlowEnabled && settings.edgeGlowMode !== 'off'}
+          active={standbyActive}
+          mode={settings.edgeGlowMode}
+          gradientMode={settings.edgeGradientMode}
+          thickness={settings.edgeThickness}
+          blur={settings.edgeBlur}
+          brightness={settings.edgeBrightness}
+          overrideColors={settings.edgeOverrideColors}
+          color1={settings.edgeColor1}
+          color2={settings.edgeColor2}
+        />
+        <StandbyStage
+          track={track}
+          lyrics={lyrics}
+          currentTimeMs={syncedTimeMs}
+          palette={palette}
+          spectrum={spectrum}
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
+          onPlayPause={() => ipcService.playPause()}
+          onNext={() => ipcService.nextTrack()}
+          onPrevious={() => ipcService.previousTrack()}
+          onSeek={sec => ipcService.seek(sec)}
+          onSeekDelta={delta => ipcService.seekDelta(delta)}
+          onVolumeChange={vol => ipcService.setVolume(vol)}
+          onExitStandby={() => handleUpdateSettings({ ...settings, standbyModeEnabled: false })}
+        />
+      </main>
+    );
+  }
+
   // ── VIEW 4: STANDALONE BROWSER FALLBACK STAGE ────────────────────────────
   const stageActive = (track.playing || powerState.playing) && !powerState.screenLocked;
   return (
@@ -637,42 +730,67 @@ export const App: React.FC = () => {
         color2={settings.edgeColor2}
       />
 
-      {/* 3. KINETIC WORD-BY-WORD LYRICS STAGE */}
-      <LyricsStage
-        lines={lyrics}
-        currentTimeMs={syncedTimeMs}
-        track={track}
-        settings={settings}
-        palette={palette}
-        spectrum={spectrum}
-        onSeek={sec => ipcService.seek(sec)}
-      />
+      {settings.standbyModeEnabled ? (
+        <StandbyStage
+          track={track}
+          lyrics={lyrics}
+          currentTimeMs={syncedTimeMs}
+          palette={palette}
+          spectrum={spectrum}
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
+          onPlayPause={() => ipcService.playPause()}
+          onNext={() => ipcService.nextTrack()}
+          onPrevious={() => ipcService.previousTrack()}
+          onSeek={sec => ipcService.seek(sec)}
+          onSeekDelta={delta => ipcService.seekDelta(delta)}
+          onVolumeChange={vol => ipcService.setVolume(vol)}
+          onExitStandby={() => handleUpdateSettings({ ...settings, standbyModeEnabled: false })}
+        />
+      ) : (
+        <>
+          {/* 3. KINETIC WORD-BY-WORD LYRICS STAGE */}
+          <LyricsStage
+            lines={lyrics}
+            currentTimeMs={syncedTimeMs}
+            track={track}
+            settings={settings}
+            palette={palette}
+            spectrum={spectrum}
+            onSeek={sec => ipcService.seek(sec)}
+          />
 
-      {/* 4. UNIFIED NOW PLAYING CHROME (Single Cohesive Widget) */}
-      <NowPlayingWidget
-        track={track}
-        palette={palette}
-        spectrum={spectrum}
-        settings={settings}
-        isExpanded={islandMode === 'expanded'}
-        isSettingsOpen={islandMode === 'settings'}
-        onExpand={() => setIslandMode('expanded')}
-        onCollapse={() => setIslandMode('compact')}
-        onOpenSettings={() => setIslandMode('settings')}
-        onPlayPause={() => ipcService.playPause()}
-        onNext={() => ipcService.nextTrack()}
-        onPrevious={() => ipcService.previousTrack()}
-        onSeek={sec => ipcService.seek(sec)}
-        onSeekDelta={delta => ipcService.seekDelta(delta)}
-        onVolumeChange={vol => ipcService.setVolume(vol)}
-        onToggleFullscreen={() => {
-          if (!document.fullscreenElement) {
-            document.documentElement.requestFullscreen().catch(() => {});
-          } else {
-            document.exitFullscreen().catch(() => {});
-          }
-        }}
-      />
+          {/* 4. UNIFIED NOW PLAYING CHROME (Single Cohesive Widget) */}
+          <NowPlayingWidget
+            track={track}
+            palette={palette}
+            spectrum={spectrum}
+            settings={settings}
+            isExpanded={islandMode === 'expanded'}
+            isSettingsOpen={islandMode === 'settings'}
+            standbyEnabled={Boolean(settings.standbyModeEnabled)}
+            onToggleStandby={() =>
+              handleUpdateSettings({ ...settings, standbyModeEnabled: !settings.standbyModeEnabled })
+            }
+            onExpand={() => setIslandMode('expanded')}
+            onCollapse={() => setIslandMode('compact')}
+            onOpenSettings={() => setIslandMode('settings')}
+            onPlayPause={() => ipcService.playPause()}
+            onNext={() => ipcService.nextTrack()}
+            onPrevious={() => ipcService.previousTrack()}
+            onSeek={sec => ipcService.seek(sec)}
+            onSeekDelta={delta => ipcService.seekDelta(delta)}
+            onVolumeChange={vol => ipcService.setVolume(vol)}
+            onToggleFullscreen={() => {
+              if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+              } else {
+                document.exitFullscreen().catch(() => {});
+              }
+            }}
+          />
+        </>
+      )}
 
       {/* 5. SETTINGS & STYLES MODAL */}
       <ControlBar

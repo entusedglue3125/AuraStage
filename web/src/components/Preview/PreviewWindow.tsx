@@ -13,9 +13,15 @@ import {
   AlertCircle,
   Box,
   CheckCircle2,
+  Clock,
+  Columns2,
+  Disc,
+  Disc3,
   Eye,
   GitBranch,
+  Image as ImageIcon,
   Layers,
+  Maximize2,
   MessageCircle,
   Monitor,
   Move,
@@ -61,6 +67,7 @@ import { BeatGlowRim } from '../Backgrounds/BeatGlowRim';
 import { NowPlayingWidget } from '../Chrome/NowPlayingWidget';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
 import { LyricsStage } from '../LyricsStage/LyricsStage';
+import { STANDBY_DESIGNS, StandbyStage } from '../Standby/StandbyStage';
 
 interface PreviewWindowProps {
   track: TrackState;
@@ -113,6 +120,9 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   const [demoPaused, setDemoPaused] = useState(false);
   const [demoPosSec, setDemoPosSec] = useState(1.2);
   const [islandPreviewExpanded, setIslandPreviewExpanded] = useState(false);
+  const [studioTab, setStudioTab] = useState<'lyrics' | 'standby'>(() =>
+    settings.standbyModeEnabled ? 'standby' : 'lyrics',
+  );
   const [localSettings, setLocalSettings] = useState<AuraStageMotionSettings>(settings);
   const demoRafRef = useRef<number | null>(null);
   const demoLastTsRef = useRef<number>(performance.now());
@@ -308,6 +318,33 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           >
             {hasLivePlayback ? (usingDemo ? 'Demo Track' : 'Live Sync') : 'Demo (Paused)'}
           </button>
+
+          {/* Lyrics vs Standby Stage Switcher */}
+          <div className="flex items-center p-0.5 rounded-xl bg-white/5 border border-white/10">
+            <button
+              type="button"
+              onClick={() => setStudioTab('lyrics')}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                studioTab === 'lyrics'
+                  ? 'bg-white/20 text-white shadow-sm'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              Lyrics
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioTab('standby')}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 ${
+                studioTab === 'standby'
+                  ? 'bg-white/20 text-white shadow-sm'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              <Monitor className="w-3 h-3" />
+              <span>Standby</span>
+            </button>
+          </div>
         </div>
 
         {/* 4 Compact Top Bar Popovers */}
@@ -790,108 +827,208 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           color2={localSettings.edgeColor2}
         />
 
-        <LyricsStage
-          lines={previewLyrics}
-          currentTimeMs={currentTimeMs}
-          track={previewTrack}
-          settings={localSettings}
-          palette={previewPalette}
-          spectrum={previewSpectrum}
-          onSeek={sec => {
-            if (usingDemo) setDemoPosSec(sec);
-            else ipcService.seek(sec);
-          }}
-        />
+        {studioTab === 'standby' ? (
+          <StandbyStage
+            track={previewTrack}
+            lyrics={previewLyrics}
+            currentTimeMs={currentTimeMs}
+            palette={previewPalette}
+            spectrum={previewSpectrum}
+            settings={localSettings}
+            contained={true}
+            onUpdateSettings={next => commitSettings(next)}
+            onPlayPause={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
+            onNext={() => (usingDemo ? setDemoPosSec(0) : ipcService.nextTrack())}
+            onPrevious={() => (usingDemo ? setDemoPosSec(0) : ipcService.previousTrack())}
+            onSeek={sec => (usingDemo ? setDemoPosSec(sec) : ipcService.seek(sec))}
+            onSeekDelta={delta => {
+              if (usingDemo) {
+                setDemoPosSec(p => Math.max(0, Math.min(previewTrack.duration, p + delta)));
+              } else {
+                ipcService.seekDelta(delta);
+              }
+            }}
+            onVolumeChange={vol => ipcService.setVolume(vol)}
+          />
+        ) : (
+          <>
+            <LyricsStage
+              lines={previewLyrics}
+              currentTimeMs={currentTimeMs}
+              track={previewTrack}
+              settings={localSettings}
+              palette={previewPalette}
+              spectrum={previewSpectrum}
+              onSeek={sec => {
+                if (usingDemo) setDemoPosSec(sec);
+                else ipcService.seek(sec);
+              }}
+            />
 
-        <NowPlayingWidget
-          track={previewTrack}
-          palette={previewPalette}
-          spectrum={previewSpectrum}
-          settings={localSettings}
-          contained={true}
-          isExpanded={islandPreviewExpanded}
-          lyricsEditMode={lyricsEditMode}
-          onToggleLyricsEditMode={onToggleLyricsEditMode}
-          onExpand={() => setIslandPreviewExpanded(true)}
-          onCollapse={() => setIslandPreviewExpanded(false)}
-          onOpenSettings={() => setOpenPopover('screen')}
-          onPlayPause={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
-          onNext={() => (usingDemo ? setDemoPosSec(0) : ipcService.nextTrack())}
-          onPrevious={() => (usingDemo ? setDemoPosSec(0) : ipcService.previousTrack())}
-          onSeek={sec => (usingDemo ? setDemoPosSec(sec) : ipcService.seek(sec))}
-          onSeekDelta={delta => {
-            if (usingDemo) {
-              setDemoPosSec(p => Math.max(0, Math.min(previewTrack.duration, p + delta)));
-            } else {
-              ipcService.seekDelta(delta);
-            }
-          }}
-          onVolumeChange={vol => ipcService.setVolume(vol)}
-        />
+            <NowPlayingWidget
+              track={previewTrack}
+              palette={previewPalette}
+              spectrum={previewSpectrum}
+              settings={localSettings}
+              contained={true}
+              isExpanded={islandPreviewExpanded}
+              lyricsEditMode={lyricsEditMode}
+              onToggleLyricsEditMode={onToggleLyricsEditMode}
+              standbyEnabled={Boolean(localSettings.standbyModeEnabled)}
+              onToggleStandby={() => {
+                const next = !localSettings.standbyModeEnabled;
+                update('standbyModeEnabled', next);
+                if (next) setStudioTab('standby');
+              }}
+              onExpand={() => setIslandPreviewExpanded(true)}
+              onCollapse={() => setIslandPreviewExpanded(false)}
+              onOpenSettings={() => setOpenPopover('screen')}
+              onPlayPause={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
+              onNext={() => (usingDemo ? setDemoPosSec(0) : ipcService.nextTrack())}
+              onPrevious={() => (usingDemo ? setDemoPosSec(0) : ipcService.previousTrack())}
+              onSeek={sec => (usingDemo ? setDemoPosSec(sec) : ipcService.seek(sec))}
+              onSeekDelta={delta => {
+                if (usingDemo) {
+                  setDemoPosSec(p => Math.max(0, Math.min(previewTrack.duration, p + delta)));
+                } else {
+                  ipcService.seekDelta(delta);
+                }
+              }}
+              onVolumeChange={vol => ipcService.setVolume(vol)}
+            />
 
-        {/* Mini Demo Transport Overlay (shown when Now Playing Widget is set to None) */}
-        {(localSettings.nowPlayingWidget ?? 'minimal_pill') === 'none' && (
-          <div className="absolute bottom-3 left-3 z-20">
-            <LiquidGlassSurface
-              enabled={useLiquidGlass}
-              cornerRadius={999}
-              displacementScale={38}
-              blurAmount={0.12}
-              elasticity={0.08}
-              tintColor="rgba(12, 12, 18, 0.56)"
-              className={`rounded-full border border-white/15 shadow-lg ${useLiquidGlass ? '' : 'bg-black/60'}`}
-              contentClassName="w-full h-full flex items-center gap-2 px-3 py-1.5 text-xs"
-            >
-              <button
-                onClick={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
-                className="w-6 h-6 rounded-full flex items-center justify-center text-white"
-                style={{ backgroundColor: previewPalette.accent }}
-                title="Play/Pause Preview"
-              >
-                {previewTrack.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-              </button>
-              <span className="font-semibold truncate max-w-[160px]">{previewTrack.title}</span>
-              <span className="text-white/55 truncate max-w-[120px]">{previewTrack.artist}</span>
-            </LiquidGlassSurface>
-          </div>
+            {/* Mini Demo Transport Overlay (shown when Now Playing Widget is set to None) */}
+            {(localSettings.nowPlayingWidget ?? 'minimal_pill') === 'none' && (
+              <div className="absolute bottom-3 left-3 z-20">
+                <LiquidGlassSurface
+                  enabled={useLiquidGlass}
+                  cornerRadius={999}
+                  displacementScale={38}
+                  blurAmount={0.12}
+                  elasticity={0.08}
+                  tintColor="rgba(12, 12, 18, 0.56)"
+                  className={`rounded-full border border-white/15 shadow-lg ${useLiquidGlass ? '' : 'bg-black/60'}`}
+                  contentClassName="w-full h-full flex items-center gap-2 px-3 py-1.5 text-xs"
+                >
+                  <button
+                    onClick={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-white"
+                    style={{ backgroundColor: previewPalette.accent }}
+                    title="Play/Pause Preview"
+                  >
+                    {previewTrack.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+                  </button>
+                  <span className="font-semibold truncate max-w-[160px]">{previewTrack.title}</span>
+                  <span className="text-white/55 truncate max-w-[120px]">{previewTrack.artist}</span>
+                </LiquidGlassSurface>
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* ── Compact Style Tile Grid with Select + Pin to Tray ── */}
-      <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-11 gap-1.5 shrink-0">
-        {STYLE_CARDS.map(card => {
-          const active = localSettings.style === card.id;
-          const pinned = pinnedList.includes(card.id);
-          return (
-            <div
-              key={card.id}
-              className={`relative rounded-xl border p-2 flex flex-col items-center justify-between gap-1.5 transition-colors ${
-                active
-                  ? 'bg-white/20 border-white/35 text-white'
-                  : 'bg-[#14141C] border-white/10 text-white/70 hover:bg-white/10'
-              }`}
-            >
+      {/* ── Compact Style / Standby Design Tile Grid ── */}
+      {studioTab === 'standby' ? (
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 shrink-0">
+          {STANDBY_DESIGNS.map(sd => {
+            const active = (localSettings.standbyDesign ?? 'cover') === sd.id;
+            const icon =
+              sd.id === 'cover' ? (
+                <ImageIcon className="w-4 h-4" />
+              ) : sd.id === 'turntable' ? (
+                <Disc3 className="w-4 h-4" />
+              ) : sd.id === 'sleeve' ? (
+                <Disc className="w-4 h-4" />
+              ) : (
+                <Columns2 className="w-4 h-4" />
+              );
+            return (
               <button
-                onClick={() => update('pinnedStyles', togglePinnedStyle(pinnedList, card.id) as LyricStyle[])}
-                title={pinned ? 'Unpin from System Tray' : 'Pin to System Tray'}
-                className={`absolute top-1.5 right-1.5 p-1 rounded-md transition-colors ${
-                  pinned ? 'text-[#FF5500] bg-white/10' : 'text-white/30 hover:text-white/75'
+                key={sd.id}
+                type="button"
+                onClick={() => update('standbyDesign', sd.id)}
+                className={`rounded-xl border px-3 py-2 flex items-center gap-2.5 text-left transition-colors ${
+                  active
+                    ? 'bg-white/20 border-white/35 text-white'
+                    : 'bg-[#14141C] border-white/10 text-white/70 hover:bg-white/10'
                 }`}
               >
-                <Pin className="w-3 h-3" />
+                <span style={active ? { color: palette.accent } : undefined}>{icon}</span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold truncate">{sd.label}</div>
+                  <div className="text-[10px] text-white/45 truncate">{sd.subtitle}</div>
+                </div>
               </button>
+            );
+          })}
 
-              <button
-                onClick={() => update('style', card.id)}
-                className="w-full flex flex-col items-center justify-center pt-1 pb-0.5 gap-1"
-              >
-                <span style={active ? { color: palette.accent } : undefined}>{card.icon}</span>
-                <span className="text-[11px] font-semibold truncate max-w-full">{card.label}</span>
-              </button>
+          <button
+            type="button"
+            onClick={() => update('standbyShowClock', localSettings.standbyShowClock === false)}
+            className={`rounded-xl border px-3 py-2 flex items-center gap-2 text-left transition-colors ${
+              localSettings.standbyShowClock !== false
+                ? 'bg-white/15 border-white/25 text-white'
+                : 'bg-[#14141C] border-white/10 text-white/60 hover:bg-white/10'
+            }`}
+          >
+            <Clock className="w-4 h-4 shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold truncate">StandBy Clock</div>
+              <div className="text-[10px] text-white/45 truncate">
+                {localSettings.standbyShowClock !== false ? 'Visible' : 'Hidden'}
+              </div>
             </div>
-          );
-        })}
-      </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => update('standbyModeEnabled', !localSettings.standbyModeEnabled)}
+            className={`rounded-xl border px-3 py-2 flex items-center justify-center gap-2 font-bold text-xs transition-colors ${
+              localSettings.standbyModeEnabled
+                ? 'bg-[#FF5500] border-[#FF5500] text-white shadow-lg'
+                : 'bg-white/15 border-white/25 text-white hover:bg-white/25'
+            }`}
+          >
+            <Maximize2 className="w-4 h-4 shrink-0" />
+            <span>{localSettings.standbyModeEnabled ? 'Exit Fullscreen' : 'Launch Standby'}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-11 gap-1.5 shrink-0">
+          {STYLE_CARDS.map(card => {
+            const active = localSettings.style === card.id;
+            const pinned = pinnedList.includes(card.id);
+            return (
+              <div
+                key={card.id}
+                className={`relative rounded-xl border p-2 flex flex-col items-center justify-between gap-1.5 transition-colors ${
+                  active
+                    ? 'bg-white/20 border-white/35 text-white'
+                    : 'bg-[#14141C] border-white/10 text-white/70 hover:bg-white/10'
+                }`}
+              >
+                <button
+                  onClick={() => update('pinnedStyles', togglePinnedStyle(pinnedList, card.id) as LyricStyle[])}
+                  title={pinned ? 'Unpin from System Tray' : 'Pin to System Tray'}
+                  className={`absolute top-1.5 right-1.5 p-1 rounded-md transition-colors ${
+                    pinned ? 'text-[#FF5500] bg-white/10' : 'text-white/30 hover:text-white/75'
+                  }`}
+                >
+                  <Pin className="w-3 h-3" />
+                </button>
+
+                <button
+                  onClick={() => update('style', card.id)}
+                  className="w-full flex flex-col items-center justify-center pt-1 pb-0.5 gap-1"
+                >
+                  <span style={active ? { color: palette.accent } : undefined}>{card.icon}</span>
+                  <span className="text-[11px] font-semibold truncate max-w-full">{card.label}</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

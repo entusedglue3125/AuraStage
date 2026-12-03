@@ -1,15 +1,17 @@
-export type CanvasViewMode = 'lyrics' | 'stage' | 'island' | 'preview' | 'edge';
+export type CanvasViewMode = 'lyrics' | 'stage' | 'island' | 'preview' | 'edge' | 'standby';
 
 export interface OverlayLayerSettings {
   lyricsOverlayEnabled?: boolean;
   edgeGlowEnabled?: boolean;
   stageModeEnabled?: boolean;
+  standbyModeEnabled?: boolean;
 }
 
 export interface OverlayVisibility {
   renderLyrics: boolean;
   renderStageBackground: boolean;
   renderBeatRim: boolean;
+  renderStandby: boolean;
 }
 
 export interface AnimationActivityInput {
@@ -26,6 +28,7 @@ export function resolveCanvasMode(search: string): CanvasViewMode {
   if (raw === 'island') return 'island';
   if (raw === 'preview') return 'preview';
   if (raw === 'edge') return 'edge';
+  if (raw === 'standby') return 'standby';
   if (raw === 'stage' || raw === 'background') return 'stage';
   return 'stage';
 }
@@ -38,14 +41,24 @@ export function getOverlayVisibility(
   lyricsEditMode = false,
 ): OverlayVisibility {
   const active = isPlaying && !screenLocked;
+  if (viewMode === 'standby') {
+    return {
+      renderLyrics: false,
+      renderStageBackground: false,
+      renderBeatRim: false,
+      renderStandby: !screenLocked && Boolean(settings.standbyModeEnabled),
+    };
+  }
   if (viewMode === 'lyrics') {
     return {
       renderLyrics:
         !screenLocked &&
+        !settings.standbyModeEnabled &&
         settings.lyricsOverlayEnabled !== false &&
         (active || Boolean(lyricsEditMode)),
       renderStageBackground: false,
       renderBeatRim: false,
+      renderStandby: false,
     };
   }
   if (viewMode === 'edge') {
@@ -53,6 +66,7 @@ export function getOverlayVisibility(
       renderLyrics: false,
       renderStageBackground: false,
       renderBeatRim: !screenLocked && settings.edgeGlowEnabled !== false,
+      renderStandby: false,
     };
   }
   if (viewMode === 'stage') {
@@ -60,6 +74,7 @@ export function getOverlayVisibility(
       renderLyrics: false,
       renderStageBackground: Boolean(settings.stageModeEnabled),
       renderBeatRim: false,
+      renderStandby: false,
     };
   }
   if (viewMode === 'preview') {
@@ -67,12 +82,14 @@ export function getOverlayVisibility(
       renderLyrics: true,
       renderStageBackground: false,
       renderBeatRim: false,
+      renderStandby: Boolean(settings.standbyModeEnabled),
     };
   }
   return {
     renderLyrics: false,
     renderStageBackground: false,
     renderBeatRim: false,
+    renderStandby: false,
   };
 }
 

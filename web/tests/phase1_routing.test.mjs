@@ -15,6 +15,7 @@ test('resolveCanvasMode maps query view modes cleanly with independent overlays'
   assert.equal(resolveCanvasMode('?view=background'), 'stage');
   assert.equal(resolveCanvasMode('?view=island'), 'island');
   assert.equal(resolveCanvasMode('?view=preview'), 'preview');
+  assert.equal(resolveCanvasMode('?view=standby'), 'standby');
   assert.equal(resolveCanvasMode(''), 'stage');
 });
 
@@ -64,6 +65,23 @@ test('getOverlayVisibility decouples lyrics, edge glow, and stage mode visibilit
 
   const lyricsLockedEdit = getOverlayVisibility('lyrics', settings, false, true, true);
   assert.equal(lyricsLockedEdit.renderLyrics, false);
+
+  const standbyVis = getOverlayVisibility(
+    'standby',
+    { ...settings, standbyModeEnabled: true },
+    true,
+    false
+  );
+  assert.equal(standbyVis.renderStandby, true);
+  assert.equal(standbyVis.renderLyrics, false);
+
+  const lyricsSuppressedByStandby = getOverlayVisibility(
+    'lyrics',
+    { ...settings, standbyModeEnabled: true },
+    true,
+    false
+  );
+  assert.equal(lyricsSuppressedByStandby.renderLyrics, false);
 });
 
 test('shouldTickAnimation halts on pause, screen lock, or hidden document', () => {

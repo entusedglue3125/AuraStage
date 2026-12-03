@@ -47,6 +47,9 @@ const DEFAULT_MOTION_SETTINGS = {
   edgeGlowEnabled: true,
   lyricsOverlayEnabled: true,
   stageModeEnabled: false,
+  standbyModeEnabled: false,
+  standbyDesign: 'cover',
+  standbyShowClock: true,
   keepScreenAwake: true,
   monitorSelection: 'all',
   enabledMonitors: [],
@@ -175,6 +178,19 @@ function normalizeMotionSettings(data = {}) {
   const stageMode = Boolean(
     src.stageModeEnabled ?? src.stage_mode_enabled ?? DEFAULT_MOTION_SETTINGS.stageModeEnabled,
   );
+  const standbyMode = Boolean(
+    src.standbyModeEnabled ?? src.standby_mode_enabled ?? DEFAULT_MOTION_SETTINGS.standbyModeEnabled,
+  );
+  const standbyDesign = normChoice(
+    src.standbyDesign ?? src.standby_design,
+    ['cover', 'turntable', 'sleeve', 'split'],
+    DEFAULT_MOTION_SETTINGS.standbyDesign,
+  );
+  const rawStandbyClock = src.standbyShowClock ?? src.standby_show_clock;
+  const standbyShowClock =
+    rawStandbyClock !== undefined && rawStandbyClock !== null
+      ? Boolean(rawStandbyClock)
+      : DEFAULT_MOTION_SETTINGS.standbyShowClock;
   const keepAwake = Boolean(
     src.keepScreenAwake ?? src.keep_screen_awake ?? DEFAULT_MOTION_SETTINGS.keepScreenAwake,
   );
@@ -216,6 +232,9 @@ function normalizeMotionSettings(data = {}) {
     edgeGlowEnabled: beatGlow,
     lyricsOverlayEnabled: lyricsOverlay,
     stageModeEnabled: stageMode,
+    standbyModeEnabled: standbyMode,
+    standbyDesign,
+    standbyShowClock,
     keepScreenAwake: keepAwake,
     monitorSelection,
     enabledMonitors,

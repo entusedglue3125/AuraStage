@@ -42,6 +42,7 @@ export type LyricStyle =
 export type BackgroundMode = 'black' | 'white' | 'album' | 'aura';
 export type ColorPreset = 'album' | 'monochrome' | 'orange' | 'neon' | 'sunset';
 export type TurntableMode = 'turntable' | 'sleeve' | 'aura';
+export type StandbyDesign = 'cover' | 'turntable' | 'sleeve' | 'split';
 export type IslandShape = 'classic' | 'floating';
 export type IslandLook = 'glass' | 'black';
 
@@ -102,6 +103,9 @@ export interface AuraStageMotionSettings {
   edgeShowOverFullscreen?: boolean;
   lyricsOverlayEnabled: boolean;
   stageModeEnabled: boolean;
+  standbyModeEnabled?: boolean;
+  standbyDesign?: StandbyDesign;
+  standbyShowClock?: boolean;
   keepScreenAwake: boolean;
   monitorSelection: MonitorSelectionMode;
   enabledMonitors: string[];

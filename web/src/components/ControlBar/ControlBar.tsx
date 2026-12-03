@@ -1,10 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
+  Clock,
+  Columns2,
+  Disc,
+  Disc3,
   Eye,
   GitBranch,
+  Image as ImageIcon,
   Layers,
   MessageCircle,
+  Monitor,
   Move,
   Power,
   Radar,
@@ -27,6 +33,7 @@ import {
   LyricStyle,
   MonitorSelectionMode,
   NowPlayingWidgetStyle,
+  StandbyDesign,
   AuraStageMotionSettings,
 } from '../../types/aurastage';
 
@@ -214,6 +221,13 @@ export const ControlBar: React.FC<ControlBarProps> = ({
     { id: 'minimal_pill', label: 'Minimal Pill' },
     { id: 'vinyl_corner', label: 'Vinyl Corner' },
     { id: 'top_island', label: 'Top Island' },
+  ];
+
+  const standbyDesigns: { id: StandbyDesign; label: string; icon: React.ReactNode }[] = [
+    { id: 'cover', label: 'Big Cover', icon: <ImageIcon className="w-3.5 h-3.5" /> },
+    { id: 'turntable', label: 'Turntable', icon: <Disc3 className="w-3.5 h-3.5" /> },
+    { id: 'sleeve', label: 'Vinyl Sleeve', icon: <Disc className="w-3.5 h-3.5" /> },
+    { id: 'split', label: 'Cover & Lyrics', icon: <Columns2 className="w-3.5 h-3.5" /> },
   ];
 
   if (!isRendered) return null;
@@ -658,6 +672,62 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                   </p>
                 )
               )}
+            </div>
+          </div>
+
+          {/* Section 5a: Standby Mode (Lumn Album Stage) */}
+          <div className="flex flex-col space-y-2 p-2.5 rounded-2xl bg-white/5 border border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Monitor className="w-3.5 h-3.5" style={{ color: palette.accent }} />
+                <label className="text-[10px] font-semibold text-white/60 uppercase tracking-wider">
+                  Standby Mode (Album Stage)
+                </label>
+              </div>
+              <button
+                onClick={() => update('standbyModeEnabled', !localSettings.standbyModeEnabled)}
+                className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                  localSettings.standbyModeEnabled ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                }`}
+              >
+                <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5">
+              {standbyDesigns.map(sd => {
+                const active = (localSettings.standbyDesign ?? 'cover') === sd.id;
+                return (
+                  <button
+                    key={sd.id}
+                    onClick={() => update('standbyDesign', sd.id)}
+                    className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-medium transition-all ${
+                      active
+                        ? 'bg-white/20 text-white font-bold border border-white/30'
+                        : 'bg-white/5 text-white/55 hover:bg-white/10 hover:text-white'
+                    }`}
+                    style={active ? { color: palette.accent } : undefined}
+                  >
+                    <span className="mb-1">{sd.icon}</span>
+                    <span className="text-[10px] truncate max-w-full">{sd.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10">
+              <div className="flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-white/60" />
+                <span className="text-xs font-medium text-white/80">Show StandBy Clock</span>
+              </div>
+              <button
+                onClick={() => update('standbyShowClock', localSettings.standbyShowClock === false)}
+                className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                  localSettings.standbyShowClock !== false ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                }`}
+              >
+                <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+              </button>
             </div>
           </div>
 

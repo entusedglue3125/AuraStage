@@ -76,6 +76,10 @@ fn default_now_playing_widget() -> String {
     "minimal_pill".to_string()
 }
 
+fn default_standby_design() -> String {
+    "cover".to_string()
+}
+
 fn default_pinned_styles() -> Vec<String> {
     vec![
         "big_words".to_string(),
@@ -101,6 +105,12 @@ pub struct AuraStageSettings {
     pub edge_glow_enabled: bool,
     #[serde(default)]
     pub stage_mode_enabled: bool,
+    #[serde(default)]
+    pub standby_mode_enabled: bool,
+    #[serde(default = "default_standby_design")]
+    pub standby_design: String,
+    #[serde(default = "default_true")]
+    pub standby_show_clock: bool,
     #[serde(default = "default_true")]
     pub keep_screen_awake: bool,
     #[serde(default = "default_monitor_selection")]
@@ -153,6 +163,9 @@ impl Default for AuraStageSettings {
             lyrics_overlay_enabled: true,
             edge_glow_enabled: true,
             stage_mode_enabled: false,
+            standby_mode_enabled: false,
+            standby_design: default_standby_design(),
+            standby_show_clock: true,
             keep_screen_awake: true,
             monitor_selection: "all".to_string(),
             enabled_monitors: Vec::new(),
@@ -245,6 +258,9 @@ mod tests {
         let parsed: AuraStageSettings = serde_json::from_str(legacy).expect("migrate legacy json");
         assert!(parsed.lyrics_overlay_enabled);
         assert!(!parsed.stage_mode_enabled);
+        assert!(!parsed.standby_mode_enabled);
+        assert_eq!(parsed.standby_design, "cover");
+        assert!(parsed.standby_show_clock);
         assert!(parsed.keep_screen_awake);
         assert_eq!(parsed.monitor_selection, "all");
         assert!(parsed.enabled_monitors.is_empty());

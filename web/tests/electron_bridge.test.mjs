@@ -25,6 +25,9 @@ test('Electron bridge normalizes all 12 styles and clamps bounds cleanly', () =>
     textScalePct: 200,
     nowPlayingWidget: 'vinyl_corner',
     pinnedStyles: ['branches', 'ship', 'invalid_style', 'ship'],
+    standbyModeEnabled: true,
+    standbyDesign: 'turntable',
+    standbyShowClock: false,
   });
   assert.equal(s.style, 'branches');
   assert.equal(s.edgeThickness, 96);
@@ -32,6 +35,14 @@ test('Electron bridge normalizes all 12 styles and clamps bounds cleanly', () =>
   assert.equal(s.textScalePct, 160);
   assert.equal(s.nowPlayingWidget, 'vinyl_corner');
   assert.deepEqual(s.pinnedStyles, ['branches', 'ship']);
+  assert.equal(s.standbyModeEnabled, true);
+  assert.equal(s.standbyDesign, 'turntable');
+  assert.equal(s.standbyShowClock, false);
+
+  const invalidStandby = normalizeMotionSettings({ standbyDesign: 'invalid_design' });
+  assert.equal(invalidStandby.standbyDesign, 'cover');
+  assert.equal(invalidStandby.standbyModeEnabled, false);
+  assert.equal(invalidStandby.standbyShowClock, true);
 
   const resized = computeResizedRect(100, 100, 600, 300, 'nw', -50, -50, 1920, 1080);
   assert.equal(resized.x, 50);
