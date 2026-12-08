@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import { AsciiDitherShader, AsciiRenderMode } from '@/components/ui/ascii-dither-shader';
+import { DifferenceCursor, VerseCurtainLoader } from '@/components/ui/danilo-effects';
 import { GridPulse } from '@/components/ui/grid-pulse';
 import { BUILTIN_TRACKS } from './audio/tracks';
 import { VerseAudioEngine } from './audio/VerseAudioEngine';
@@ -11,6 +12,7 @@ import { EdgeBleedFrame } from './components/EdgeBleedFrame';
 import { HeroDynamicIsland } from './components/HeroDynamicIsland';
 import { DownloadGuidePage } from './components/pages/DownloadGuidePage';
 import { ArchitectureDownloadSection } from './components/sections/ArchitectureDownloadSection';
+import { EditorialManifestoSection } from './components/sections/EditorialManifestoSection';
 import { LyricStylesShowcase } from './components/sections/LyricStylesShowcase';
 import { VerseVaultSection } from './components/sections/VerseVaultSection';
 import { WidgetsShowcase } from './components/sections/WidgetsShowcase';
@@ -293,6 +295,10 @@ export const App: React.FC = () => {
         strobeEnergy={strobeEnergy}
       />
 
+      {/* Opening Curtain Preloader + mix-blend-mode: difference Magnetic Cursor */}
+      <VerseCurtainLoader primaryColor={config.primaryColor} />
+      <DifferenceCursor />
+
       {/* Foreground Content Layer */}
       <div className="relative z-10">
         {activePage === 'download' ? (
@@ -326,6 +332,13 @@ export const App: React.FC = () => {
 
             {/* Section 2: 11 Synchronized Kinetic Lyric Engines */}
             <LyricStylesShowcase onSyncStageMode={handleSetLyricMode} />
+
+            {/* Editorial Inline-Image Manifesto & Multi-Speed Scroll Parallax */}
+            <EditorialManifestoSection
+              primaryColor={config.primaryColor}
+              onJumpToSection={handleJumpToSection}
+              onOpenGuide={handleOpenGuide}
+            />
 
             {/* Section 3: Liquid Glass Chrome, Glass Logo Reveal & Interactive Turntable */}
             <WidgetsShowcase

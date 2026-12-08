@@ -17,6 +17,7 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { AsciiRenderMode } from '@/components/ui/ascii-dither-shader';
+import { RollingText } from '@/components/ui/danilo-effects';
 import { LiquidGlassNavPill } from '@/components/ui/liquid-glass-tab-bar';
 import { Component as VerseHeroAccent } from '@/components/ui/modren-and-stunning-hero-section';
 import { SunMoonThemeToggle } from '@/components/ui/sun-moon-theme-toggle';
@@ -327,11 +328,12 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
 
             <button
               type="button"
+              data-cursor="GET"
               onClick={onOpenGuide}
               className="flex items-center gap-1.5 rounded-full bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-all duration-150 hover:bg-white active:translate-y-[1px]"
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Download</span>
+              <RollingText text="Download" />
             </button>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { createScope, createTimeline, stagger, svg } from "animejs";
 import { ArrowRight, Play } from "lucide-react";
+import { RollingText } from "@/components/ui/danilo-effects";
 import { cn } from "@/lib/utils";
 
 export interface VerseHeroAccentProps {
@@ -158,23 +159,26 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
       <div data-anime-hero className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-4">
         <button
           type="button"
+          data-cursor="PLAY"
           onClick={onPrimaryAction}
           className="group relative inline-flex h-11 items-center justify-center gap-2 overflow-hidden rounded-xl bg-foreground px-6 text-xs font-semibold text-background shadow-lg transition-transform duration-150 hover:scale-[1.02] active:translate-y-[1px]"
         >
           <span className="pointer-events-none absolute inset-y-0 -left-[45%] w-[36%] animate-button-sweep bg-gradient-to-r from-transparent via-white/40 to-transparent" />
           <Play className="relative h-3.5 w-3.5" />
-          <span className="relative">
-            {isPlaying ? "Pause Live Stage" : "Launch Audio Stage"}
-          </span>
+          <RollingText
+            text={isPlaying ? "Pause Live Stage" : "Launch Audio Stage"}
+            className="relative"
+          />
           <ArrowRight className="relative h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
         </button>
 
         <button
           type="button"
+          data-cursor="DOCS"
           onClick={onSecondaryAction}
           className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-background/80 px-5 text-xs font-medium text-foreground backdrop-blur-md transition-colors hover:bg-muted/70"
         >
-          <span>Install for Linux &amp; Windows</span>
+          <RollingText text="Install for Linux & Windows" />
         </button>
       </div>
 

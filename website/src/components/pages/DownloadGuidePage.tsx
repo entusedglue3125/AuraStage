@@ -1,5 +1,11 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { animate, createScope, stagger } from 'animejs';
+import { animate, createScope, createTimeline, spring, stagger, svg } from 'animejs';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useGSAP } from '@gsap/react';
+import { RollingText } from '@/components/ui/danilo-effects';
+
+gsap.registerPlugin(useGSAP, ScrollTrigger);
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -169,6 +175,10 @@ const DOWNLOAD_NAV_ITEMS = [
 
 export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
   ({ primaryColor, asciiMode, onToggleAsciiMode, onNavigateHome }) => {
+    const pageRootRef = useRef<HTMLDivElement | null>(null);
+    const guideUnderlineRef = useRef<SVGPathElement | null>(null);
+    const badgePillRef = useRef<HTMLSpanElement | null>(null);
+    const stampBtnRef = useRef<HTMLButtonElement | null>(null);
     const stepsListRef = useRef<HTMLDivElement | null>(null);
     const creatorLinksRef = useRef<HTMLDivElement | null>(null);
     const [platform, setPlatform] = useState<PlatformKey>('linux');
@@ -180,6 +190,81 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
     const [contactMessage, setContactMessage] = useState('');
 
     const guide = PLATFORM_GUIDES[platform];
+
+    useEffect(() => {
+      const root = pageRootRef.current;
+      const line = guideUnderlineRef.current;
+      if (!root) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      const scope = createScope({ root }).add(() => {
+        const tl = createTimeline({ defaults: { ease: 'outQuart' } });
+        tl.add('[data-guide-hero]', {
+          opacity: [0, 1],
+          translateY: [16, 0],
+          duration: 540,
+          delay: stagger(55),
+        });
+        if (line) {
+          tl.add(
+            svg.createDrawable(line),
+            {
+              draw: ['0 0', '0 1'],
+              duration: 820,
+              ease: 'outExpo',
+            },
+            180
+          );
+        }
+      });
+      return () => scope.revert();
+    }, []);
+
+    useGSAP(
+      () => {
+        const mm = gsap.matchMedia();
+        mm.add('(prefers-reduced-motion: no-preference)', () => {
+          gsap.fromTo(
+            '[data-guide-drift="left"]',
+            { xPercent: -3 },
+            {
+              xPercent: 4,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: '.guide-editorial-band',
+                start: 'top bottom',
+                end: 'bottom top',
+                scrub: 0.7,
+              },
+            }
+          );
+          gsap.fromTo(
+            '[data-guide-drift="right"]',
+            { xPercent: 4 },
+            {
+              xPercent: -3,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: '.guide-editorial-band',
+                start: 'top bottom',
+                end: 'bottom top',
+                scrub: 0.7,
+              },
+            }
+          );
+          if (stampBtnRef.current) {
+            gsap.to(stampBtnRef.current, {
+              rotation: 360,
+              duration: 18,
+              repeat: -1,
+              ease: 'none',
+            });
+          }
+        });
+        return () => mm.revert();
+      },
+      { scope: pageRootRef }
+    );
 
     useEffect(() => {
       const container = stepsListRef.current;
@@ -195,6 +280,13 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
           ease: 'outQuart',
         });
       });
+      if (badgePillRef.current) {
+        animate(badgePillRef.current, {
+          scale: [0.9, 1],
+          duration: 420,
+          ease: spring({ stiffness: 280, damping: 15 }),
+        });
+      }
       return () => scope.revert();
     }, [platform]);
 
@@ -318,18 +410,19 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
     ];
 
     return (
-      <div className="relative min-h-screen text-foreground">
+      <div ref={pageRootRef} className="relative min-h-screen overflow-x-clip text-foreground">
         {/* Connected Minimal Top Navbar */}
         <header className="fixed inset-x-0 top-0 z-40 px-4 py-3.5 md:px-10">
           <div className="mx-auto flex w-full max-w-[1360px] items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                data-cursor="HOME"
                 onClick={onNavigateHome}
                 className="group flex items-center gap-2 rounded-full border border-white/15 bg-[#09090b]/85 px-3.5 py-1.5 text-xs font-medium text-zinc-200 backdrop-blur-md transition-colors hover:border-white/30 hover:text-white"
               >
                 <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" />
-                <span>Back to Stage</span>
+                <RollingText text="Back to Stage" />
               </button>
 
               <div className="hidden items-center gap-2 rounded-full border border-white/12 bg-[#09090b]/85 px-3 py-1.5 backdrop-blur-md sm:flex">
@@ -376,39 +469,64 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
             <div className="verse-card overflow-hidden rounded-3xl p-6 md:p-10">
               <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
                 <div className="min-w-0 lg:col-span-6">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-400">
+                  <p data-guide-hero className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-400">
                     Connected Verse Portal · Downloads, Docs &amp; Creator
                   </p>
-                  <h1 className="mt-3 text-balance text-3xl font-semibold tracking-tight sm:text-4xl md:text-5xl">
-                    Download &amp; Install Guide
+                  <h1 data-guide-hero className="mt-3 text-balance text-3xl font-semibold tracking-tight sm:text-4xl md:text-5xl">
+                    Download &amp;{' '}
+                    <span className="relative inline-block">
+                      Install Guide
+                      <svg
+                        viewBox="0 0 360 18"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                        className="absolute -bottom-2 left-0 h-[12px] w-full overflow-visible"
+                      >
+                        <defs>
+                          <linearGradient id="guide-underline-grad" x1="0" x2="1">
+                            <stop stopColor="#4d9cff" />
+                            <stop offset="0.55" stopColor={primaryColor} />
+                            <stop offset="1" stopColor="#a855f7" />
+                          </linearGradient>
+                        </defs>
+                        <path
+                          ref={guideUnderlineRef}
+                          d="M4 12C90 3 220 3 356 11"
+                          className="fill-none stroke-[4] [stroke:url(#guide-underline-grad)] [stroke-linecap:round]"
+                        />
+                      </svg>
+                    </span>
                   </h1>
-                  <p className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-300">
+                  <p data-guide-hero className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-300">
                     Deploy Verse across Linux (Wayland / X11 with GTK4 + PipeWire) or Windows 10/11 (Electron + WASAPI SMTC), explore the open-source GitHub repository, or connect directly with creator{' '}
                     <span className="font-semibold text-white">{CREATOR_CONFIG.name}</span>.
                   </p>
 
-                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <div data-guide-hero className="mt-6 flex flex-wrap items-center gap-3">
                     <a
                       href={CREATOR_CONFIG.githubRepo}
                       target="_blank"
                       rel="noreferrer noopener"
+                      data-cursor="REPO"
                       className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-100 px-4 text-xs font-semibold text-zinc-950 transition hover:bg-white"
                     >
                       <Github className="h-4 w-4" />
-                      <span>View GitHub Repo</span>
+                      <RollingText text="View GitHub Repo" />
                       <ArrowUpRight className="h-3.5 w-3.5" />
                     </a>
                     <a
                       href={`${CREATOR_CONFIG.githubRepo}/releases`}
                       target="_blank"
                       rel="noreferrer noopener"
+                      data-cursor="TAG"
                       className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-medium text-zinc-100 transition hover:border-white/30 hover:bg-white/[0.12]"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      <span>Latest Releases</span>
+                      <RollingText text="Latest Releases" />
                     </a>
                     <a
                       href={`mailto:${CREATOR_CONFIG.gmail}`}
+                      data-cursor="MAIL"
                       className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 font-mono text-xs text-zinc-200 transition hover:border-white/30 hover:text-white"
                     >
                       <Mail className="h-3.5 w-3.5" />
@@ -504,7 +622,10 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
               {/* Left Summary + Requirements */}
               <div className="verse-card flex min-w-0 flex-col justify-between gap-5 rounded-2xl p-6 lg:col-span-5">
                 <div>
-                  <span className="inline-flex rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 font-mono text-[10px] text-zinc-200">
+                  <span
+                    ref={badgePillRef}
+                    className="inline-flex rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 font-mono text-[10px] text-zinc-200"
+                  >
                     {guide.badge}
                   </span>
                   <h3 className="mt-4 text-lg font-semibold text-white">{guide.label}</h3>
@@ -655,6 +776,84 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
             </div>
           </section>
 
+          {/* Editorial Kinetic Typography & Polarity Transition into About Creator */}
+          <section className="guide-editorial-band mb-16 -mx-6 overflow-x-clip md:-mx-10">
+            <div className="mx-auto max-w-[1440px] px-6 pb-10 md:px-10">
+              <div className="flex select-none flex-col gap-1.5 text-[clamp(1.75rem,4.6vw,4rem)] font-semibold uppercase leading-[0.98] tracking-[-0.03em] text-zinc-100">
+                <div
+                  data-guide-drift="left"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 whitespace-nowrap"
+                >
+                  <span>10 Rust Crates</span>
+                  <span className="inline-flex h-[0.78em] w-[1.6em] overflow-hidden rounded-lg border border-white/20 align-middle">
+                    <img
+                      src="./assets/screenshots/island_settings.png"
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </span>
+                  <span className="text-zinc-400">Open Source Stack</span>
+                </div>
+                <div
+                  data-guide-drift="right"
+                  className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 whitespace-nowrap text-zinc-400"
+                >
+                  <span>Crafted by</span>
+                  <span className="inline-flex h-[0.78em] w-[1.6em] overflow-hidden rounded-lg border border-white/20 align-middle">
+                    <img
+                      src="./assets/screenshots/widget_sleeve.png"
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </span>
+                  <span className="text-white">{CREATOR_CONFIG.name}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="border-y border-white/10 bg-[#4d9cff] text-zinc-950">
+              <div className="mx-auto grid w-full max-w-[1360px] grid-cols-1 items-center gap-6 px-6 py-10 md:grid-cols-12 md:px-10">
+                <div className="md:col-span-3">
+                  <span className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-zinc-950/80">
+                    Creator · Robotics &amp; Systems
+                  </span>
+                </div>
+                <div className="md:col-span-6">
+                  <p className="text-xl font-medium leading-tight tracking-tight text-zinc-950 sm:text-2xl">
+                    Built at the intersection of robotics simulation, CAD hardware, AI tooling, and low-latency native desktop graphics.
+                  </p>
+                </div>
+                <div className="flex justify-start md:col-span-3 md:justify-end">
+                  <button
+                    ref={stampBtnRef}
+                    type="button"
+                    data-cursor="OPEN"
+                    onClick={() =>
+                      document.getElementById('creator')?.scrollIntoView({ behavior: 'smooth' })
+                    }
+                    aria-label="Jump to creator profile"
+                    className="relative flex h-24 w-24 items-center justify-center rounded-full border border-zinc-950/35 bg-zinc-950/10 font-mono text-[8.5px] font-bold uppercase tracking-[0.16em] text-zinc-950 transition-transform hover:scale-105"
+                  >
+                    <svg viewBox="0 0 120 120" className="h-full w-full p-1" aria-hidden="true">
+                      <defs>
+                        <path
+                          id="guide-stamp-circle"
+                          d="M 60, 60 m -44, 0 a 44,44 0 1,1 88,0 a 44,44 0 1,1 -88,0"
+                        />
+                      </defs>
+                      <text className="fill-zinc-950 text-[9.5px] font-semibold uppercase tracking-[2.2px]">
+                        <textPath href="#guide-stamp-circle">
+                          CHAKRADHAR PEELA • VERSE • OPEN SOURCE •
+                        </textPath>
+                      </text>
+                    </svg>
+                    <ArrowUpRight className="absolute h-4 w-4 text-zinc-950" strokeWidth={2} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
           {/* Section: About Creator (featuring integrated 3D GlassCard + Portfolio / Instagram / LinkedIn / GitHub) */}
           <section id="creator" className="mb-16 scroll-mt-24">
             <div className="mb-8 flex flex-col justify-between gap-4 border-b border-white/10 pb-5 md:flex-row md:items-end">
@@ -766,9 +965,10 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                             href={item.href}
                             target="_blank"
                             rel="noreferrer noopener"
+                            data-cursor="VISIT"
                             className="mt-4 inline-flex items-center gap-1.5 font-mono text-xs font-medium text-white hover:underline"
                           >
-                            <span>Visit {item.label}</span>
+                            <RollingText text={`Visit ${item.label}`} />
                             <ArrowUpRight className="h-3.5 w-3.5" />
                           </a>
                         ) : (
@@ -809,10 +1009,11 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     <div className="flex flex-wrap gap-2">
                       <a
                         href={`mailto:${CREATOR_CONFIG.gmail}`}
+                        data-cursor="MAIL"
                         className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-100 px-3.5 py-2 font-mono text-xs font-semibold text-zinc-950 hover:bg-white"
                       >
                         <Mail className="h-3.5 w-3.5" />
-                        <span>Open Email Client</span>
+                        <RollingText text="Open Email Client" />
                       </a>
                       <button
                         type="button"
@@ -896,10 +1097,11 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     </span>
                     <button
                       type="submit"
+                      data-cursor="SEND"
                       className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-100 px-5 font-mono text-xs font-semibold text-zinc-950 transition hover:bg-white"
                     >
                       <Send className="h-3.5 w-3.5" />
-                      <span>Compose in Mail</span>
+                      <RollingText text="Compose in Mail" />
                     </button>
                   </div>
                 </form>
