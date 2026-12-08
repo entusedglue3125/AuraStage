@@ -1,4 +1,5 @@
 import * as React from "react";
+import { createScope, createTimeline, stagger, svg } from "animejs";
 import { ArrowRight, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,8 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
   onCompilePhrase,
   className,
 }) => {
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const underlinePathRef = React.useRef<SVGPathElement>(null);
   const typedElRef = React.useRef<HTMLElement>(null);
   const phraseIdxRef = React.useRef(0);
   const [reducedMotion, setReducedMotion] = React.useState(false);
@@ -41,6 +44,35 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
     media.addEventListener("change", updateMotion);
     return () => media.removeEventListener("change", updateMotion);
   }, []);
+
+  React.useEffect(() => {
+    const root = rootRef.current;
+    const line = underlinePathRef.current;
+    if (!root || reducedMotion) return;
+
+    const scope = createScope({ root }).add(() => {
+      const tl = createTimeline({ defaults: { ease: "outQuart" } });
+      tl.add("[data-anime-hero]", {
+        opacity: [0, 1],
+        translateY: [16, 0],
+        duration: 620,
+        delay: stagger(65),
+      });
+      if (line) {
+        tl.add(
+          svg.createDrawable(line),
+          {
+            draw: ["0 0", "0 1"],
+            duration: 850,
+            ease: "outExpo",
+          },
+          220
+        );
+      }
+    });
+
+    return () => scope.revert();
+  }, [reducedMotion]);
 
   React.useEffect(() => {
     if (reducedMotion) {
@@ -78,7 +110,7 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
   }, [reducedMotion]);
 
   return (
-    <div className={cn("relative flex flex-col items-center text-center", className)}>
+    <div ref={rootRef} className={cn("relative flex flex-col items-center text-center", className)}>
       {/* Ambient top radial glow (GPU-cheap radial gradient inside responsive bounds, zero blur(120px) reflow) */}
       <div
         aria-hidden="true"
@@ -88,11 +120,11 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
         }}
       />
 
-      <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+      <p data-anime-hero className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
         Linux (MPRIS2 · PipeWire) · Windows 10/11 (SMTC · WASAPI) · Rust Daemon
       </p>
 
-      <h1 className="mx-auto mt-3 max-w-4xl animate-rise text-balance text-3xl font-semibold leading-[1.04] tracking-tight text-foreground sm:text-5xl md:text-[3.5rem]">
+      <h1 data-anime-hero className="mx-auto mt-3 max-w-4xl text-balance text-3xl font-semibold leading-[1.04] tracking-tight text-foreground sm:text-5xl md:text-[3.5rem]">
         Dynamic Island &amp;{" "}
         <span className="relative inline-block">
           kinetic lyrics.
@@ -110,21 +142,20 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
               </linearGradient>
             </defs>
             <path
-              pathLength={1}
-              strokeDasharray="1"
+              ref={underlinePathRef}
               d="M6 14C120 4 300 3 514 12"
-              className="animate-underline-draw fill-none stroke-[5] [stroke:url(#verse-underline-gradient)] [stroke-linecap:round] [stroke-dashoffset:1]"
+              className="fill-none stroke-[5] [stroke:url(#verse-underline-gradient)] [stroke-linecap:round]"
             />
           </svg>
         </span>
       </h1>
 
-      <p className="mx-auto mt-5 max-w-2xl animate-rise text-sm leading-relaxed text-muted-foreground sm:text-base">
+      <p data-anime-hero className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
         Verse pairs the async <code className="font-mono text-xs text-foreground">aurastaged</code> Rust daemon with WebGL Liquid Glass chrome, 11 word-synced lyric engines, and Lumn perimeter edge lighting.
       </p>
 
       {/* Primary Specular Sweep CTA + Secondary Action */}
-      <div className="mt-6 flex animate-rise flex-col items-center justify-center gap-3 sm:flex-row sm:gap-4">
+      <div data-anime-hero className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-4">
         <button
           type="button"
           onClick={onPrimaryAction}
@@ -148,7 +179,7 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
       </div>
 
       {/* Live Typing Stage Composer */}
-      <div className="relative mx-auto mt-5 w-full max-w-[560px] animate-rise">
+      <div data-anime-hero className="relative mx-auto mt-5 w-full max-w-[560px]">
         <div className="relative rounded-2xl border border-white/10 bg-[#0d0e12]/90 p-2 pl-4 text-left shadow-[0_20px_50px_-15px_rgba(0,0,0,0.85)]">
           <div className="pointer-events-none absolute -inset-px rounded-[17px] border-gradient-animated" />
           <div className="relative flex items-center gap-3 [contain:layout_style]">

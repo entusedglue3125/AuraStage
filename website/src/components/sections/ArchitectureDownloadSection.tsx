@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { animate, createScope, stagger } from 'animejs';
 import { ArrowRight, Check, Copy, Cpu, Download, Github, Terminal } from 'lucide-react';
 import { CREATOR_CONFIG } from '@/config/creator';
 
@@ -46,8 +47,40 @@ const INSTALL_SNIPPETS: Record<
 };
 
 export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionProps> = React.memo(({ onOpenGuide }) => {
+  const cratesGridRef = useRef<HTMLDivElement | null>(null);
   const [tab, setTab] = useState<PlatformTab>('linux');
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const grid = cratesGridRef.current;
+    if (!grid) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    let played = false;
+    let scope: ReturnType<typeof createScope> | null = null;
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (played || !entry?.isIntersecting) return;
+        played = true;
+        scope = createScope({ root: grid }).add(() => {
+          animate('[data-anime-crate]', {
+            opacity: [0, 1],
+            translateY: [12, 0],
+            duration: 460,
+            delay: stagger(35, { from: 'first' }),
+            ease: 'outQuart',
+          });
+        });
+        obs.disconnect();
+      },
+      { threshold: 0.15 }
+    );
+    obs.observe(grid);
+    return () => {
+      obs.disconnect();
+      scope?.revert();
+    };
+  }, []);
 
   const activeSnippet = INSTALL_SNIPPETS[tab];
 
@@ -126,10 +159,11 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
               <span className="font-mono text-[11px] text-zinc-400">Rust 1.80+ · Tokio</span>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div ref={cratesGridRef} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {CRATES.map((c) => (
                 <div
                   key={c.name}
+                  data-anime-crate
                   className="verse-glass-inset rounded-xl p-3"
                 >
                   <div className="font-mono text-xs font-medium text-zinc-100">

@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
+import { animate, createScope, spring, stagger } from 'animejs';
 import {
   AlignJustify,
   Code2,
@@ -146,10 +147,44 @@ const REEL_CHAPTERS = VERSE_STYLES.filter((s) => s.reelSeekSec !== undefined);
 export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
   onSyncStageMode,
 }) => {
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  const badgeRef = useRef<HTMLSpanElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [viewMode, setViewMode] = useState<'reel' | 'still'>('reel');
   const [activeId, setActiveId] = useState<string>('branches');
   const activeStyle = VERSE_STYLES.find((s) => s.id === activeId) ?? VERSE_STYLES[0];
+
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!dock) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    let played = false;
+    let scope: ReturnType<typeof createScope> | null = null;
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (played || !entry?.isIntersecting) return;
+        played = true;
+        scope = createScope({ root: dock }).add(() => {
+          animate('[data-anime-style]', {
+            opacity: [0, 1],
+            translateY: [14, 0],
+            scale: [0.94, 1],
+            duration: 500,
+            delay: stagger(32, { from: 'center' }),
+            ease: 'outQuart',
+          });
+        });
+        obs.disconnect();
+      },
+      { threshold: 0.15 }
+    );
+    obs.observe(dock);
+    return () => {
+      obs.disconnect();
+      scope?.revert();
+    };
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -173,6 +208,16 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
   const handleSelect = (item: VerseStyleItem) => {
     setActiveId(item.id);
     onSyncStageMode(item.stageMode);
+    if (
+      badgeRef.current &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      animate(badgeRef.current, {
+        scale: [0.88, 1],
+        duration: 420,
+        ease: spring({ stiffness: 280, damping: 16 }),
+      });
+    }
     if (item.reelSeekSec !== undefined && videoRef.current) {
       setViewMode('reel');
       videoRef.current.currentTime = item.reelSeekSec;
@@ -204,7 +249,10 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
       <div className="verse-card overflow-hidden rounded-2xl p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="rounded-md border border-white/15 bg-[#09090b] px-2.5 py-1 font-mono text-[11px] text-zinc-200">
+            <span
+              ref={badgeRef}
+              className="rounded-md border border-white/15 bg-[#09090b] px-2.5 py-1 font-mono text-[11px] text-zinc-200"
+            >
               Key {activeStyle.shortcut}
             </span>
             <h3 className="text-base font-medium text-white">{activeStyle.label}</h3>
@@ -284,7 +332,7 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
         </div>
 
         {/* 11-Style Verse Studio Dock */}
-        <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-11">
+        <div ref={dockRef} className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-11">
           {VERSE_STYLES.map((item) => {
             const Icon = item.icon;
             const isSelected = item.id === activeId;
@@ -292,6 +340,7 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
               <button
                 key={item.id}
                 type="button"
+                data-anime-style
                 onClick={() => handleSelect(item)}
                 className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 transition-all duration-150 ${
                   isSelected

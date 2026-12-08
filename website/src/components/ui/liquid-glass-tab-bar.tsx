@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { animate, spring, type JSAnimation } from "animejs";
 
 export interface LiquidGlassTabBarProps {
   /** Labels for the three tabs. */
@@ -81,8 +82,8 @@ export function LiquidGlassNavPill({
   const rootRef = useRef<HTMLDivElement>(null);
   const lensRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const curRef = useRef<{ x: number; w: number; nudges: number[] } | null>(null);
-  const rafRef = useRef<number>(0);
+  const stateRef = useRef<{ x: number; w: number; nudges: number[] } | null>(null);
+  const animRef = useRef<JSAnimation | null>(null);
   const latestRef = useRef({ activeId, items });
   latestRef.current = { activeId, items };
   const lastWidthRef = useRef<number>(0);
@@ -102,7 +103,13 @@ export function LiquidGlassNavPill({
       return dist < 0 ? -1.5 : 1.5;
     });
 
-    const applyVisual = (x: number, w: number, nudges: number[], stretchX: number, stretchY: number) => {
+    const applyVisual = (
+      x: number,
+      w: number,
+      nudges: number[],
+      stretchX: number,
+      stretchY: number
+    ) => {
       lens.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0) scale(${stretchX.toFixed(4)}, ${stretchY.toFixed(4)})`;
       lens.style.width = `${Math.max(40, w).toFixed(2)}px`;
       btnRefs.current.forEach((el, j) => {
@@ -118,54 +125,42 @@ export function LiquidGlassNavPill({
       (typeof window !== "undefined" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-    if (!curRef.current || reduce) {
-      curRef.current = { x: targetX, w: targetW, nudges: targetNudges };
+    if (!stateRef.current || reduce) {
+      animRef.current?.pause();
+      stateRef.current = { x: targetX, w: targetW, nudges: targetNudges };
       applyVisual(targetX, targetW, targetNudges, 1, 1);
       return;
     }
 
-    const from = {
-      x: curRef.current.x,
-      w: curRef.current.w,
-      nudges: [...curRef.current.nudges],
-    };
-    cancelAnimationFrame(rafRef.current);
+    const fromX = stateRef.current.x;
+    const fromW = stateRef.current.w;
+    const fromNudges = [...stateRef.current.nudges];
+    const animState = { p: 0 };
+    let prevX = fromX;
 
-    // Exact damped spring matching LiquidGlassTabBar (~14% overshoot, peak ~0.33s)
-    const z = 0.53;
-    const wn = 11.1;
-    const wd = wn * Math.sqrt(1 - z * z);
-    const k = z / Math.sqrt(1 - z * z);
-    const sp = (t: number) =>
-      t <= 0 ? 0 : 1 - Math.exp(-z * wn * t) * (Math.cos(wd * t) + k * Math.sin(wd * t));
-    // Analytical speed envelope for organic droplet stretch along motion axis
-    const speedAt = (t: number) =>
-      t <= 0 ? 0 : Math.abs(Math.exp(-z * wn * t) * Math.sin(wd * t));
-
-    const travelPx = Math.abs(targetX - from.x);
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const t = (now - t0) / 1000;
-      const done = t > 1.25;
-      const p = done ? 1 : sp(t);
-      const x = from.x + (targetX - from.x) * p;
-      const w = from.w + (targetW - from.w) * p;
-      const nudges = targetNudges.map((tn, j) => {
-        const fn = from.nudges[j] ?? 0;
-        return fn + (tn - fn) * p;
-      });
-      const stretchMag = done ? 0 : Math.min(0.14, speedAt(t) * (travelPx / 420));
-      const sx = 1 + stretchMag;
-      const sy = 1 - stretchMag * 0.35;
-
-      curRef.current = { x, w, nudges };
-      applyVisual(x, w, nudges, sx, sy);
-
-      if (!done) {
-        rafRef.current = requestAnimationFrame(tick);
-      }
-    };
-    rafRef.current = requestAnimationFrame(tick);
+    animRef.current?.pause();
+    animRef.current = animate(animState, {
+      p: 1,
+      ease: spring({ stiffness: 123, damping: 11.8, mass: 1 }),
+      onUpdate: () => {
+        const p = animState.p;
+        const x = fromX + (targetX - fromX) * p;
+        const w = fromW + (targetW - fromW) * p;
+        const nudges = targetNudges.map((tn, j) => {
+          const fn = fromNudges[j] ?? 0;
+          return fn + (tn - fn) * p;
+        });
+        const vel = Math.abs(x - prevX);
+        prevX = x;
+        const stretchMag = Math.min(0.14, vel * 0.0085);
+        stateRef.current = { x, w, nudges };
+        applyVisual(x, w, nudges, 1 + stretchMag, 1 - stretchMag * 0.35);
+      },
+      onComplete: () => {
+        stateRef.current = { x: targetX, w: targetW, nudges: targetNudges };
+        applyVisual(targetX, targetW, targetNudges, 1, 1);
+      },
+    });
   };
 
   useLayoutEffect(() => {
@@ -173,7 +168,7 @@ export function LiquidGlassNavPill({
       0,
       items.findIndex((i) => i.id === activeId)
     );
-    springToIndex(idx, !curRef.current);
+    springToIndex(idx, !stateRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, items.length]);
 
@@ -193,7 +188,7 @@ export function LiquidGlassNavPill({
     });
     ro.observe(root);
     return () => {
-      cancelAnimationFrame(rafRef.current);
+      animRef.current?.pause();
       ro.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

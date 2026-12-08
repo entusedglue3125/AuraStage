@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
+import { animate, createScope, stagger } from 'animejs';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -168,6 +169,8 @@ const DOWNLOAD_NAV_ITEMS = [
 
 export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
   ({ primaryColor, asciiMode, onToggleAsciiMode, onNavigateHome }) => {
+    const stepsListRef = useRef<HTMLDivElement | null>(null);
+    const creatorLinksRef = useRef<HTMLDivElement | null>(null);
     const [platform, setPlatform] = useState<PlatformKey>('linux');
     const [activeNavId, setActiveNavId] = useState<string>('install-guide');
     const scrollLockUntilRef = useRef<number>(0);
@@ -177,6 +180,54 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
     const [contactMessage, setContactMessage] = useState('');
 
     const guide = PLATFORM_GUIDES[platform];
+
+    useEffect(() => {
+      const container = stepsListRef.current;
+      if (!container) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      const scope = createScope({ root: container }).add(() => {
+        animate('[data-anime-step]', {
+          opacity: [0, 1],
+          translateY: [14, 0],
+          duration: 420,
+          delay: stagger(65),
+          ease: 'outQuart',
+        });
+      });
+      return () => scope.revert();
+    }, [platform]);
+
+    useEffect(() => {
+      const container = creatorLinksRef.current;
+      if (!container) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      let played = false;
+      let scope: ReturnType<typeof createScope> | null = null;
+      const obs = new IntersectionObserver(
+        ([entry]) => {
+          if (played || !entry?.isIntersecting) return;
+          played = true;
+          scope = createScope({ root: container }).add(() => {
+            animate('[data-anime-social]', {
+              opacity: [0, 1],
+              translateY: [14, 0],
+              duration: 480,
+              delay: stagger(55),
+              ease: 'outQuart',
+            });
+          });
+          obs.disconnect();
+        },
+        { threshold: 0.15 }
+      );
+      obs.observe(container);
+      return () => {
+        obs.disconnect();
+        scope?.revert();
+      };
+    }, []);
 
     useEffect(() => {
       const obs = new IntersectionObserver(
@@ -498,12 +549,12 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
               </div>
 
               {/* Right Step-by-step Commands */}
-              <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
+              <div ref={stepsListRef} className="flex min-w-0 flex-col gap-4 lg:col-span-7">
                 {guide.steps.map((s) => {
                   const k = `${platform}-${s.step}`;
                   const isCopied = copiedKey === k;
                   return (
-                    <div key={k} className="verse-card rounded-2xl p-5">
+                    <div key={k} data-anime-step className="verse-card rounded-2xl p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
                           <span
@@ -656,7 +707,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
               </div>
 
               {/* Bio + Social & Portfolio Grid */}
-              <div id="creator-links" className="flex min-w-0 flex-col gap-4 lg:col-span-8">
+              <div id="creator-links" ref={creatorLinksRef} className="flex min-w-0 flex-col gap-4 lg:col-span-8">
                 <div className="verse-card rounded-2xl p-6">
                   <div className="flex items-center gap-2.5 text-xs font-mono text-zinc-300">
                     <User className="h-4 w-4 text-zinc-200" />
@@ -673,6 +724,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     return (
                       <div
                         key={item.id}
+                        data-anime-social
                         className="verse-card verse-card-interactive flex min-w-0 flex-col justify-between rounded-2xl p-5"
                       >
                         <div>
