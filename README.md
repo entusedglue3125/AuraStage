@@ -9,6 +9,7 @@
 ### Fluid Dynamic Island HUD & Ambient Music Stage for Linux & Windows
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17763/badge)](https://www.bestpractices.dev/projects/17763)
 [![Rust: 1.80+](https://img.shields.io/badge/Rust-1.80+-orange.svg)](https://www.rust-lang.org)
 [![Platform: Linux & Windows](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-success.svg)](#)
 [![Desktop: Wayland, X11 & Windows 11](https://img.shields.io/badge/Desktop-Wayland%20%7C%20X11%20%7C%20Win11-purple.svg)](#)
