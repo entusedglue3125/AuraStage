@@ -108,11 +108,11 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
         <div className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <PanelTop className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-              <h3 className="text-sm font-medium text-zinc-100">{selectedView.label}</h3>
+              <PanelTop className="h-4 w-4 text-zinc-600 dark:text-zinc-400" strokeWidth={1.5} />
+              <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-100">{selectedView.label}</h3>
             </div>
 
-            <div className="flex flex-wrap gap-1 rounded-lg border border-white/10 bg-[#09090b] p-0.5">
+            <div className="flex flex-wrap gap-1 rounded-lg border border-zinc-950/15 bg-zinc-200/80 p-0.5 dark:border-white/10 dark:bg-[#09090b]">
               {CHROME_VIEWS.map((view) => (
                 <button
                   key={view.id}
@@ -123,8 +123,8 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
                   }}
                   className={`rounded-md px-2 py-1 font-mono text-[10px] transition-colors ${
                     selectedView.id === view.id
-                      ? 'bg-zinc-100 text-zinc-950'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                      : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
                   }`}
                 >
                   {view.label}
@@ -133,7 +133,7 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
             </div>
           </div>
 
-          <p className="mb-4 text-xs text-zinc-400">{selectedView.detail}</p>
+          <p className="mb-4 text-xs text-zinc-600 dark:text-zinc-400">{selectedView.detail}</p>
 
           <div className="flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-[#09090b] p-2">
             {'video' in selectedView && selectedView.video ? (
@@ -162,8 +162,8 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
         <div className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-3">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-              <h3 className="text-sm font-medium text-zinc-100">Glass Refraction</h3>
+              <Sparkles className="h-4 w-4 text-zinc-600 dark:text-zinc-400" strokeWidth={1.5} />
+              <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-100">Glass Refraction</h3>
             </div>
             <span className="font-mono text-[10px] text-zinc-500">Click Tile</span>
           </div>
@@ -192,8 +192,8 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
         <div className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-4">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Disc3 className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-              <h3 className="text-sm font-medium text-zinc-100">Interactive Turntable</h3>
+              <Disc3 className="h-4 w-4 text-zinc-600 dark:text-zinc-400" strokeWidth={1.5} />
+              <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-100">Interactive Turntable</h3>
             </div>
             <span className="font-mono text-[11px] text-zinc-500">
               Click Tonearm

@@ -133,13 +133,13 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
       <section ref={sectionRef} className="relative overflow-x-clip py-16 md:py-24">
         {/* Giant Uppercase Manifesto with Inline Stage Thumbnails */}
         <div className="editorial-headline-wrap mx-auto max-w-[1440px] px-4 md:px-10">
-          <div className="flex select-none flex-col gap-2 text-[clamp(2.1rem,6.1vw,5.6rem)] font-semibold uppercase leading-[0.95] tracking-[-0.03em] text-zinc-100">
+          <div className="flex select-none flex-col gap-2 text-[clamp(2.1rem,6.1vw,5.6rem)] font-semibold uppercase leading-[0.95] tracking-[-0.03em] text-zinc-900 dark:text-zinc-100">
             <div
               data-manifesto-line="left"
               className="flex flex-wrap items-center gap-x-4 gap-y-2 whitespace-nowrap"
             >
               <span>Rooted in</span>
-              <span className="inline-flex h-[0.78em] w-[1.65em] overflow-hidden rounded-lg border border-white/20 align-middle shadow-lg">
+              <span className="inline-flex h-[0.78em] w-[1.65em] overflow-hidden rounded-lg border border-zinc-950/20 align-middle shadow-lg dark:border-white/20">
                 <img
                   src="./assets/screenshots/studio_preview.png"
                   alt=""
@@ -151,25 +151,25 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
 
             <div
               data-manifesto-line="right"
-              className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 whitespace-nowrap text-zinc-400"
+              className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 whitespace-nowrap text-zinc-500 dark:text-zinc-400"
             >
               <span>Built for</span>
-              <span className="inline-flex h-[0.78em] w-[1.65em] overflow-hidden rounded-lg border border-white/20 align-middle shadow-lg">
+              <span className="inline-flex h-[0.78em] w-[1.65em] overflow-hidden rounded-lg border border-zinc-950/20 align-middle shadow-lg dark:border-white/20">
                 <img
                   src="./assets/screenshots/lyrics_ship.jpg"
                   alt=""
                   className="h-full w-full object-cover"
                 />
               </span>
-              <span className="text-white">Kinetic Sound</span>
+              <span className="text-zinc-950 dark:text-white">Kinetic Sound</span>
             </div>
 
             <div
               data-manifesto-line="left"
               className="flex flex-wrap items-center gap-x-4 gap-y-2 whitespace-nowrap"
             >
-              <span className="text-zinc-400">Live Across</span>
-              <span className="inline-flex h-[0.78em] w-[1.65em] overflow-hidden rounded-lg border border-white/20 align-middle shadow-lg">
+              <span className="text-zinc-500 dark:text-zinc-400">Live Across</span>
+              <span className="inline-flex h-[0.78em] w-[1.65em] overflow-hidden rounded-lg border border-zinc-950/20 align-middle shadow-lg dark:border-white/20">
                 <img
                   src="./assets/screenshots/widget_minimal_pill.png"
                   alt=""

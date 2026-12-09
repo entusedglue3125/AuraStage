@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { animate, createScope, stagger } from 'animejs';
 import { ArrowRight, Check, Copy, Cpu, Download, Github, Terminal } from 'lucide-react';
-import { CREATOR_CONFIG } from '@/config/creator';
+import { CREATOR_CONFIG, RELEASE_CONFIG, ReleaseArtifact, detectClientPlatform } from '@/config/creator';
 
 interface ArchitectureDownloadSectionProps {
   onOpenGuide?: () => void;
@@ -24,19 +24,29 @@ type PlatformTab = 'linux' | 'windows' | 'source';
 
 const INSTALL_SNIPPETS: Record<
   PlatformTab,
-  { title: string; subtitle: string; commands: string; artifact: string }
+  {
+    title: string;
+    subtitle: string;
+    commands: string;
+    artifact: string;
+    primaryDownload?: ReleaseArtifact;
+    secondaryDownload?: ReleaseArtifact;
+  }
 > = {
   linux: {
     title: 'Linux x86_64 (Wayland & X11)',
     subtitle: 'Includes aurastaged, GTK4 + WebKitGTK 6.0 host, compiled web/dist, Verse icons, and systemd user unit.',
-    artifact: 'linux/Verse-Linux-x86_64.tar.xz',
-    commands: `tar -xJf linux/Verse-Linux-x86_64.tar.xz\ncd Verse\n./install.sh   # installs verse, aurastaged, desktop entry & systemd service`,
+    artifact: RELEASE_CONFIG.linuxTarball.filename,
+    primaryDownload: RELEASE_CONFIG.linuxTarball,
+    commands: `tar -xJf ${RELEASE_CONFIG.linuxTarball.filename}\ncd Verse\n./install.sh   # installs verse, aurastaged, desktop entry & systemd service`,
   },
   windows: {
     title: 'Windows 10 / 11 (x64)',
     subtitle: 'Bundles Electron UI, aurastaged.exe over loopback TCP 127.0.0.1:8766, SMTC + WASAPI FFT, and native tray.',
-    artifact: 'windows/AuraStage-Setup-x64.exe',
-    commands: `# Run Setup Installer:\n.\\windows\\AuraStage-Setup-x64.exe\n\n# Or build portable + setup from source:\n.\\windows\\build_windows.ps1`,
+    artifact: `${RELEASE_CONFIG.windowsExe.filename} (${RELEASE_CONFIG.windowsExe.size})`,
+    primaryDownload: RELEASE_CONFIG.windowsExe,
+    secondaryDownload: RELEASE_CONFIG.windowsPortable,
+    commands: `# Run downloaded Setup Installer:\n.\\${RELEASE_CONFIG.windowsExe.filename}\n\n# Or build portable + setup from source:\n.\\windows\\build_windows.ps1`,
   },
   source: {
     title: 'Build from Source (Rust 1.80+ · Node 20+)',
@@ -48,7 +58,7 @@ const INSTALL_SNIPPETS: Record<
 
 export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionProps> = React.memo(({ onOpenGuide }) => {
   const cratesGridRef = useRef<HTMLDivElement | null>(null);
-  const [tab, setTab] = useState<PlatformTab>('linux');
+  const [tab, setTab] = useState<PlatformTab>(() => detectClientPlatform());
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -118,32 +128,32 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-5">
             <div className="mb-4 flex items-center gap-2.5">
-              <Cpu className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-              <h3 className="text-sm font-medium text-zinc-100">Platform Pipelines</h3>
+              <Cpu className="h-4 w-4 text-zinc-600 dark:text-zinc-400" strokeWidth={1.5} />
+              <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-100">Platform Pipelines</h3>
             </div>
 
             <div className="flex flex-col gap-3">
               <div className="verse-glass-inset rounded-xl p-4">
-                <div className="font-mono text-xs font-semibold text-white">
+                <div className="font-mono text-xs font-semibold text-zinc-950 dark:text-white">
                   Linux · Wayland &amp; X11
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                   GTK4 + WebKitGTK 6.0 host, Python HTTP bridge, MPRIS2 D-Bus media tracking, PipeWire 2048-pt FFT audio tap, X11 backdrop blur capture, and SNI tray.
                 </p>
               </div>
               <div className="verse-glass-inset rounded-xl p-4">
-                <div className="font-mono text-xs font-semibold text-white">
+                <div className="font-mono text-xs font-semibold text-zinc-950 dark:text-white">
                   Windows 10 / 11 · x64
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                   Electron desktop shell, Node.js bridge on 127.0.0.1:8766, Windows SMTC timeline-stabilized tracker, WASAPI loopback FFT, and Core Audio volume control.
                 </p>
               </div>
               <div className="verse-glass-inset rounded-xl p-4">
-                <div className="font-mono text-xs font-semibold text-white">
+                <div className="font-mono text-xs font-semibold text-zinc-950 dark:text-white">
                   Desktop Shortcuts
                 </div>
-                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-zinc-300">
+                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-zinc-700 dark:text-zinc-300">
                   Space Play/Pause · M Edit Lyrics · S Settings · E Expand · 1–0 Styles
                 </p>
               </div>
@@ -153,10 +163,10 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
           <div className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-7">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <Terminal className="h-4 w-4 text-zinc-300" strokeWidth={1.5} />
-                <h3 className="text-sm font-medium text-zinc-100">Rust Workspace Crates</h3>
+                <Terminal className="h-4 w-4 text-zinc-700 dark:text-zinc-300" strokeWidth={1.5} />
+                <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-100">Rust Workspace Crates</h3>
               </div>
-              <span className="font-mono text-[11px] text-zinc-400">Rust 1.80+ · Tokio</span>
+              <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400">Rust 1.80+ · Tokio</span>
             </div>
 
             <div ref={cratesGridRef} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -166,10 +176,10 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   data-anime-crate
                   className="verse-glass-inset rounded-xl p-3"
                 >
-                  <div className="font-mono text-xs font-medium text-zinc-100">
+                  <div className="font-mono text-xs font-medium text-zinc-950 dark:text-zinc-100">
                     crates/{c.name}
                   </div>
-                  <div className="mt-1 text-xs text-zinc-300">{c.desc}</div>
+                  <div className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">{c.desc}</div>
                 </div>
               ))}
             </div>
@@ -183,22 +193,22 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
         className="mx-auto w-full max-w-[1360px] px-6 pb-24 pt-6 md:px-10"
       >
         <div className="verse-card min-w-0 rounded-2xl p-6 md:p-8">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-950/10 pb-5 dark:border-white/[0.08]">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#09090b]">
-                <Download className="h-4 w-4 text-zinc-200" strokeWidth={1.5} />
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-950/15 bg-zinc-950/[0.05] dark:border-white/10 dark:bg-[#09090b]">
+                <Download className="h-4 w-4 text-zinc-800 dark:text-zinc-200" strokeWidth={1.5} />
               </div>
               <div>
-                <h2 className="text-xl font-semibold text-white">
+                <h2 className="text-xl font-semibold text-zinc-950 dark:text-white">
                   Install Verse Desktop
                 </h2>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   Prebuilt Linux and Windows releases plus full source build instructions.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-1 rounded-lg border border-white/10 bg-[#09090b] p-1">
+            <div className="flex flex-wrap gap-1 rounded-lg border border-zinc-950/15 bg-zinc-200/80 p-1 dark:border-white/10 dark:bg-[#09090b]">
               {(['linux', 'windows', 'source'] as PlatformTab[]).map((p) => (
                 <button
                   key={p}
@@ -206,8 +216,8 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   onClick={() => setTab(p)}
                   className={`rounded-md px-3 py-1.5 font-mono text-xs capitalize transition-colors ${
                     tab === p
-                      ? 'bg-zinc-100 text-zinc-950'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                      : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
                   }`}
                 >
                   {p}
@@ -219,20 +229,48 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div className="flex min-w-0 flex-col justify-between gap-4 lg:col-span-5">
               <div>
-                <h3 className="text-base font-medium text-white">{activeSnippet.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-zinc-300">
+                <h3 className="text-base font-medium text-zinc-950 dark:text-white">{activeSnippet.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
                   {activeSnippet.subtitle}
                 </p>
               </div>
-              <div className="verse-glass-inset truncate rounded-xl px-4 py-3 font-mono text-xs text-zinc-200">
+              <div className="verse-glass-inset truncate rounded-xl px-4 py-3 font-mono text-xs text-zinc-900 dark:text-zinc-200">
                 Package: {activeSnippet.artifact}
               </div>
               <div className="flex flex-wrap gap-2.5 pt-1">
+                {activeSnippet.primaryDownload && (
+                  <a
+                    href={activeSnippet.primaryDownload.url}
+                    download={activeSnippet.primaryDownload.filename}
+                    data-download-platform={tab}
+                    className="inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2 font-mono text-xs font-semibold text-white transition-transform duration-150 hover:bg-zinc-800 active:translate-y-[1px] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{activeSnippet.primaryDownload.label}</span>
+                    <span className="text-[10px] font-normal text-zinc-300 dark:text-zinc-600">
+                      {activeSnippet.primaryDownload.size}
+                    </span>
+                  </a>
+                )}
+                {activeSnippet.secondaryDownload && (
+                  <a
+                    href={activeSnippet.secondaryDownload.url}
+                    download={activeSnippet.secondaryDownload.filename}
+                    className="inline-flex items-center gap-2 rounded-xl border border-zinc-950/15 bg-zinc-950/[0.05] px-4 py-2 font-mono text-xs text-zinc-800 transition hover:border-zinc-950/30 hover:text-zinc-950 active:translate-y-[1px] dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>{activeSnippet.secondaryDownload.label}</span>
+                  </a>
+                )}
                 {onOpenGuide && (
                   <button
                     type="button"
                     onClick={onOpenGuide}
-                    className="inline-flex items-center gap-2 rounded-xl bg-zinc-100 px-4 py-2 font-mono text-xs font-semibold text-zinc-950 transition hover:bg-white"
+                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 font-mono text-xs transition ${
+                      activeSnippet.primaryDownload
+                        ? 'border border-zinc-950/15 bg-zinc-950/[0.05] text-zinc-800 hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white'
+                        : 'bg-zinc-950 font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white'
+                    }`}
                   >
                     <span>Open Install Guide &amp; Creator</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -242,7 +280,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   href={CREATOR_CONFIG.githubRepo}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2 font-mono text-xs text-zinc-200 transition hover:border-white/30 hover:text-white"
+                  className="inline-flex items-center gap-2 rounded-xl border border-zinc-950/15 bg-zinc-950/[0.05] px-4 py-2 font-mono text-xs text-zinc-800 transition hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white"
                 >
                   <Github className="h-3.5 w-3.5" />
                   <span>GitHub Repo</span>
@@ -251,16 +289,16 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
             </div>
 
             <div className="relative min-w-0 lg:col-span-7">
-              <div className="flex items-center justify-between rounded-t-xl border border-b-0 border-white/15 bg-white/[0.06] px-4 py-2">
-                <span className="font-mono text-[11px] text-zinc-300">Shell</span>
+              <div className="flex items-center justify-between rounded-t-xl border border-b-0 border-zinc-950/15 bg-zinc-950/[0.05] px-4 py-2 dark:border-white/15 dark:bg-white/[0.06]">
+                <span className="font-mono text-[11px] text-zinc-700 dark:text-zinc-300">Shell</span>
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
-                  className="flex items-center gap-1.5 rounded-md border border-white/15 bg-white/[0.08] px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-white/30 hover:text-white"
+                  className="flex items-center gap-1.5 rounded-md border border-zinc-950/15 bg-white/80 px-2.5 py-1 font-mono text-[11px] text-zinc-800 hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white"
                 >
                   {copied ? (
                     <>
-                      <Check className="h-3 w-3 text-emerald-400" />
+                      <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
                       <span>Copied</span>
                     </>
                   ) : (
@@ -271,7 +309,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   )}
                 </button>
               </div>
-              <pre className="verse-glass-inset overflow-x-auto rounded-b-xl border-t-0 p-4 font-mono text-xs leading-relaxed text-zinc-100">
+              <pre className="verse-glass-inset overflow-x-auto rounded-b-xl border-t-0 p-4 font-mono text-xs leading-relaxed text-zinc-900 dark:text-zinc-100">
                 <code>{activeSnippet.commands}</code>
               </pre>
             </div>

@@ -28,7 +28,7 @@ import { GlassCard } from '@/components/ui/glass-card';
 import { LiquidGlassNavPill } from '@/components/ui/liquid-glass-tab-bar';
 import { SunMoonThemeToggle } from '@/components/ui/sun-moon-theme-toggle';
 import { AsciiRenderMode } from '@/components/ui/ascii-dither-shader';
-import { CREATOR_CONFIG } from '@/config/creator';
+import { CREATOR_CONFIG, RELEASE_CONFIG, ReleaseArtifact, detectClientPlatform } from '@/config/creator';
 
 interface DownloadGuidePageProps {
   primaryColor: string;
@@ -53,6 +53,8 @@ const PLATFORM_GUIDES: Record<
     badge: string;
     summary: string;
     artifactPath: string;
+    primaryDownload?: ReleaseArtifact;
+    secondaryDownload?: ReleaseArtifact;
     requirements: string[];
     steps: InstallStep[];
   }
@@ -62,7 +64,8 @@ const PLATFORM_GUIDES: Record<
     badge: 'Wayland · X11 · GTK4 + WebKitGTK 6.0',
     summary:
       'Self-contained Linux release bundling the aurastaged Rust daemon, Python GTK4 desktop overlay host, compiled React/WebGL UI, icons, and systemd user service.',
-    artifactPath: 'linux/Verse-Linux-x86_64.tar.xz',
+    artifactPath: RELEASE_CONFIG.linuxTarball.filename,
+    primaryDownload: RELEASE_CONFIG.linuxTarball,
     requirements: [
       'Debian/Ubuntu: sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev libpipewire-0.3-dev python3-gi',
       'Fedora: sudo dnf install gtk4-devel webkitgtk6.0-devel pipewire-devel python3-gobject',
@@ -72,8 +75,8 @@ const PLATFORM_GUIDES: Record<
       {
         step: '01',
         title: 'Extract Release Archive',
-        detail: 'Unpack the Linux release tarball from the repository releases or linux/ directory.',
-        command: `tar -xJf linux/Verse-Linux-x86_64.tar.xz\ncd Verse`,
+        detail: 'Download or unpack the Linux release tarball from GitHub Releases.',
+        command: `tar -xJf ${RELEASE_CONFIG.linuxTarball.filename}\ncd Verse`,
       },
       {
         step: '02',
@@ -96,7 +99,9 @@ const PLATFORM_GUIDES: Record<
     badge: 'SMTC · WASAPI FFT · Loopback 127.0.0.1:8766',
     summary:
       'Native Electron overlay paired with aurastaged.exe using Windows SMTC timeline stabilization and WASAPI loopback 2048-point FFT.',
-    artifactPath: 'windows/AuraStage-Setup-x64.exe',
+    artifactPath: `${RELEASE_CONFIG.windowsExe.filename} (${RELEASE_CONFIG.windowsExe.size})`,
+    primaryDownload: RELEASE_CONFIG.windowsExe,
+    secondaryDownload: RELEASE_CONFIG.windowsPortable,
     requirements: [
       'Windows 10 (1903+) or Windows 11 x64',
       'VC++ 2015-2022 Redistributable (auto-bundled in Setup installer)',
@@ -105,9 +110,9 @@ const PLATFORM_GUIDES: Record<
     steps: [
       {
         step: '01',
-        title: 'Download Setup or Portable Archive',
-        detail: 'Grab the Windows Setup executable or 7z portable archive from GitHub Releases.',
-        command: `# Installer:\n.\\windows\\AuraStage-Setup-x64.exe\n\n# Portable archive:\nwindows\\AuraStage-Portable-x64.7z`,
+        title: 'Download & Run Windows Setup (.exe)',
+        detail: `Download ${RELEASE_CONFIG.windowsExe.filename} directly below and run the installer (or extract the portable .zip).`,
+        command: `# Run downloaded Setup Installer:\n.\\${RELEASE_CONFIG.windowsExe.filename}`,
       },
       {
         step: '02',
@@ -181,7 +186,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
     const stampBtnRef = useRef<HTMLButtonElement | null>(null);
     const stepsListRef = useRef<HTMLDivElement | null>(null);
     const creatorLinksRef = useRef<HTMLDivElement | null>(null);
-    const [platform, setPlatform] = useState<PlatformKey>('linux');
+    const [platform, setPlatform] = useState<PlatformKey>(() => detectClientPlatform());
     const [activeNavId, setActiveNavId] = useState<string>('install-guide');
     const scrollLockUntilRef = useRef<number>(0);
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -469,10 +474,10 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
             <div className="verse-card overflow-hidden rounded-3xl p-6 md:p-10">
               <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
                 <div className="min-w-0 lg:col-span-6">
-                  <p data-guide-hero className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-400">
+                  <p data-guide-hero className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
                     Connected Verse Portal · Downloads, Docs &amp; Creator
                   </p>
-                  <h1 data-guide-hero className="mt-3 text-balance text-3xl font-semibold tracking-tight sm:text-4xl md:text-5xl">
+                  <h1 data-guide-hero className="mt-3 text-balance text-3xl font-semibold tracking-tight text-zinc-950 dark:text-white sm:text-4xl md:text-5xl">
                     Download &amp;{' '}
                     <span className="relative inline-block">
                       Install Guide
@@ -497,18 +502,27 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                       </svg>
                     </span>
                   </h1>
-                  <p data-guide-hero className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-300">
+                  <p data-guide-hero className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
                     Deploy Verse across Linux (Wayland / X11 with GTK4 + PipeWire) or Windows 10/11 (Electron + WASAPI SMTC), explore the open-source GitHub repository, or connect directly with creator{' '}
-                    <span className="font-semibold text-white">{CREATOR_CONFIG.name}</span>.
+                    <span className="font-semibold text-zinc-950 dark:text-white">{CREATOR_CONFIG.name}</span>.
                   </p>
 
                   <div data-guide-hero className="mt-6 flex flex-wrap items-center gap-3">
+                    <a
+                      href={RELEASE_CONFIG.windowsExe.url}
+                      download={RELEASE_CONFIG.windowsExe.filename}
+                      data-cursor="EXE"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white transition-transform duration-150 hover:bg-zinc-800 active:translate-y-[1px] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <RollingText text="Download Windows (.exe)" />
+                    </a>
                     <a
                       href={CREATOR_CONFIG.githubRepo}
                       target="_blank"
                       rel="noreferrer noopener"
                       data-cursor="REPO"
-                      className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-100 px-4 text-xs font-semibold text-zinc-950 transition hover:bg-white"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-zinc-950/15 bg-zinc-950/[0.05] px-4 text-xs font-medium text-zinc-900 transition hover:border-zinc-950/30 hover:bg-zinc-950/[0.1] dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:border-white/30 dark:hover:bg-white/[0.12]"
                     >
                       <Github className="h-4 w-4" />
                       <RollingText text="View GitHub Repo" />
@@ -519,15 +533,15 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                       target="_blank"
                       rel="noreferrer noopener"
                       data-cursor="TAG"
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-medium text-zinc-100 transition hover:border-white/30 hover:bg-white/[0.12]"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-zinc-950/15 bg-zinc-950/[0.05] px-4 text-xs font-medium text-zinc-900 transition hover:border-zinc-950/30 hover:bg-zinc-950/[0.1] dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-100 dark:hover:border-white/30 dark:hover:bg-white/[0.12]"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      <RollingText text="Latest Releases" />
+                      <RollingText text="All Releases" />
                     </a>
                     <a
                       href={`mailto:${CREATOR_CONFIG.gmail}`}
                       data-cursor="MAIL"
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 font-mono text-xs text-zinc-200 transition hover:border-white/30 hover:text-white"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-zinc-950/15 bg-zinc-950/[0.04] px-4 font-mono text-xs text-zinc-800 transition hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white"
                     >
                       <Mail className="h-3.5 w-3.5" />
                       <span>{CREATOR_CONFIG.gmail}</span>
@@ -538,36 +552,36 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                 {/* Right Frosted Glass Release & Daemon Overview Card */}
                 <div className="min-w-0 lg:col-span-6">
                   <div className="verse-glass-inset rounded-2xl p-5 sm:p-6">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                      <div className="flex items-center gap-2 font-mono text-xs text-zinc-200">
-                        <Cpu className="h-4 w-4 text-zinc-300" />
+                    <div className="flex items-center justify-between border-b border-zinc-950/10 pb-3 dark:border-white/10">
+                      <div className="flex items-center gap-2 font-mono text-xs text-zinc-800 dark:text-zinc-200">
+                        <Cpu className="h-4 w-4 text-zinc-700 dark:text-zinc-300" />
                         <span>Verse Runtime Matrix</span>
                       </div>
-                      <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                        v1.1.1 · MIT
+                      <span className="rounded-full border border-zinc-950/15 bg-zinc-950/[0.05] px-2.5 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-300">
+                        v{RELEASE_CONFIG.version} · MIT
                       </span>
                     </div>
 
                     <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
-                        <div className="font-mono text-[11px] font-semibold text-white">
+                      <div className="rounded-xl border border-zinc-950/10 bg-zinc-950/[0.04] p-3.5 dark:border-white/10 dark:bg-white/[0.04]">
+                        <div className="font-mono text-[11px] font-semibold text-zinc-950 dark:text-white">
                           Linux x86_64
                         </div>
-                        <p className="mt-1 text-xs text-zinc-300">
+                        <p className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">
                           GTK4 + WebKitGTK 6.0 · PipeWire 2048-pt FFT · MPRIS2 D-Bus · systemd
                         </p>
                       </div>
-                      <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3.5">
-                        <div className="font-mono text-[11px] font-semibold text-white">
+                      <div className="rounded-xl border border-zinc-950/10 bg-zinc-950/[0.04] p-3.5 dark:border-white/10 dark:bg-white/[0.04]">
+                        <div className="font-mono text-[11px] font-semibold text-zinc-950 dark:text-white">
                           Windows 10 / 11 x64
                         </div>
-                        <p className="mt-1 text-xs text-zinc-300">
+                        <p className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">
                           Electron Chromium · WASAPI FFT · SMTC Timeline · 127.0.0.1:8766
                         </p>
                       </div>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 px-3.5 py-2.5 font-mono text-[11px] text-zinc-300">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-950/[0.12] bg-zinc-950/[0.05] px-3.5 py-2.5 font-mono text-[11px] text-zinc-700 dark:border-white/10 dark:bg-black/30 dark:text-zinc-300">
                       <span>Quick Jump:</span>
                       <div className="flex flex-wrap gap-2">
                         {DOWNLOAD_NAV_ITEMS.map((nav) => (
@@ -575,7 +589,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                             key={nav.id}
                             type="button"
                             onClick={() => handleNavSelect(nav.id)}
-                            className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] text-zinc-200 hover:bg-white/15 hover:text-white"
+                            className="rounded-md bg-zinc-950/10 px-2 py-0.5 text-[10px] text-zinc-800 hover:bg-zinc-950/20 hover:text-zinc-950 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:bg-white/15 dark:hover:text-white"
                           >
                             {nav.label}
                           </button>
@@ -590,17 +604,17 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
 
           {/* Section: Step-by-Step Platform Installation Guide */}
           <section id="install-guide" className="mb-16 scroll-mt-24">
-            <div className="mb-6 flex flex-col justify-between gap-4 border-b border-white/10 pb-5 md:flex-row md:items-end">
+            <div className="mb-6 flex flex-col justify-between gap-4 border-b border-zinc-950/10 pb-5 dark:border-white/10 md:flex-row md:items-end">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-400">
+                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
                   aurastaged + Desktop Overlay Setup
                 </p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
                   Platform Installation Guide
                 </h2>
               </div>
 
-              <div className="flex flex-wrap gap-1 rounded-xl border border-white/15 bg-[#09090b]/70 p-1 backdrop-blur-md">
+              <div className="flex flex-wrap gap-1 rounded-xl border border-zinc-950/15 bg-zinc-200/80 p-1 backdrop-blur-md dark:border-white/15 dark:bg-[#09090b]/70">
                 {(['linux', 'windows', 'source'] as PlatformKey[]).map((key) => (
                   <button
                     key={key}
@@ -608,8 +622,8 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     onClick={() => setPlatform(key)}
                     className={`rounded-lg px-3.5 py-1.5 font-mono text-xs transition-colors ${
                       platform === key
-                        ? 'bg-zinc-100 text-zinc-950'
-                        : 'text-zinc-400 hover:text-zinc-100'
+                        ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                        : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100'
                     }`}
                   >
                     {PLATFORM_GUIDES[key].label}
@@ -624,22 +638,22 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                 <div>
                   <span
                     ref={badgePillRef}
-                    className="inline-flex rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 font-mono text-[10px] text-zinc-200"
+                    className="inline-flex rounded-full border border-zinc-950/15 bg-zinc-950/[0.05] px-2.5 py-1 font-mono text-[10px] text-zinc-800 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200"
                   >
                     {guide.badge}
                   </span>
-                  <h3 className="mt-4 text-lg font-semibold text-white">{guide.label}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-zinc-300">{guide.summary}</p>
+                  <h3 className="mt-4 text-lg font-semibold text-zinc-950 dark:text-white">{guide.label}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">{guide.summary}</p>
 
                   <div className="mt-5">
-                    <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                    <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
                       System Prerequisites
                     </div>
                     <ul className="mt-2.5 space-y-2">
                       {guide.requirements.map((req) => (
                         <li
                           key={req}
-                          className="verse-glass-inset rounded-xl px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-zinc-200"
+                          className="verse-glass-inset rounded-xl px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-zinc-800 dark:text-zinc-200"
                         >
                           {req}
                         </li>
@@ -648,24 +662,50 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                   </div>
                 </div>
 
-                <div className="verse-glass-inset flex items-center justify-between gap-3 rounded-xl px-4 py-3">
+                <div className="verse-glass-inset flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
                   <div className="min-w-0">
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-                      Artifact / Repository
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                      {guide.primaryDownload ? 'Direct Installer Download' : 'Artifact / Repository'}
                     </div>
-                    <div className="truncate font-mono text-xs text-zinc-100">
+                    <div className="truncate font-mono text-xs text-zinc-950 dark:text-zinc-100">
                       {guide.artifactPath}
                     </div>
                   </div>
-                  <a
-                    href={CREATOR_CONFIG.githubRepo}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-zinc-100 px-3 py-1.5 font-mono text-[11px] font-semibold text-zinc-950 hover:bg-white"
-                  >
-                    <span>Open Repo</span>
-                    <ArrowUpRight className="h-3 w-3" />
-                  </a>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {guide.primaryDownload ? (
+                      <>
+                        <a
+                          href={guide.primaryDownload.url}
+                          download={guide.primaryDownload.filename}
+                          data-guide-download={platform}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-zinc-950 px-3 py-1.5 font-mono text-[11px] font-semibold text-white transition-transform duration-150 hover:bg-zinc-800 active:translate-y-[1px] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>{guide.primaryDownload.label}</span>
+                        </a>
+                        {guide.secondaryDownload && (
+                          <a
+                            href={guide.secondaryDownload.url}
+                            download={guide.secondaryDownload.filename}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-950/15 bg-zinc-950/[0.05] px-2.5 py-1.5 font-mono text-[11px] text-zinc-800 hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white"
+                          >
+                            <Download className="h-3 w-3" />
+                            <span>{guide.secondaryDownload.label}</span>
+                          </a>
+                        )}
+                      </>
+                    ) : (
+                      <a
+                        href={CREATOR_CONFIG.githubRepo}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-zinc-950 px-3 py-1.5 font-mono text-[11px] font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                      >
+                        <span>Open Repo</span>
+                        <ArrowUpRight className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -684,16 +724,16 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                           >
                             {s.step}
                           </span>
-                          <h4 className="text-sm font-semibold text-white">{s.title}</h4>
+                          <h4 className="text-sm font-semibold text-zinc-950 dark:text-white">{s.title}</h4>
                         </div>
                         <button
                           type="button"
                           onClick={() => void copyText(k, s.command)}
-                          className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-white/30 hover:text-white"
+                          className="flex items-center gap-1.5 rounded-lg border border-zinc-950/15 bg-zinc-950/[0.05] px-2.5 py-1 font-mono text-[11px] text-zinc-800 hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white"
                         >
                           {isCopied ? (
                             <>
-                              <Check className="h-3 w-3 text-emerald-400" />
+                              <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
                               <span>Copied</span>
                             </>
                           ) : (
@@ -704,8 +744,36 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                           )}
                         </button>
                       </div>
-                      <p className="mt-2 text-xs text-zinc-300">{s.detail}</p>
-                      <pre className="verse-glass-inset mt-3 overflow-x-auto rounded-xl p-3.5 font-mono text-xs leading-relaxed text-zinc-100">
+                      <p className="mt-2 text-xs text-zinc-700 dark:text-zinc-300">{s.detail}</p>
+                      {s.step === '01' && guide.primaryDownload && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <a
+                            href={guide.primaryDownload.url}
+                            download={guide.primaryDownload.filename}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-950 px-3 py-1.5 font-mono text-[11px] font-semibold text-white transition-transform duration-150 hover:bg-zinc-800 active:translate-y-[1px] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>{guide.primaryDownload.label}</span>
+                            <span className="text-[10px] font-normal text-zinc-300 dark:text-zinc-600">
+                              {guide.primaryDownload.size}
+                            </span>
+                          </a>
+                          {guide.secondaryDownload && (
+                            <a
+                              href={guide.secondaryDownload.url}
+                              download={guide.secondaryDownload.filename}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-950/15 bg-zinc-950/[0.05] px-3 py-1.5 font-mono text-[11px] text-zinc-800 hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              <span>{guide.secondaryDownload.label}</span>
+                              <span className="text-[10px] text-zinc-600 dark:text-zinc-400">
+                                {guide.secondaryDownload.size}
+                              </span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+                      <pre className="verse-glass-inset mt-3 overflow-x-auto rounded-xl p-3.5 font-mono text-xs leading-relaxed text-zinc-900 dark:text-zinc-100">
                         <code>{s.command}</code>
                       </pre>
                     </div>
@@ -720,14 +788,14 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
               <div className="verse-card verse-card-interactive flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-6">
                 <div>
-                  <div className="flex items-center gap-2.5 font-mono text-xs text-zinc-300">
-                    <FolderGit2 className="h-4 w-4 text-zinc-200" />
+                  <div className="flex items-center gap-2.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
+                    <FolderGit2 className="h-4 w-4 text-zinc-800 dark:text-zinc-200" />
                     <span>Open Source GitHub Repository</span>
                   </div>
-                  <h3 className="mt-3 text-xl font-semibold text-white">
+                  <h3 className="mt-3 text-xl font-semibold text-zinc-950 dark:text-white">
                     entusedglue3125/AuraStage
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-zinc-300">
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
                     Explore all 10 Rust daemon crates (`aura-core`, `aura-daemon`, `aura-beat`, `aura-lyrics`, `aura-mpris`, `aura-weather`, `aura-tray`, `aura-sounds`, `aura-diary`, `aura-browser`), packaging scripts, and MIT source code.
                   </p>
                 </div>
@@ -737,7 +805,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     href={CREATOR_CONFIG.githubRepo}
                     target="_blank"
                     rel="noreferrer noopener"
-                    className="inline-flex items-center gap-2 rounded-xl bg-zinc-100 px-4 py-2 font-mono text-xs font-semibold text-zinc-950 hover:bg-white"
+                    className="inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2 font-mono text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
                   >
                     <Github className="h-4 w-4" />
                     <span>github.com/entusedglue3125/AuraStage</span>
@@ -746,7 +814,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                   <button
                     type="button"
                     onClick={() => void copyText('clone-url', `git clone ${CREATOR_CONFIG.githubRepo}.git`)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-2 font-mono text-xs text-zinc-200 hover:border-white/30"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-950/15 bg-zinc-950/[0.05] px-3.5 py-2 font-mono text-xs text-zinc-800 hover:border-zinc-950/30 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:border-white/30"
                   >
                     <Terminal className="h-3.5 w-3.5" />
                     <span>{copiedKey === 'clone-url' ? 'Clone URL Copied' : 'Copy git clone'}</span>
@@ -755,8 +823,8 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
               </div>
 
               <div className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-6">
-                <div className="mb-4 flex items-center gap-2.5 font-mono text-xs text-zinc-300">
-                  <Keyboard className="h-4 w-4 text-zinc-200" />
+                <div className="mb-4 flex items-center gap-2.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
+                  <Keyboard className="h-4 w-4 text-zinc-800 dark:text-zinc-200" />
                   <span>Desktop Controls &amp; Shortcuts</span>
                 </div>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -765,8 +833,8 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                       key={sc.keys}
                       className="verse-glass-inset flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5"
                     >
-                      <span className="text-xs text-zinc-300">{sc.desc}</span>
-                      <kbd className="shrink-0 rounded-md border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                      <span className="text-xs text-zinc-700 dark:text-zinc-300">{sc.desc}</span>
+                      <kbd className="shrink-0 rounded-md border border-zinc-950/20 bg-zinc-950/[0.07] px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-950 dark:border-white/20 dark:bg-white/10 dark:text-white">
                         {sc.keys}
                       </kbd>
                     </div>
@@ -779,34 +847,34 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
           {/* Editorial Kinetic Typography & Polarity Transition into About Creator */}
           <section className="guide-editorial-band mb-16 -mx-6 overflow-x-clip md:-mx-10">
             <div className="mx-auto max-w-[1440px] px-6 pb-10 md:px-10">
-              <div className="flex select-none flex-col gap-1.5 text-[clamp(1.75rem,4.6vw,4rem)] font-semibold uppercase leading-[0.98] tracking-[-0.03em] text-zinc-100">
+              <div className="flex select-none flex-col gap-1.5 text-[clamp(1.75rem,4.6vw,4rem)] font-semibold uppercase leading-[0.98] tracking-[-0.03em] text-zinc-900 dark:text-zinc-100">
                 <div
                   data-guide-drift="left"
                   className="flex flex-wrap items-center gap-x-3 gap-y-2 whitespace-nowrap"
                 >
                   <span>10 Rust Crates</span>
-                  <span className="inline-flex h-[0.78em] w-[1.6em] overflow-hidden rounded-lg border border-white/20 align-middle">
+                  <span className="inline-flex h-[0.78em] w-[1.6em] overflow-hidden rounded-lg border border-zinc-950/20 align-middle dark:border-white/20">
                     <img
                       src="./assets/screenshots/island_settings.png"
                       alt=""
                       className="h-full w-full object-cover"
                     />
                   </span>
-                  <span className="text-zinc-400">Open Source Stack</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">Open Source Stack</span>
                 </div>
                 <div
                   data-guide-drift="right"
-                  className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 whitespace-nowrap text-zinc-400"
+                  className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 whitespace-nowrap text-zinc-500 dark:text-zinc-400"
                 >
                   <span>Crafted by</span>
-                  <span className="inline-flex h-[0.78em] w-[1.6em] overflow-hidden rounded-lg border border-white/20 align-middle">
+                  <span className="inline-flex h-[0.78em] w-[1.6em] overflow-hidden rounded-lg border border-zinc-950/20 align-middle dark:border-white/20">
                     <img
                       src="./assets/screenshots/widget_sleeve.png"
                       alt=""
                       className="h-full w-full object-cover"
                     />
                   </span>
-                  <span className="text-white">{CREATOR_CONFIG.name}</span>
+                  <span className="text-zinc-950 dark:text-white">{CREATOR_CONFIG.name}</span>
                 </div>
               </div>
             </div>
@@ -856,16 +924,16 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
 
           {/* Section: About Creator (featuring integrated 3D GlassCard + Portfolio / Instagram / LinkedIn / GitHub) */}
           <section id="creator" className="mb-16 scroll-mt-24">
-            <div className="mb-8 flex flex-col justify-between gap-4 border-b border-white/10 pb-5 md:flex-row md:items-end">
+            <div className="mb-8 flex flex-col justify-between gap-4 border-b border-zinc-950/10 pb-5 dark:border-white/10 md:flex-row md:items-end">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-400">
+                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
                   About the Creator
                 </p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
                   Built by {CREATOR_CONFIG.name}
                 </h2>
               </div>
-              <p className="max-w-md text-sm text-zinc-300">{CREATOR_CONFIG.role}</p>
+              <p className="max-w-md text-sm text-zinc-700 dark:text-zinc-300">{CREATOR_CONFIG.role}</p>
             </div>
 
             <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
@@ -908,11 +976,11 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
               {/* Bio + Social & Portfolio Grid */}
               <div id="creator-links" ref={creatorLinksRef} className="flex min-w-0 flex-col gap-4 lg:col-span-8">
                 <div className="verse-card rounded-2xl p-6">
-                  <div className="flex items-center gap-2.5 text-xs font-mono text-zinc-300">
-                    <User className="h-4 w-4 text-zinc-200" />
+                  <div className="flex items-center gap-2.5 text-xs font-mono text-zinc-700 dark:text-zinc-300">
+                    <User className="h-4 w-4 text-zinc-800 dark:text-zinc-200" />
                     <span>Engineering Profile</span>
                   </div>
-                  <p className="mt-3 text-sm leading-relaxed text-zinc-200">
+                  <p className="mt-3 text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
                     {CREATOR_CONFIG.bio}
                   </p>
                 </div>
@@ -929,10 +997,10 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                         <div>
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5">
-                              <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/[0.08]">
-                                <Icon className="h-4 w-4 text-white" />
+                              <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-950/15 bg-zinc-950/[0.06] dark:border-white/15 dark:bg-white/[0.08]">
+                                <Icon className="h-4 w-4 text-zinc-950 dark:text-white" />
                               </span>
-                              <span className="text-sm font-semibold text-white">
+                              <span className="text-sm font-semibold text-zinc-950 dark:text-white">
                                 {item.label}
                               </span>
                             </div>
@@ -942,20 +1010,20 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                                 target="_blank"
                                 rel="noreferrer noopener"
                                 aria-label={`Open ${item.label}`}
-                                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-zinc-200 hover:bg-white/15 hover:text-white"
+                                className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-950/15 bg-zinc-950/[0.05] text-zinc-700 hover:bg-zinc-950/15 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:bg-white/15 dark:hover:text-white"
                               >
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                               </a>
                             ) : (
-                              <span className="rounded-full border border-white/15 bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                              <span className="rounded-full border border-zinc-950/15 bg-zinc-950/[0.05] px-2 py-0.5 font-mono text-[10px] text-zinc-600 dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-400">
                                 Pending URL
                               </span>
                             )}
                           </div>
-                          <div className="mt-3 truncate font-mono text-xs text-zinc-300">
+                          <div className="mt-3 truncate font-mono text-xs text-zinc-700 dark:text-zinc-300">
                             {item.handle}
                           </div>
-                          <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                          <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                             {item.desc}
                           </p>
                         </div>
@@ -966,7 +1034,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                             target="_blank"
                             rel="noreferrer noopener"
                             data-cursor="VISIT"
-                            className="mt-4 inline-flex items-center gap-1.5 font-mono text-xs font-medium text-white hover:underline"
+                            className="mt-4 inline-flex items-center gap-1.5 font-mono text-xs font-medium text-zinc-950 hover:underline dark:text-white"
                           >
                             <RollingText text={`Visit ${item.label}`} />
                             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -990,27 +1058,27 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
               <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
                 <div className="flex min-w-0 flex-col justify-between lg:col-span-5">
                   <div>
-                    <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-400">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
                       Direct Contact
                     </p>
-                    <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                    <h2 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
                       Contact Me
                     </h2>
-                    <p className="mt-3 text-sm leading-relaxed text-zinc-300">
+                    <p className="mt-3 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
                       Questions about Verse installation, Wayland/X11 multi-monitor setups, Rust contributions, or collaborations? Reach out directly via Gmail.
                     </p>
                   </div>
 
                   <div className="verse-glass-inset mt-6 flex flex-col gap-3 rounded-2xl p-4">
-                    <div className="flex items-center gap-2.5 font-mono text-xs text-zinc-300">
-                      <Mail className="h-4 w-4 text-white" />
+                    <div className="flex items-center gap-2.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
+                      <Mail className="h-4 w-4 text-zinc-950 dark:text-white" />
                       <span className="truncate">{CREATOR_CONFIG.gmail}</span>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <a
                         href={`mailto:${CREATOR_CONFIG.gmail}`}
                         data-cursor="MAIL"
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-100 px-3.5 py-2 font-mono text-xs font-semibold text-zinc-950 hover:bg-white"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-3.5 py-2 font-mono text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
                       >
                         <Mail className="h-3.5 w-3.5" />
                         <RollingText text="Open Email Client" />
@@ -1018,11 +1086,11 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                       <button
                         type="button"
                         onClick={() => void copyText('gmail', CREATOR_CONFIG.gmail)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-2 font-mono text-xs text-zinc-200 hover:border-white/30"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-950/15 bg-zinc-950/[0.05] px-3.5 py-2 font-mono text-xs text-zinc-800 hover:border-zinc-950/30 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:border-white/30"
                       >
                         {copiedKey === 'gmail' ? (
                           <>
-                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                             <span>Gmail Copied</span>
                           </>
                         ) : (
@@ -1044,7 +1112,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     <div>
                       <label
                         htmlFor="contact-name"
-                        className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                        className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-600 dark:text-zinc-400"
                       >
                         Your Name
                       </label>
@@ -1054,13 +1122,13 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                         value={contactName}
                         onChange={(e) => setContactName(e.target.value)}
                         placeholder="Alex / Contributor"
-                        className="verse-glass-inset w-full rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/30 focus:outline-none"
+                        className="verse-glass-inset w-full rounded-xl px-3.5 py-2.5 text-sm text-zinc-950 placeholder:text-zinc-500 focus:border-zinc-950/35 focus:outline-none dark:text-white dark:focus:border-white/30"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="contact-subject"
-                        className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                        className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-600 dark:text-zinc-400"
                       >
                         Subject
                       </label>
@@ -1069,7 +1137,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                         type="text"
                         value={contactSubject}
                         onChange={(e) => setContactSubject(e.target.value)}
-                        className="verse-glass-inset w-full rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/30 focus:outline-none"
+                        className="verse-glass-inset w-full rounded-xl px-3.5 py-2.5 text-sm text-zinc-950 placeholder:text-zinc-500 focus:border-zinc-950/35 focus:outline-none dark:text-white dark:focus:border-white/30"
                       />
                     </div>
                   </div>
@@ -1077,7 +1145,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                   <div>
                     <label
                       htmlFor="contact-message"
-                      className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-400"
+                      className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-zinc-600 dark:text-zinc-400"
                     >
                       Message
                     </label>
@@ -1087,18 +1155,18 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                       value={contactMessage}
                       onChange={(e) => setContactMessage(e.target.value)}
                       placeholder="Write your message for Chakradhar Peela..."
-                      className="verse-glass-inset w-full resize-none rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-white/30 focus:outline-none"
+                      className="verse-glass-inset w-full resize-none rounded-xl px-3.5 py-2.5 text-sm text-zinc-950 placeholder:text-zinc-500 focus:border-zinc-950/35 focus:outline-none dark:text-white dark:focus:border-white/30"
                     />
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="font-mono text-[11px] text-zinc-400">
+                    <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400">
                       Sends directly to {CREATOR_CONFIG.gmail}
                     </span>
                     <button
                       type="submit"
                       data-cursor="SEND"
-                      className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-100 px-5 font-mono text-xs font-semibold text-zinc-950 transition hover:bg-white"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-950 px-5 font-mono text-xs font-semibold text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
                     >
                       <Send className="h-3.5 w-3.5" />
                       <RollingText text="Compose in Mail" />

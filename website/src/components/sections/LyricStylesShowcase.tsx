@@ -251,24 +251,24 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
           <div className="flex flex-wrap items-center gap-3">
             <span
               ref={badgeRef}
-              className="rounded-md border border-white/15 bg-[#09090b] px-2.5 py-1 font-mono text-[11px] text-zinc-200"
+              className="rounded-md border border-zinc-950/15 bg-zinc-950/[0.06] px-2.5 py-1 font-mono text-[11px] text-zinc-900 dark:border-white/15 dark:bg-[#09090b] dark:text-zinc-200"
             >
               Key {activeStyle.shortcut}
             </span>
-            <h3 className="text-base font-medium text-white">{activeStyle.label}</h3>
-            <span className="hidden text-xs text-zinc-400 md:inline">
+            <h3 className="text-base font-medium text-zinc-950 dark:text-white">{activeStyle.label}</h3>
+            <span className="hidden text-xs text-zinc-600 dark:text-zinc-400 md:inline">
               — {activeStyle.summary}
             </span>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#09090b] p-0.5">
+          <div className="flex items-center gap-1 rounded-lg border border-zinc-950/15 bg-zinc-200/80 p-0.5 dark:border-white/10 dark:bg-[#09090b]">
             <button
               type="button"
               onClick={() => setViewMode('reel')}
               className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
                 viewMode === 'reel'
-                  ? 'bg-zinc-100 text-zinc-950'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                  : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
               <Film className="h-3 w-3" />
@@ -279,8 +279,8 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
               onClick={() => setViewMode('still')}
               className={`rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
                 viewMode === 'still'
-                  ? 'bg-zinc-100 text-zinc-950'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                  : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
               Style Still
@@ -290,7 +290,7 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
 
         {/* Song Chapters Strip (seeks the real multi-song recording) */}
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-600 dark:text-zinc-500">
             Recorded Songs:
           </span>
           {REEL_CHAPTERS.map((ch) => (
@@ -300,8 +300,8 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
               onClick={() => handleSelect(ch)}
               className={`rounded-full border px-2.5 py-1 font-mono text-[10px] transition-colors ${
                 activeId === ch.id && viewMode === 'reel'
-                  ? 'border-white/30 bg-white/15 text-white'
-                  : 'border-white/10 bg-[#09090b]/70 text-zinc-400 hover:border-white/20 hover:text-zinc-200'
+                  ? 'border-zinc-950/35 bg-zinc-950 text-white dark:border-white/30 dark:bg-white/15 dark:text-white'
+                  : 'border-zinc-950/15 bg-zinc-950/[0.05] text-zinc-700 hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/10 dark:bg-[#09090b]/70 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:text-zinc-200'
               }`}
             >
               {ch.songLabel} · {ch.label}
@@ -344,8 +344,8 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
                 onClick={() => handleSelect(item)}
                 className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-2.5 transition-all duration-150 ${
                   isSelected
-                    ? 'border-white/30 bg-white/12 text-white'
-                    : 'border-white/[0.07] bg-[#09090b]/70 text-zinc-400 hover:border-white/15 hover:text-zinc-200'
+                    ? 'border-zinc-950/35 bg-zinc-950 text-white dark:border-white/30 dark:bg-white/12 dark:text-white'
+                    : 'border-zinc-950/10 bg-zinc-950/[0.04] text-zinc-700 hover:border-zinc-950/25 hover:text-zinc-950 dark:border-white/[0.07] dark:bg-[#09090b]/70 dark:text-zinc-400 dark:hover:border-white/15 dark:hover:text-zinc-200'
                 }`}
               >
                 <Icon className="h-4 w-4" strokeWidth={1.5} />

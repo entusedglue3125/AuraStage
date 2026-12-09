@@ -367,7 +367,7 @@ export const App: React.FC = () => {
         )}
 
         {/* Precision Glass Footer */}
-        <footer className="border-t border-white/10 bg-[#09090b]/80 backdrop-blur-md">
+        <footer className="border-t border-zinc-950/10 bg-white/80 backdrop-blur-md dark:border-white/10 dark:bg-[#09090b]/80">
           <div className="mx-auto flex w-full max-w-[1360px] flex-col items-start justify-between gap-4 px-6 py-8 sm:flex-row sm:items-center md:px-10">
             <div className="flex flex-wrap items-center gap-3">
               <img
@@ -375,16 +375,16 @@ export const App: React.FC = () => {
                 alt="Verse logo"
                 className="h-5 w-5 rounded"
               />
-              <span className="text-sm font-semibold text-white">Verse</span>
-              <span className="font-mono text-xs text-zinc-400">
+              <span className="text-sm font-semibold text-zinc-950 dark:text-white">Verse</span>
+              <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
                 Built by Chakradhar Peela · MIT License
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-4 font-mono text-xs text-zinc-400">
+            <div className="flex flex-wrap items-center gap-4 font-mono text-xs text-zinc-600 dark:text-zinc-400">
               <button
                 type="button"
                 onClick={activePage === 'download' ? handleOpenStage : handleOpenGuide}
-                className="text-zinc-200 hover:text-white hover:underline"
+                className="text-zinc-900 hover:text-zinc-950 hover:underline dark:text-zinc-200 dark:hover:text-white"
               >
                 {activePage === 'download' ? '← Verse Stage' : 'Install Guide & Creator →'}
               </button>
@@ -392,13 +392,13 @@ export const App: React.FC = () => {
                 href="https://github.com/entusedglue3125/AuraStage"
                 target="_blank"
                 rel="noreferrer noopener"
-                className="hover:text-white"
+                className="hover:text-zinc-950 dark:hover:text-white"
               >
                 GitHub
               </a>
               <a
                 href="mailto:peelachakradhar9116@gmail.com"
-                className="hover:text-white"
+                className="hover:text-zinc-950 dark:hover:text-white"
               >
                 peelachakradhar9116@gmail.com
               </a>
