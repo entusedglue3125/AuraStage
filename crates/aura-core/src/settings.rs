@@ -73,7 +73,7 @@ fn default_secondary_color() -> String {
 }
 
 fn default_now_playing_widget() -> String {
-    "minimal_pill".to_string()
+    "top_island".to_string()
 }
 
 fn default_standby_design() -> String {
@@ -267,7 +267,7 @@ mod tests {
         assert_eq!(parsed.font_family, "sf_sans");
         assert_eq!(parsed.text_scale_pct, 100);
         assert!(parsed.match_album_cover);
-        assert_eq!(parsed.now_playing_widget, "minimal_pill");
+        assert_eq!(parsed.now_playing_widget, "top_island");
         assert_eq!(parsed.pinned_styles, default_pinned_styles());
         assert_eq!(parsed.sync_offset_ms, 0);
     }

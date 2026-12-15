@@ -15,7 +15,7 @@
   "monitorSelection": "all",
   "enabledMonitors": [],
   "turntableMode": "sleeve",
-  "islandShape": "floating",
+  "islandShape": "classic",
   "islandLook": "glass",
   "weatherEnabled": false,
   "edgeGlowMode": "music_sync",
@@ -34,7 +34,7 @@
   "lyricColor": "#FFFFFF",
   "highlightColor": "#e01b24",
   "secondaryColor": "#B8C4D4",
-  "nowPlayingWidget": "vinyl_corner",
+  "nowPlayingWidget": "top_island",
   "pinnedStyles": [
     "big_words",
     "ship",

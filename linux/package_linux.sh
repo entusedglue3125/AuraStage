@@ -55,12 +55,12 @@ if os.path.exists(s_path):
 isl_path = os.path.join(cfg_dir, "island.json")
 with open(isl_path, "w", encoding="utf-8") as f:
     json.dump({
-        "x": 772,
+        "x": 780,
         "y": 14,
         "widgets": {
             "vinyl_corner": {"x": 24, "y": 906},
-            "minimal_pill": {"x": 772, "y": 14},
-            "top_island": {"x": 760, "y": 14},
+            "minimal_pill": {"x": 620, "y": 940},
+            "top_island": {"x": 780, "y": 14},
         },
     }, f)
 

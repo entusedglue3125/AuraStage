@@ -153,10 +153,20 @@ class AuraStageIPCService {
   private lastWordsyncCount = 0;
   private lastSettingsJson = '';
   private lyricsOverlayActive = true;
+  private islandLyricsWanted = false;
 
   public setLyricsOverlayActive(active: boolean): void {
     this.lyricsOverlayActive = active;
     this.syncLoopActivity();
+  }
+
+  public setIslandLyricsWanted(wanted: boolean): void {
+    const next = Boolean(wanted);
+    if (this.islandLyricsWanted === next) return;
+    this.islandLyricsWanted = next;
+    if (next && this.isIslandView) {
+      void this.pollLocalHttpBridge();
+    }
   }
 
   private applyPowerState(next: PowerState): void {
@@ -180,8 +190,10 @@ class AuraStageIPCService {
       const pausedOrDisabledLyrics =
         this.viewParam === 'lyrics' &&
         (!this.lyricsOverlayActive || this.currentPowerState.screenLocked || (!this.currentTrack.playing && !this.currentPowerState.playing));
+      const fetchLite =
+        (this.isIslandView && !this.islandLyricsWanted) || pausedOrDisabledLyrics;
       const origin = getBridgeOrigin();
-      const url = this.isIslandView || pausedOrDisabledLyrics
+      const url = fetchLite
         ? `${origin}/api/state?lite=1`
         : `${origin}/api/state`;
       const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(1000) });
@@ -242,7 +254,7 @@ class AuraStageIPCService {
             this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
           }
 
-          if (!this.isIslandView) {
+          if (!this.isIslandView || this.islandLyricsWanted) {
             const trackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
             const wordsyncLines = Array.isArray(data.wordsync_lines) && data.wordsync_lines.length > 0
               ? data.wordsync_lines

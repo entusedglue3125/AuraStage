@@ -778,7 +778,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                     key={w.id}
                     onClick={() => update('nowPlayingWidget', w.id)}
                     className={`py-1 rounded-lg text-[10px] font-semibold ${
-                      (localSettings.nowPlayingWidget ?? 'minimal_pill') === w.id
+                      (localSettings.nowPlayingWidget ?? 'top_island') === w.id
                         ? 'bg-white/20 text-white border border-white/30'
                         : 'bg-white/5 text-white/55'
                     }`}
@@ -956,9 +956,12 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
 
             <NowPlayingWidget
               track={previewTrack}
+              lyrics={previewLyrics}
+              currentTimeMs={currentTimeMs}
               palette={previewPalette}
               spectrum={previewSpectrum}
               settings={localSettings}
+              onUpdateSettings={next => commitSettings(next)}
               contained={true}
               isExpanded={islandPreviewExpanded}
               lyricsEditMode={lyricsEditMode}
@@ -987,7 +990,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
             />
 
             {/* Mini Demo Transport Overlay (shown when Now Playing Widget is set to None) */}
-            {(localSettings.nowPlayingWidget ?? 'minimal_pill') === 'none' && (
+            {(localSettings.nowPlayingWidget ?? 'top_island') === 'none' && (
               <div className="absolute bottom-3 left-3 z-20">
                 <LiquidGlassSurface
                   enabled={useLiquidGlass}

@@ -1,0 +1,873 @@
+{
+  "ok": false,
+  "strict": false,
+  "browserSkipped": false,
+  "lint": {
+    "ok": false,
+    "errorCount": 3,
+    "warningCount": 1,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "media_missing_data_start",
+        "severity": "error",
+        "message": "<video> has src but no data-start. HyperFrames cannot own playback for untimed media, so preview and render behavior can diverge.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/home/chakradhar/Downloads/lyrics/brag-output-2026-12-09-034500/composition/compositions/scene-1-intro.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Add data-start=\"0\" (or the intended start time) and data-duration if the clip should stop before the source ends."
+      },
+      {
+        "code": "overlapping_gsap_tweens",
+        "severity": "warning",
+        "message": "GSAP tweens overlap on \"#s2-hero-card\" for y between 2.28s and 2.37s.",
+        "selector": "#s2-hero-card",
+        "dataAttributes": {},
+        "sourceFile": "/home/chakradhar/Downloads/lyrics/brag-output-2026-12-09-034500/composition/compositions/scene-2-beat1.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Shorten the earlier tween, move the later tween, or add `overwrite: \"auto\"`."
+      },
+      {
+        "code": "media_missing_data_start",
+        "severity": "error",
+        "message": "<video> has src but no data-start. HyperFrames cannot own playback for untimed media, so preview and render behavior can diverge.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/home/chakradhar/Downloads/lyrics/brag-output-2026-12-09-034500/composition/compositions/scene-3-beat2.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Add data-start=\"0\" (or the intended start time) and data-duration if the clip should stop before the source ends."
+      },
+      {
+        "code": "media_missing_data_start",
+        "severity": "error",
+        "message": "<video> has src but no data-start. HyperFrames cannot own playback for untimed media, so preview and render behavior can diverge.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/home/chakradhar/Downloads/lyrics/brag-output-2026-12-09-034500/composition/compositions/scene-4-beat3.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Add data-start=\"0\" (or the intended start time) and data-duration if the clip should stop before the source ends."
+      }
+    ],
+    "filesScanned": 6
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 6,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-morph\" is 0.01s but its slot (data-duration) is 0.30s — the slot is shortened to the media length when rendered. Set data-duration to ~0.01s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "20",
+          "data-fps": "60",
+          "data-width": "1920",
+          "data-height": "1080"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-burst\" is 0.19s but its slot (data-duration) is 0.40s — the slot is shortened to the media length when rendered. Set data-duration to ~0.19s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "20",
+          "data-fps": "60",
+          "data-width": "1920",
+          "data-height": "1080"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-dial\" is 0.13s but its slot (data-duration) is 0.40s — the slot is shortened to the media length when rendered. Set data-duration to ~0.13s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "20",
+          "data-fps": "60",
+          "data-width": "1920",
+          "data-height": "1080"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-ship\" is 0.19s but its slot (data-duration) is 0.40s — the slot is shortened to the media length when rendered. Set data-duration to ~0.19s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "20",
+          "data-fps": "60",
+          "data-width": "1920",
+          "data-height": "1080"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-pad\" is 0.10s but its slot (data-duration) is 0.30s — the slot is shortened to the media length when rendered. Set data-duration to ~0.10s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "20",
+          "data-fps": "60",
+          "data-width": "1920",
+          "data-height": "1080"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "time": 0
+      },
+      {
+        "code": "clip_media_fit",
+        "severity": "warning",
+        "message": "Audio \"sfx-outro\" is 0.13s but its slot (data-duration) is 0.45s — the slot is shortened to the media length when rendered. Set data-duration to ~0.13s if that isn't intended.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {
+          "data-composition-id": "main",
+          "data-start": "0",
+          "data-duration": "20",
+          "data-fps": "60",
+          "data-width": "1920",
+          "data-height": "1080"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 1920,
+          "height": 1080
+        },
+        "time": 0
+      }
+    ]
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 6,
+    "findings": [
+      {
+        "code": "panel_out_of_canvas",
+        "severity": "info",
+        "time": 3.333,
+        "selector": "#s1-mosaic > div:nth-of-type(1)",
+        "message": "Painted panel extends outside the composition canvas.",
+        "rect": {
+          "left": -126.4,
+          "top": -75.09,
+          "right": 515.66,
+          "bottom": 454.61,
+          "width": 642.05,
+          "height": 529.7
+        },
+        "containerSelector": "#root",
+        "text": "",
+        "fixHint": "Move the panel inward, or mark intentional off-canvas animation with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "width": 1920,
+          "height": 1080
+        },
+        "overflow": {
+          "left": 126.4,
+          "top": 75.09
+        },
+        "dataAttributes": {
+          "data-dir": "-1,-1"
+        },
+        "sourceFile": "compositions/scene-1-intro.html",
+        "bbox": {
+          "x": -126.4,
+          "y": -75.09,
+          "width": 642.05,
+          "height": 529.7
+        },
+        "firstSeen": 3.333,
+        "lastSeen": 3.333,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          3.333
+        ]
+      },
+      {
+        "code": "panel_out_of_canvas",
+        "severity": "info",
+        "time": 3.333,
+        "selector": "#s1-mosaic > div:nth-of-type(2)",
+        "message": "Painted panel extends outside the composition canvas.",
+        "rect": {
+          "left": 638.96,
+          "top": -75.09,
+          "right": 1281.03,
+          "bottom": 454.61,
+          "width": 642.07,
+          "height": 529.7
+        },
+        "containerSelector": "#root",
+        "text": "",
+        "fixHint": "Move the panel inward, or mark intentional off-canvas animation with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "width": 1920,
+          "height": 1080
+        },
+        "overflow": {
+          "top": 75.09
+        },
+        "dataAttributes": {
+          "data-dir": "0,-1"
+        },
+        "sourceFile": "compositions/scene-1-intro.html",
+        "bbox": {
+          "x": 638.96,
+          "y": -75.09,
+          "width": 642.07,
+          "height": 529.7
+        },
+        "firstSeen": 3.333,
+        "lastSeen": 3.333,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          3.333
+        ]
+      },
+      {
+        "code": "panel_out_of_canvas",
+        "severity": "info",
+        "time": 3.333,
+        "selector": "#s1-mosaic > div:nth-of-type(3)",
+        "message": "Painted panel extends outside the composition canvas.",
+        "rect": {
+          "left": 1404.33,
+          "top": -75.09,
+          "right": 2046.4,
+          "bottom": 454.61,
+          "width": 642.07,
+          "height": 529.7
+        },
+        "containerSelector": "#root",
+        "text": "",
+        "fixHint": "Move the panel inward, or mark intentional off-canvas animation with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "width": 1920,
+          "height": 1080
+        },
+        "overflow": {
+          "right": 126.4,
+          "top": 75.09
+        },
+        "dataAttributes": {
+          "data-dir": "1,-1"
+        },
+        "sourceFile": "compositions/scene-1-intro.html",
+        "bbox": {
+          "x": 1404.33,
+          "y": -75.09,
+          "width": 642.07,
+          "height": 529.7
+        },
+        "firstSeen": 3.333,
+        "lastSeen": 3.333,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          3.333
+        ]
+      },
+      {
+        "code": "panel_out_of_canvas",
+        "severity": "info",
+        "time": 3.333,
+        "selector": "#s1-mosaic > div:nth-of-type(4)",
+        "message": "Painted panel extends outside the composition canvas.",
+        "rect": {
+          "left": -126.4,
+          "top": 625.39,
+          "right": 515.66,
+          "bottom": 1155.09,
+          "width": 642.05,
+          "height": 529.7
+        },
+        "containerSelector": "#root",
+        "text": "",
+        "fixHint": "Move the panel inward, or mark intentional off-canvas animation with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "width": 1920,
+          "height": 1080
+        },
+        "overflow": {
+          "left": 126.4,
+          "bottom": 75.09
+        },
+        "dataAttributes": {
+          "data-dir": "-1,1"
+        },
+        "sourceFile": "compositions/scene-1-intro.html",
+        "bbox": {
+          "x": -126.4,
+          "y": 625.39,
+          "width": 642.05,
+          "height": 529.7
+        },
+        "firstSeen": 3.333,
+        "lastSeen": 3.333,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          3.333
+        ]
+      },
+      {
+        "code": "panel_out_of_canvas",
+        "severity": "info",
+        "time": 3.333,
+        "selector": "#s1-mosaic > div:nth-of-type(5)",
+        "message": "Painted panel extends outside the composition canvas.",
+        "rect": {
+          "left": 638.96,
+          "top": 625.39,
+          "right": 1281.03,
+          "bottom": 1155.09,
+          "width": 642.07,
+          "height": 529.7
+        },
+        "containerSelector": "#root",
+        "text": "",
+        "fixHint": "Move the panel inward, or mark intentional off-canvas animation with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "width": 1920,
+          "height": 1080
+        },
+        "overflow": {
+          "bottom": 75.09
+        },
+        "dataAttributes": {
+          "data-dir": "0,1"
+        },
+        "sourceFile": "compositions/scene-1-intro.html",
+        "bbox": {
+          "x": 638.96,
+          "y": 625.39,
+          "width": 642.07,
+          "height": 529.7
+        },
+        "firstSeen": 3.333,
+        "lastSeen": 3.333,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          3.333
+        ]
+      },
+      {
+        "code": "panel_out_of_canvas",
+        "severity": "info",
+        "time": 3.333,
+        "selector": "#s1-mosaic > div:nth-of-type(6)",
+        "message": "Painted panel extends outside the composition canvas.",
+        "rect": {
+          "left": 1404.33,
+          "top": 625.39,
+          "right": 2046.4,
+          "bottom": 1155.09,
+          "width": 642.07,
+          "height": 529.7
+        },
+        "containerSelector": "#root",
+        "text": "",
+        "fixHint": "Move the panel inward, or mark intentional off-canvas animation with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 0,
+          "top": 0,
+          "right": 1920,
+          "bottom": 1080,
+          "width": 1920,
+          "height": 1080
+        },
+        "overflow": {
+          "right": 126.4,
+          "bottom": 75.09
+        },
+        "dataAttributes": {
+          "data-dir": "1,1"
+        },
+        "sourceFile": "compositions/scene-1-intro.html",
+        "bbox": {
+          "x": 1404.33,
+          "y": 625.39,
+          "width": 642.07,
+          "height": 529.7
+        },
+        "firstSeen": 3.333,
+        "lastSeen": 3.333,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          3.333
+        ]
+      }
+    ],
+    "duration": 20,
+    "samples": [
+      1.111,
+      3.333,
+      5.556,
+      7.778,
+      10,
+      12.222,
+      14.444,
+      16.667,
+      18.889
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 6,
+    "truncated": false,
+    "faceCheck": {
+      "ran": true,
+      "candidates": 0,
+      "faces": 0
+    }
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": 0
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "samples": [
+      1.111,
+      5.556,
+      10,
+      14.444,
+      18.889
+    ],
+    "checked": 28,
+    "passed": 28
+  },
+  "craft": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 5,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "first_frame_empty",
+        "severity": "warning",
+        "message": "Frame 0 shows only the background, and the first frame is the thumbnail on social players: have the title or key image already on screen at 0 s instead of entering from nothing; see references/review.md.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0
+      },
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 9 text elements stay under it for 0.5 s or more, the smallest \"Big Words\" at 12 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "Big Words",
+        "selector": "#s2-dock > div:nth-of-type(1) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/scene-2-beat1.html",
+        "bbox": {
+          "x": 502.6,
+          "y": 589.92,
+          "width": 59.1,
+          "height": 15.04
+        },
+        "time": 5.75,
+        "times": [
+          4.5,
+          4.5,
+          5.75,
+          5.75,
+          5.75,
+          5.75,
+          5.75,
+          5.75,
+          5.75
+        ],
+        "fontPx": 12.22,
+        "floorPx": 28,
+        "seconds": 1.25,
+        "elements": [
+          {
+            "selector": "#s2-dock > div:nth-of-type(1) > span:nth-of-type(1)",
+            "text": "Big Words",
+            "fontPx": 12.22,
+            "time": 5.75,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s2-dock > div:nth-of-type(2) > span:nth-of-type(1)",
+            "text": "Lines",
+            "fontPx": 12.22,
+            "time": 5.75,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s2-dock > div:nth-of-type(3) > span:nth-of-type(1)",
+            "text": "Lens",
+            "fontPx": 12.22,
+            "time": 5.75,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s2-dock-core > span:nth-of-type(1)",
+            "text": "Verse",
+            "fontPx": 12.22,
+            "time": 5.75,
+            "seconds": 1.375
+          },
+          {
+            "selector": "#s2-dock > div:nth-of-type(5) > span:nth-of-type(1)",
+            "text": "Branches",
+            "fontPx": 12.22,
+            "time": 5.75,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s2-dock > div:nth-of-type(6) > span:nth-of-type(1)",
+            "text": "Visual",
+            "fontPx": 12.22,
+            "time": 5.75,
+            "seconds": 1.25
+          },
+          {
+            "selector": "#s2-dock > div:nth-of-type(7) > span:nth-of-type(1)",
+            "text": "Cosmos",
+            "fontPx": 12.22,
+            "time": 5.75,
+            "seconds": 1.25
+          },
+          {
+            "selector": "span.s2-chip",
+            "text": "LIVE SYNC · PIPEWIRE",
+            "fontPx": 12.54,
+            "time": 4.5,
+            "seconds": 1.25
+          },
+          {
+            "selector": "span.s2-chip-r",
+            "text": "0.8ms · ZERO ELECTRON",
+            "fontPx": 12.54,
+            "time": 4.5,
+            "seconds": 1.25
+          }
+        ]
+      },
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 10 text elements stay under it for 0.5 s or more, the smallest \"CH 01 // 2048-PT FFT\" at 13 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "CH 01 // 2048-PT FFT",
+        "selector": "div.s3-strip-tag.c",
+        "dataAttributes": {},
+        "sourceFile": "compositions/scene-3-beat2.html",
+        "bbox": {
+          "x": 347.45,
+          "y": 332.26,
+          "width": 174.13,
+          "height": 16.74
+        },
+        "time": 8.375,
+        "times": [
+          8.375,
+          8.375,
+          8.875,
+          8.875,
+          9.25,
+          9.25,
+          9.25,
+          9.25,
+          9.25,
+          9.25
+        ],
+        "fontPx": 12.8,
+        "floorPx": 28,
+        "seconds": 1.5,
+        "elements": [
+          {
+            "selector": "div.s3-strip-tag.c",
+            "text": "CH 01 // 2048-PT FFT",
+            "fontPx": 12.8,
+            "time": 8.375,
+            "seconds": 1.5
+          },
+          {
+            "selector": "div.s3-strip-tag.w",
+            "text": "CH 03 // WORD LOCK",
+            "fontPx": 12.82,
+            "time": 9.25,
+            "seconds": 0.625
+          },
+          {
+            "selector": "div.s3-strip-tag.v",
+            "text": "CH 02 // NODE GRAPH",
+            "fontPx": 12.93,
+            "time": 8.875,
+            "seconds": 1
+          },
+          {
+            "selector": "div.s3-word-pills > span:nth-of-type(1)",
+            "text": "Infinite",
+            "fontPx": 21.69,
+            "time": 9.25,
+            "seconds": 0.625
+          },
+          {
+            "selector": "div.s3-word-pills > span:nth-of-type(2)",
+            "text": "horizon",
+            "fontPx": 21.69,
+            "time": 9.25,
+            "seconds": 0.625
+          },
+          {
+            "selector": "div.s3-word-pills > span:nth-of-type(3)",
+            "text": "glows,",
+            "fontPx": 21.69,
+            "time": 9.25,
+            "seconds": 0.625
+          },
+          {
+            "selector": "span.s3-wp.active",
+            "text": "everywhere",
+            "fontPx": 21.69,
+            "time": 9.25,
+            "seconds": 0.625
+          },
+          {
+            "selector": "#s3-strip-1 > div:nth-of-type(1) > div:nth-of-type(2)",
+            "text": "Sub & Bass Energy",
+            "fontPx": 25.6,
+            "time": 8.375,
+            "seconds": 1.5
+          },
+          {
+            "selector": "#s3-strip-3 > div:nth-of-type(1) > div:nth-of-type(2)",
+            "text": "Phrase Timeline",
+            "fontPx": 25.64,
+            "time": 9.25,
+            "seconds": 0.625
+          },
+          {
+            "selector": "#s3-strip-2 > div:nth-of-type(1) > div:nth-of-type(2)",
+            "text": "Harmonic Contour",
+            "fontPx": 25.87,
+            "time": 8.875,
+            "seconds": 1
+          }
+        ]
+      },
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 2 text elements stay under it for 0.5 s or more, the smallest \"GTK4 + WEBKIT\" at 13 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "GTK4 + WEBKIT",
+        "selector": "span.s4-badge-cyan",
+        "dataAttributes": {},
+        "sourceFile": "compositions/scene-4-beat3.html",
+        "bbox": {
+          "x": 1150.41,
+          "y": 881.64,
+          "width": 110.27,
+          "height": 17.29
+        },
+        "time": 13.375,
+        "times": [
+          13.375,
+          13.375
+        ],
+        "fontPx": 12.53,
+        "floorPx": 28,
+        "seconds": 2.875,
+        "elements": [
+          {
+            "selector": "span.s4-badge-cyan",
+            "text": "GTK4 + WEBKIT",
+            "fontPx": 12.53,
+            "time": 13.375,
+            "seconds": 2.875
+          },
+          {
+            "selector": "span.s4-badge-meta",
+            "text": "11 ENGINES · 60 FPS",
+            "fontPx": 13.49,
+            "time": 13.375,
+            "seconds": 2.875
+          }
+        ]
+      },
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 2 text elements stay under it for 0.5 s or more, the smallest \"RUST CORE · PIPEWIRE & WASAPI · ZERO ...\" at 13 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "RUST CORE · PIPEWIRE & WASAPI · ZERO ELECTRON",
+        "selector": "#s5-meta",
+        "dataAttributes": {},
+        "sourceFile": "compositions/scene-5-outro.html",
+        "bbox": {
+          "x": 743.55,
+          "y": 638.82,
+          "width": 432.9,
+          "height": 17
+        },
+        "time": 18.375,
+        "times": [
+          18.25,
+          18.375
+        ],
+        "fontPx": 13,
+        "floorPx": 28,
+        "seconds": 1.625,
+        "elements": [
+          {
+            "selector": "#s5-meta",
+            "text": "RUST CORE · PIPEWIRE & WASAPI · ZERO ELECTRON",
+            "fontPx": 13,
+            "time": 18.375,
+            "seconds": 1.625
+          },
+          {
+            "selector": "#s5-tagline",
+            "text": "WHERE MUSIC SPEAKS IN WORDS.",
+            "fontPx": 24,
+            "time": 18.25,
+            "seconds": 1.75
+          }
+        ]
+      }
+    ],
+    "enabled": true,
+    "step": 0.125,
+    "samples": 160
+  },
+  "audio": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "hdr": {
+    "autoPromotion": null,
+    "inspection": "available"
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  }
+}

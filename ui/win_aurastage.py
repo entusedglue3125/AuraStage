@@ -426,7 +426,7 @@ def run_windows_stage() -> None:
 
         init_settings = load_motion_settings()
         saved_lyrics = load_lyrics_pos()
-        init_widget_style = str(init_settings.get("nowPlayingWidget", "minimal_pill"))
+        init_widget_style = str(init_settings.get("nowPlayingWidget", "top_island"))
         w_w, w_h = get_widget_size(init_widget_style)
         phys_w_init = int(round(w_w * primary_scale))
         phys_h_init = int(round(w_h * primary_scale))
@@ -704,7 +704,7 @@ def run_windows_stage() -> None:
                 playing = bool(state["playing"])
                 locked = bool(state["locked"])
                 prev_style = str(state.get("widget_style", init_widget_style))
-                widget_style = str(s.get("nowPlayingWidget", "minimal_pill"))
+                widget_style = str(s.get("nowPlayingWidget", "top_island"))
                 state["widget_style"] = widget_style
 
                 if widget_style != prev_style and widget_style not in ("none", "off", ""):
@@ -847,12 +847,17 @@ def run_windows_stage() -> None:
             if not hwnd:
                 return
             rect = get_hwnd_rect_win32(hwnd)
-            cur_x, cur_y = (rect[0], rect[1]) if rect else (isl_x, isl_y)
+            cur_x, cur_y, cur_w, cur_h = (
+                (rect[0], rect[1], rect[2], rect[3])
+                if rect
+                else (isl_x, isl_y, phys_w_init, phys_h_init)
+            )
             phys_w = int(round(w * primary_scale))
             phys_h = int(round(h * primary_scale))
-            if rect and rect[2] == phys_w and rect[3] == phys_h:
+            if rect and cur_w == phys_w and cur_h == phys_h:
                 return
-            cx, cy = _clamp_island_xy(cur_x, cur_y, phys_w, phys_h)
+            centered_x = cur_x - (phys_w - cur_w) // 2
+            cx, cy = _clamp_island_xy(centered_x, cur_y, phys_w, phys_h)
 
             def _apply_resize() -> None:
                 clear_window_region_win32(hwnd)
@@ -1168,7 +1173,7 @@ def run_windows_stage() -> None:
                         str(s.get("edgeColor2", "#00F0FF")),
                         bool(s.get("edgeShowOverFullscreen", False)),
                         bool(s.get("stageModeEnabled", False)),
-                        str(s.get("nowPlayingWidget", "minimal_pill")),
+                        str(s.get("nowPlayingWidget", "top_island")),
                         str(s.get("monitorSelection", "all")),
                         tuple(s.get("enabledMonitors") or []),
                         tuple(sorted(cached_fs.items())),

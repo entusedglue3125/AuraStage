@@ -54,7 +54,7 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   monitorSelection: 'all',
   enabledMonitors: [],
   turntableMode: 'turntable',
-  islandShape: 'floating',
+  islandShape: 'classic',
   islandLook: 'glass',
   weatherEnabled: true,
   fontFamily: 'sf_sans',
@@ -63,7 +63,7 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   lyricColor: '#FFFFFF',
   highlightColor: '#FF5500',
   secondaryColor: '#B8C4D4',
-  nowPlayingWidget: 'minimal_pill',
+  nowPlayingWidget: 'top_island',
   pinnedStyles: ['big_words', 'ship', 'branches', 'bubble'],
   syncOffsetMs: 0,
   syncOffsetTrackKey: '',
@@ -196,7 +196,7 @@ export const App: React.FC = () => {
   }, [track.artwork_url, settings.colorPreset]);
 
   // Centralized window geometry manager for standalone Now Playing Widget / Dynamic Island window
-  const widgetStyle = settings.nowPlayingWidget ?? 'minimal_pill';
+  const widgetStyle = settings.nowPlayingWidget ?? 'top_island';
   const prevIslandModeRef = React.useRef<IslandMode>(islandMode);
   useEffect(() => {
     const prevMode = prevIslandModeRef.current;
@@ -211,7 +211,7 @@ export const App: React.FC = () => {
         // Delayed resize on collapse allows React modal and pill transitions to animate cleanly
         const timer = window.setTimeout(() => {
           ipcService.resizeIsland(width, height);
-        }, 330);
+        }, 420);
         return () => window.clearTimeout(timer);
       }
       ipcService.resizeIsland(width, height);
@@ -393,7 +393,8 @@ export const App: React.FC = () => {
   const overlayBgStyle = undefined;
 
   useEffect(() => {
-    if (viewMode !== 'island' || !isWindowsOverlay) return;
+    const isLinuxStandaloneIsland = !isWindowsOverlay && !isElectronHost && widgetStyle === 'top_island';
+    if (viewMode !== 'island' || (!isWindowsOverlay && !isLinuxStandaloneIsland)) return;
     const container = islandMainRef.current;
     if (!container) return;
 
@@ -402,7 +403,16 @@ export const App: React.FC = () => {
 
     const sendClip = () => {
       rafId = 0;
+      if (isLinuxStandaloneIsland && islandMode === 'expanded') {
+        const expKey = '0,0,480,344,28';
+        if (expKey !== lastClipKey) {
+          lastClipKey = expKey;
+          ipcService.setIslandClip(0, 0, 480, 344, 28);
+        }
+        return;
+      }
       const target =
+        (container.querySelector('[data-island-box="true"]') as HTMLElement | null) ||
         (container.querySelector('.aura-liquid-glass') as HTMLElement | null) ||
         (container.firstElementChild as HTMLElement | null);
       if (!target) return;
@@ -427,8 +437,8 @@ export const App: React.FC = () => {
     };
 
     scheduleClip();
-    const t1 = window.setTimeout(scheduleClip, 120);
-    const t2 = window.setTimeout(scheduleClip, 350);
+    const t1 = window.setTimeout(scheduleClip, 140);
+    const t2 = window.setTimeout(scheduleClip, 430);
     const ro = new ResizeObserver(scheduleClip);
     ro.observe(container);
     const mo = new MutationObserver(scheduleClip);
@@ -443,7 +453,7 @@ export const App: React.FC = () => {
       mo.disconnect();
       window.removeEventListener('resize', scheduleClip);
     };
-  }, [viewMode, islandMode, widgetStyle, settingsHydrated, settings.islandLook, settings.islandShape, track.title, track.artist]);
+  }, [viewMode, islandMode, widgetStyle, settingsHydrated, settings.islandLook, settings.islandShape, track.title, track.artist, isWindowsOverlay, isElectronHost]);
 
   // ── VIEW 0: DEDICATED STUDIO & LIVE PREVIEW WINDOW ────────────────────────
   if (viewMode === 'preview') {
@@ -469,17 +479,22 @@ export const App: React.FC = () => {
       <main
         ref={islandMainRef}
         className={`relative w-screen h-screen overflow-hidden select-none bg-transparent flex ${
-          isSettingsOpen || (isTopIsland && islandMode === 'expanded')
+          isSettingsOpen
             ? 'items-start justify-center pt-3 px-2 pb-2'
+            : isTopIsland
+            ? `items-start justify-center ${settings.islandShape === 'classic' ? 'pt-0 px-2 pb-2' : 'pt-2 px-2 pb-2'}`
             : 'items-center justify-center p-2'
         }`}
       >
         {!isSettingsOpen && !settingsClosing && (
           <NowPlayingWidget
             track={track}
+            lyrics={lyrics}
+            currentTimeMs={syncedTimeMs}
             palette={palette}
             spectrum={spectrum}
             settings={settings}
+            onUpdateSettings={handleUpdateSettings}
             isStandaloneWindow={true}
             isExpanded={islandMode === 'expanded'}
             isSettingsOpen={isSettingsOpen}
@@ -764,9 +779,12 @@ export const App: React.FC = () => {
           {/* 4. UNIFIED NOW PLAYING CHROME (Single Cohesive Widget) */}
           <NowPlayingWidget
             track={track}
+            lyrics={lyrics}
+            currentTimeMs={syncedTimeMs}
             palette={palette}
             spectrum={spectrum}
             settings={settings}
+            onUpdateSettings={handleUpdateSettings}
             isExpanded={islandMode === 'expanded'}
             isSettingsOpen={islandMode === 'settings'}
             standbyEnabled={Boolean(settings.standbyModeEnabled)}

@@ -1,0 +1,374 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      background: #000000;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+      overflow: hidden;
+      perspective: 1400px;
+    }
+
+    /* 8-Handle Assembly Header: Ship native. */
+    .s4-header-stage {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 1080px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      pointer-events: none;
+    }
+    .s4-box-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+    }
+    .s4-tbox {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 26px;
+      will-change: transform, opacity;
+    }
+    .s4-word {
+      font-size: 136px;
+      font-weight: 700;
+      letter-spacing: -0.05em;
+      line-height: 1;
+      color: #ffffff;
+    }
+    .s4-word-sm {
+      font-size: 78px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      color: #ffffff;
+    }
+    .s4-frame {
+      position: absolute;
+      inset: 0;
+      border: 2px solid #00f0ff;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .s4-frame.violet {
+      border-color: #8b5cf6;
+    }
+    .s4-h {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      background: #ffffff;
+      border: 2px solid #00f0ff;
+    }
+    .s4-frame.violet .s4-h {
+      border-color: #8b5cf6;
+    }
+    .h-tl { top: -6px; left: -6px; }
+    .h-tc { top: -6px; left: 50%; margin-left: -5px; }
+    .h-tr { top: -6px; right: -6px; }
+    .h-ml { top: 50%; margin-top: -5px; left: -6px; }
+    .h-mr { top: 50%; margin-top: -5px; right: -6px; }
+    .h-bl { bottom: -6px; left: -6px; }
+    .h-bc { bottom: -6px; left: 50%; margin-left: -5px; }
+    .h-br { bottom: -6px; right: -6px; }
+
+    /* 3D Interactive Preview Stage */
+    .s4-preview-stage {
+      position: absolute;
+      left: 260px;
+      right: 260px;
+      top: 295px;
+      height: 640px;
+      border-radius: 28px;
+      padding: 18px;
+      background: linear-gradient(155deg, rgba(16, 17, 26, 0.96), rgba(8, 9, 14, 0.98));
+      box-shadow:
+        0 38px 110px rgba(0, 0, 0, 0.92),
+        0 0 80px rgba(0, 240, 255, 0.14),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 18px;
+      opacity: 0;
+      z-index: 20;
+      transform-origin: 50% 60%;
+      will-change: transform, opacity;
+    }
+    .s4-pane {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #050508;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+    .s4-pane video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .s4-pane-right {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      background: transparent;
+      box-shadow: none;
+    }
+    .s4-sub-video {
+      flex: 1;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.35);
+    }
+    .s4-sub-video video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .s4-hud-row {
+      height: 76px;
+      border-radius: 16px;
+      background: rgba(14, 15, 22, 0.95);
+      padding: 0 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.28);
+    }
+    .s4-badge-cyan {
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: #00f0ff;
+      color: #000000;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .s4-badge-meta {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 14px;
+      color: #ffffff;
+    }
+
+    /* Rapid Cyan / Violet Studio Pad Sequencer (16.12s -> 17.40s abs) */
+    .s4-pads-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      z-index: 35;
+      opacity: 0;
+    }
+    .s4-pad {
+      padding: 26px 40px;
+      border-radius: 22px;
+      background: #0e1018;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+      will-change: transform, opacity;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-4-beat3" data-width="1920" data-height="1080">
+    <!-- 8-Handle Assembly: Ship native. -->
+    <div id="s4-header-stage" class="s4-header-stage">
+      <div class="s4-box-row">
+        <div id="s4-box-ship" class="s4-tbox">
+          <span id="s4-w-ship" class="s4-word">Ship</span>
+          <div id="s4-frame-ship" class="s4-frame">
+            <span class="s4-h h-tl"></span><span class="s4-h h-tc"></span><span class="s4-h h-tr"></span>
+            <span class="s4-h h-ml"></span><span class="s4-h h-mr"></span>
+            <span class="s4-h h-bl"></span><span class="s4-h h-bc"></span><span class="s4-h h-br"></span>
+          </div>
+        </div>
+
+        <div id="s4-box-native" class="s4-tbox">
+          <span id="s4-w-native" class="s4-word-sm">native.</span>
+          <div id="s4-frame-native" class="s4-frame violet">
+            <span class="s4-h h-tl"></span><span class="s4-h h-tc"></span><span class="s4-h h-tr"></span>
+            <span class="s4-h h-ml"></span><span class="s4-h h-mr"></span>
+            <span class="s4-h h-bl"></span><span class="s4-h h-bc"></span><span class="s4-h h-br"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3D Floating Interactive Feature Preview -->
+    <div id="s4-preview" class="s4-preview-stage">
+      <div class="s4-pane">
+        <video id="s4-vid-gold" src="assets/clips/clip-visual-gold.mp4" data-start="0" data-duration="4.30" muted playsinline preload="auto"></video>
+      </div>
+      <div class="s4-pane-right">
+        <div class="s4-sub-video">
+          <video id="s4-vid-messages" src="assets/clips/clip-messages.mp4" data-start="0" data-duration="4.30" muted playsinline preload="auto"></video>
+        </div>
+        <div class="s4-hud-row">
+          <span class="s4-badge-cyan" data-layout-ignore="true">GTK4 + WEBKIT</span>
+          <span class="s4-badge-meta" data-layout-ignore="true">11 ENGINES · 60 FPS</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rapid Cyan/Violet Pad Beats -->
+    <div id="s4-pads" class="s4-pads-wrap">
+      <div class="s4-pad">Big Words</div>
+      <div class="s4-pad">Lines</div>
+      <div class="s4-pad">Branches</div>
+      <div class="s4-pad">Visual</div>
+      <div class="s4-pad">Cosmos</div>
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const scope = document.currentScript.parentElement;
+    const tl = gsap.timeline({ paused: true });
+
+    const boxShip = scope.querySelector("#s4-box-ship");
+    const wShip = scope.querySelector("#s4-w-ship");
+    const frameShip = scope.querySelector("#s4-frame-ship");
+    const boxNative = scope.querySelector("#s4-box-native");
+    const wNative = scope.querySelector("#s4-w-native");
+    const frameNative = scope.querySelector("#s4-frame-native");
+    const preview = scope.querySelector("#s4-preview");
+    const padsWrap = scope.querySelector("#s4-pads");
+    const pads = scope.querySelectorAll(".s4-pad");
+
+    // 0.01s (11.83s abs #284): Giant bold "Ship" centered
+    gsap.set(boxShip, { x: 145, y: 0, scale: 1, opacity: 0 });
+    gsap.set(boxNative, { y: -335, scale: 0.9, opacity: 0 });
+
+    tl.to(
+      boxShip,
+      { opacity: 1, scale: 1.04, duration: 0.14, ease: "expo.out" },
+      0.01,
+    );
+    tl.to(
+      wShip,
+      { color: "#00F0FF", duration: 0.12, yoyo: true, repeat: 1, ease: "power2.out" },
+      0.03,
+    );
+
+    // 0.68s -> 0.89s (12.50s -> 12.71s abs #300 -> #305): Shrinks into Cyan 8-Handle transform box & moves up
+    tl.to(frameShip, { opacity: 1, duration: 0.1, ease: "power2.out" }, 0.66);
+    tl.to(
+      boxShip,
+      { x: 96, y: -335, scale: 0.58, duration: 0.24, ease: "expo.out", immediateRender: false },
+      0.68,
+    );
+
+    // 1.06s (12.88s abs #309): "native." enters in Violet 8-Handle box alongside "Ship"
+    tl.to(frameNative, { opacity: 1, duration: 0.1, ease: "power2.out" }, 1.05);
+    tl.to(
+      boxNative,
+      { x: -26, y: -335, opacity: 1, scale: 1, duration: 0.22, ease: "expo.out", immediateRender: false },
+      1.06,
+    );
+    tl.fromTo(
+      wNative,
+      { color: "#8B5CF6", textShadow: "0 0 26px rgba(139,92,246,0.75)" },
+      { color: "#FFFFFF", textShadow: "0 0 0px rgba(0,0,0,0)", duration: 0.24, ease: "power2.out" },
+      1.12,
+    );
+
+    // Boxes resolve cleanly into crisp borderless type at 1.48s as 3D preview rises
+    tl.to(
+      [frameShip, frameNative],
+      { opacity: 0, duration: 0.18, ease: "power2.out", immediateRender: false },
+      1.48,
+    );
+
+    // 1.42s -> 4.22s (13.24s -> 16.04s abs #321 -> #386): 3D Floating Preview Stage
+    tl.fromTo(
+      preview,
+      { opacity: 0, y: 120, rotateX: 16, scale: 0.9 },
+      { opacity: 1, y: 0, rotateX: 3, scale: 1, duration: 0.36, ease: "expo.out", immediateRender: false },
+      1.42,
+    );
+    tl.to(
+      preview,
+      { rotateX: 0, y: -8, duration: 2.32, ease: "sine.inOut", immediateRender: false },
+      1.80,
+    );
+
+    // 4.22s -> 4.30s (16.04s -> 16.12s abs #386 -> #387): Card tilts & drops + header clears cleanly
+    tl.to(
+      preview,
+      { opacity: 0, rotateX: -24, y: 130, scale: 0.9, duration: 0.14, ease: "expo.in", immediateRender: false },
+      4.18,
+    );
+    tl.to(
+      [boxShip, boxNative],
+      { opacity: 0, y: -370, duration: 0.14, ease: "power2.in", immediateRender: false },
+      4.18,
+    );
+
+    // 4.32s -> 5.56s (16.14s -> 17.38s abs #388 -> #438): Rapid Cyan -> Violet studio pads on beat
+    tl.fromTo(
+      padsWrap,
+      { opacity: 0, scale: 0.92 },
+      { opacity: 1, scale: 1, duration: 0.14, ease: "expo.out", immediateRender: false },
+      4.32,
+    );
+
+    pads.forEach((pad, idx) => {
+      const hit = 4.38 + idx * 0.20;
+      const isCyan = idx % 2 === 0;
+      const fill = isCyan ? "#00F0FF" : "#8B5CF6";
+      const text = isCyan ? "#000000" : "#FFFFFF";
+      tl.to(
+        pad,
+        {
+          backgroundColor: fill,
+          color: text,
+          y: -16,
+          scale: 1.07,
+          duration: 0.1,
+          ease: "expo.out",
+          immediateRender: false,
+        },
+        hit,
+      );
+      tl.to(
+        pad,
+        {
+          backgroundColor: "#0E1018",
+          color: "#FFFFFF",
+          y: 0,
+          scale: 1.0,
+          duration: 0.18,
+          ease: "power2.out",
+          immediateRender: false,
+        },
+        hit + 0.16,
+      );
+    });
+
+    // Clean collapse inward into Outro ring at 5.44s -> 5.58s
+    tl.to(
+      padsWrap,
+      { opacity: 0, scale: 0.65, duration: 0.14, ease: "expo.in", immediateRender: false },
+      5.44,
+    );
+
+    window.__timelines["scene-4-beat3"] = tl;
+    tl.seek(0);
+  </script>
+</template>

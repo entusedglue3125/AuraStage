@@ -14,6 +14,7 @@ dist/
 build/
 .vite/
 .playwright-cli/
+.reanimate/
 
 # IDE & OS
 .DS_Store

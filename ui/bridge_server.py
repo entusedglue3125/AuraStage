@@ -33,6 +33,7 @@ except ImportError:
 _ARTWORK_LOCK = threading.Lock()
 _ARTWORK_ALLOWLIST: "collections.OrderedDict[str, str]" = collections.OrderedDict()
 _BRIDGE_TOKEN = secrets.token_hex(24)
+_MAX_POST_BYTES = 1024 * 1024
 _LOOPBACK_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d{1,5})?$")
 
 
@@ -143,7 +144,7 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "monitorSelection": "all",
     "enabledMonitors": [],
     "turntableMode": "turntable",
-    "islandShape": "floating",
+    "islandShape": "classic",
     "islandLook": "glass",
     "weatherEnabled": True,
     # Phase 2 – Lumn Edge Glow granular controls
@@ -164,7 +165,7 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "lyricColor": "#FFFFFF",
     "highlightColor": "#FF5500",
     "secondaryColor": "#B8C4D4",
-    "nowPlayingWidget": "minimal_pill",
+    "nowPlayingWidget": "top_island",
     # Phase 5 – Pinned Tray Styles & Per-Song Sync Offset Nudge
     "pinnedStyles": ["big_words", "ship", "branches", "bubble"],
     "syncOffsetMs": 0,
@@ -1253,13 +1254,13 @@ WIDGET_GEOMETRIES: Dict[str, Tuple[int, int]] = {
 
 def get_widget_size(widget_style: Optional[str] = None) -> Tuple[int, int]:
     """Return the standalone window (width, height) for a Now Playing widget style."""
-    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
-    return WIDGET_GEOMETRIES.get(style, WIDGET_GEOMETRIES["minimal_pill"])
+    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "top_island"))
+    return WIDGET_GEOMETRIES.get(style, WIDGET_GEOMETRIES["top_island"])
 
 
 def get_default_widget_pos(widget_style: Optional[str] = None) -> Dict[str, int]:
     """Return the default primary-monitor coordinates for a Now Playing widget style."""
-    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
+    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "top_island"))
     px = _primary_monitor_geo.get("x", 0)
     py = _primary_monitor_geo.get("y", 0)
     pw = _primary_monitor_geo.get("w", 1920)
@@ -1283,7 +1284,7 @@ def set_primary_display_geometry(x: int, y: int, w: int, h: int):
 
 def load_widget_pos(widget_style: Optional[str] = None) -> Dict[str, int]:
     """Load saved coordinates for the given widget style, or fall back to its canonical anchor."""
-    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
+    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "top_island"))
     try:
         if os.path.exists(ISLAND_CONFIG):
             with open(ISLAND_CONFIG, "r") as f:
@@ -1306,8 +1307,9 @@ def load_island_pos():
 
 _pos_lock = threading.RLock()
 _island_xid: Optional[int] = None
-_island_size: Tuple[int, int] = WIDGET_GEOMETRIES["minimal_pill"]
+_island_size: Tuple[int, int] = WIDGET_GEOMETRIES["top_island"]
 _island_pos = load_island_pos()
+_island_override_redirect: bool = False
 _backdrop_capturer: Optional[DesktopBackdropCapturer] = None
 _backdrop_lock = threading.Lock()
 _drag_backdrop_lock = threading.Lock()
@@ -1484,7 +1486,7 @@ def save_island_pos(pos=None, widget_style: Optional[str] = None):
     global _island_pos, _pos_lock, _island_xid, _x11_mgr, _last_persisted_pos
     if _x11_mgr:
         _x11_mgr._is_dragging = False
-    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
+    style = str(widget_style or load_motion_settings().get("nowPlayingWidget", "top_island"))
     with _pos_lock:
         if pos is not None:
             target = {"x": int(pos.get("x", _island_pos.get("x", 0))), "y": int(pos.get("y", _island_pos.get("y", 14)))}
@@ -1541,6 +1543,12 @@ def set_island_xid(xid: int):
         _island_xid = int(xid) if xid else None
 
 
+def set_island_override_redirect(enabled: bool):
+    global _island_override_redirect
+    with _pos_lock:
+        _island_override_redirect = bool(enabled)
+
+
 def get_island_xid():
     with _pos_lock:
         return _island_xid
@@ -1557,10 +1565,32 @@ def get_island_pos():
 
 
 def start_island_window_drag(screen_x: int, screen_y: int):
-    global _island_xid, _x11_mgr, _pos_lock
+    global _island_xid, _x11_mgr, _pos_lock, _island_override_redirect
     with _pos_lock:
         xid = _island_xid
+        is_override = _island_override_redirect
+        cur_w, cur_h = _island_size
+        orig_x = int(_island_pos.get("x", 0))
+        orig_y = int(_island_pos.get("y", 0))
     if xid and _x11_mgr and _x11_mgr._disp:
+        if is_override:
+            live = _x11_mgr.get_window_root_pos(xid)
+            if live:
+                orig_x, orig_y = live
+
+            def _on_step(nx: int, ny: int) -> None:
+                with _pos_lock:
+                    _island_pos["x"] = nx
+                    _island_pos["y"] = ny
+                schedule_drag_backdrop_refresh(nx, ny)
+
+            def _on_done(fx: int, fy: int) -> None:
+                save_island_pos({"x": fx, "y": fy})
+
+            _x11_mgr.start_override_drag_loop(
+                xid, orig_x, orig_y, cur_w, cur_h, on_step=_on_step, on_done=_on_done
+            )
+            return
         _x11_mgr.start_window_drag(xid, int(screen_x), int(screen_y))
         return
     with _callbacks_lock:
@@ -1644,7 +1674,16 @@ def resize_island_window(w: int, h: int):
 
 
 def reset_island_window():
-    style = str(load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
+    style = str(load_motion_settings().get("nowPlayingWidget", "top_island"))
+    if style == "top_island" and _island_override_redirect:
+        px = _primary_monitor_geo.get("x", 0)
+        py = _primary_monitor_geo.get("y", 0)
+        pw = _primary_monitor_geo.get("w", 1920)
+        shape = str(load_motion_settings().get("islandShape", "classic"))
+        target = {"x": px + max(0, (pw - 480) // 2), "y": py + (0 if shape == "classic" else 8)}
+        set_island_pos(target["x"], target["y"])
+        save_island_pos(target, widget_style=style)
+        return
     default_pos = get_default_widget_pos(style)
     set_island_pos(default_pos["x"], default_pos["y"])
     save_island_pos(default_pos, widget_style=style)
@@ -2214,6 +2253,31 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             return False
         return True
 
+    def _read_json_body(self, default_empty: bool = False) -> Optional[Any]:
+        """Parse a bounded JSON request body, returning None after sending an error response."""
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            content_length = int(raw_len)
+        except (TypeError, ValueError):
+            self._send_json(400, {"status": "error", "message": "Invalid Content-Length"})
+            return None
+        if content_length < 0:
+            self._send_json(400, {"status": "error", "message": "Invalid Content-Length"})
+            return None
+        if content_length > _MAX_POST_BYTES:
+            self._send_json(413, {"status": "error", "message": "Payload too large"})
+            return None
+        if content_length == 0 and default_empty:
+            return {}
+        body = self.rfile.read(content_length)
+        if not body and default_empty:
+            return {}
+        try:
+            return json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            self._send_json(400, {"status": "error", "message": f"Invalid JSON: {exc}"})
+            return None
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
 
@@ -2421,10 +2485,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
 
         if parsed.path == "/api/sync-offset":
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length)
+            data = self._read_json_body()
+            if data is None:
+                return
             try:
-                data = json.loads(body.decode("utf-8"))
                 updated = save_motion_settings({
                     "syncOffsetMs": data.get("syncOffsetMs", 0),
                     "syncOffsetTrackKey": data.get("syncOffsetTrackKey", ""),
@@ -2435,10 +2499,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if parsed.path == "/api/settings":
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length)
+            data = self._read_json_body()
+            if data is None:
+                return
             try:
-                data = json.loads(body.decode("utf-8"))
                 target = data.get("settings", data)
                 updated = save_motion_settings(target)
                 self._send_json(200, {"status": "ok", "settings": updated})
@@ -2471,10 +2535,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if parsed.path == "/api/update/open-release":
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            data = self._read_json_body(default_empty=True)
+            if data is None:
+                return
             try:
-                data = json.loads(body.decode("utf-8")) if body else {}
                 opened = open_release_page(data.get("url"))
                 self._send_json(200, {"status": "ok", "opened": opened})
             except Exception as e:
@@ -2482,10 +2546,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if parsed.path == "/api/command":
-            content_length = int(self.headers.get("Content-Length", 0))
-            body = self.rfile.read(content_length)
+            data = self._read_json_body()
+            if data is None:
+                return
             try:
-                data = json.loads(body.decode("utf-8"))
                 action = data.get("action")
                 payload = data.get("payload")
                 if payload is None:
@@ -2531,10 +2595,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                         resize_island_window(480, 350)
                     else:
                         resize_island_window(320, 76)
-                    eval_island_js(f"window.setIslandMode && window.setIslandMode('{mode}');")
+                    eval_island_js(f"window.setIslandMode && window.setIslandMode({json.dumps(mode)});")
                 elif action == "set_island_tab" and payload is not None:
                     tab = payload if isinstance(payload, str) else payload.get("tab", "player")
-                    eval_island_js(f"window.setIslandTab && window.setIslandTab('{tab}');")
+                    eval_island_js(f"window.setIslandTab && window.setIslandTab({json.dumps(tab)});")
                 elif action == "eval_js" and payload is not None:
                     script = payload if isinstance(payload, str) else payload.get("script", "")
                     eval_island_js(script)

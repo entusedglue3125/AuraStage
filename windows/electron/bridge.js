@@ -55,7 +55,7 @@ const DEFAULT_MOTION_SETTINGS = {
   monitorSelection: 'all',
   enabledMonitors: [],
   turntableMode: 'turntable',
-  islandShape: 'floating',
+  islandShape: 'classic',
   islandLook: 'glass',
   weatherEnabled: true,
   edgeGlowMode: 'music_sync',
@@ -74,7 +74,7 @@ const DEFAULT_MOTION_SETTINGS = {
   lyricColor: '#FFFFFF',
   highlightColor: '#FF5500',
   secondaryColor: '#B8C4D4',
-  nowPlayingWidget: 'minimal_pill',
+  nowPlayingWidget: 'top_island',
   pinnedStyles: ['big_words', 'ship', 'branches', 'bubble'],
   syncOffsetMs: 0,
   syncOffsetTrackKey: '',
@@ -295,7 +295,7 @@ function normalizeMotionSettings(data = {}) {
 }
 
 function getWidgetSize(widgetStyle) {
-  return WIDGET_GEOMETRIES[widgetStyle] || WIDGET_GEOMETRIES.minimal_pill;
+  return WIDGET_GEOMETRIES[widgetStyle] || WIDGET_GEOMETRIES.top_island;
 }
 
 function clampLyricsGeometry(x, y, w, h, desktopW, desktopH, minW = LYRICS_MIN_W, minH = LYRICS_MIN_H) {
@@ -570,7 +570,7 @@ class BridgeServer {
   }
 
   _defaultWidgetPos(widgetStyle) {
-    const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'minimal_pill';
+    const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'top_island';
     const [w, h] = getWidgetSize(style);
     const { x: px, y: py, width: pw, height: ph } = this.primaryMon;
     if (style === 'minimal_pill') {
@@ -600,7 +600,7 @@ class BridgeServer {
   }
 
   loadWidgetPos(widgetStyle) {
-    const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'minimal_pill';
+    const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'top_island';
     const all = this._loadAllWidgetPositions();
     if (all[style] && typeof all[style].x === 'number' && typeof all[style].y === 'number') {
       return { x: Math.trunc(all[style].x), y: Math.trunc(all[style].y) };
@@ -609,7 +609,7 @@ class BridgeServer {
   }
 
   saveWidgetPos(pos, widgetStyle) {
-    const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'minimal_pill';
+    const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'top_island';
     const all = this._loadAllWidgetPositions();
     all[style] = { x: Math.trunc(pos.x), y: Math.trunc(pos.y) };
     this.cachedWidgetPositions = all;

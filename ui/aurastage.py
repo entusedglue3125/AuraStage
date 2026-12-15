@@ -45,6 +45,7 @@ from ui.bridge_server import (
     load_widget_pos,
     refresh_island_backdrop,
     register_eval_callback,
+    register_island_clip_callback,
     register_lyrics_edit_callback,
     register_lyrics_geometry_callback,
     register_open_preview_callback,
@@ -56,6 +57,7 @@ from ui.bridge_server import (
     save_motion_settings,
     set_backdrop_exclude_xids,
     set_displays,
+    set_island_override_redirect,
     set_island_pos,
     set_island_xid,
     set_lyrics_edit_mode,
@@ -68,6 +70,7 @@ from ui.bridge_server import (
 from ui.compositor import (
     GioScreenSaverBackend,
     ScreenAwakeController,
+    _XSetWinAttrsOverride,
     apply_empty_gdk_input_region,
     apply_ewmh_skip_taskbar,
     apply_full_gdk_input_region,
@@ -166,6 +169,15 @@ def _ensure_single_instance(port: int) -> None:
             pass
 
     atexit.register(_cleanup_pid)
+
+
+class _XRectangle(ctypes.Structure):
+    _fields_ = [
+        ("x", ctypes.c_short),
+        ("y", ctypes.c_short),
+        ("width", ctypes.c_ushort),
+        ("height", ctypes.c_ushort),
+    ]
 
 
 class XClientMessageEvent(ctypes.Structure):
@@ -774,12 +786,13 @@ def run_webkit_gtk_stage() -> None:
 
         # ── 4. FLOATING NOW PLAYING WIDGET / DYNAMIC ISLAND WINDOW ──────────────────
         init_settings = load_motion_settings()
-        init_widget = str(init_settings.get("nowPlayingWidget", "minimal_pill"))
-        init_w, init_h = get_widget_size(init_widget)
+        init_widget = str(init_settings.get("nowPlayingWidget", "top_island"))
+        init_shape = str(init_settings.get("islandShape", "classic"))
+        init_w, init_h = (480, 350) if init_widget == "top_island" else get_widget_size(init_widget)
 
         island_window = Gtk.Window(application=application)
         island_window.set_title("Verse Dynamic Island")
-        island_window.set_decorated(False)
+        configure_no_focus_window(island_window)
         island_window.set_default_size(init_w, init_h)
         island_window.set_size_request(init_w, init_h)
         island_window.set_resizable(True)
@@ -791,14 +804,81 @@ def run_webkit_gtk_stage() -> None:
         isl_surf = island_window.get_surface()
         isl_xid = isl_surf.get_xid() if (isl_surf and hasattr(isl_surf, "get_xid")) else 0
 
-        def _clamp_widget_pos(cx: int, cy: int, w: int, h: int) -> tuple:
+        island_ui_state: Dict[str, Any] = {
+            "mode": "widget",
+            "widget_style": init_widget,
+            "anchor_pos": None,
+            "anchor_widget": None,
+            "override_redirect": None,
+            "last_clip": None,
+            "native_hover": False,
+        }
+
+        def _set_island_input_rect(rx: int, ry: int, rw: int, rh: int) -> None:
+            cw = max(1, int(rw))
+            ch = max(1, int(rh))
+            if session_type == "wayland":
+                try:
+                    if isl_surf and hasattr(isl_surf, "set_input_region"):
+                        rect = cairo.RectangleInt(int(rx), int(ry), cw, ch)
+                        isl_surf.set_input_region(cairo.Region(rect))
+                except Exception:
+                    pass
+                return
+            if x11 and xfixes and disp and isl_xid:
+                try:
+                    xrect = _XRectangle(int(rx), int(ry), cw, ch)
+                    reg = xfixes.XFixesCreateRegion(disp, ctypes.byref(xrect), 1)
+                    xfixes.XFixesSetWindowShapeRegion(disp, isl_xid, 2, 0, 0, reg)
+                    xfixes.XFixesDestroyRegion(disp, reg)
+                    x11.XFlush(disp)
+                except Exception:
+                    pass
+
+        def _clear_island_input_rect() -> None:
+            if session_type == "wayland":
+                try:
+                    w_cur = island_window.get_width() or 540
+                    h_cur = island_window.get_height() or 640
+                    apply_full_gdk_input_region(island_window, cairo, w_cur, h_cur)
+                except Exception:
+                    pass
+                return
+            if x11 and xfixes and disp and isl_xid:
+                clear_x11_input_shape(x11, xfixes, disp, isl_xid)
+
+        def _sync_island_override(want_override: bool) -> None:
+            if not (x11 and disp and isl_xid):
+                return
+            if island_ui_state["override_redirect"] == want_override:
+                return
+            was_visible = island_window.get_visible()
+            if was_visible:
+                island_window.set_visible(False)
+            try:
+                CWOverrideRedirect = 1 << 9
+                attrs = _XSetWinAttrsOverride()
+                attrs.override_redirect = 1 if want_override else 0
+                x11.XChangeWindowAttributes(disp, isl_xid, CWOverrideRedirect, ctypes.byref(attrs))
+                island_ui_state["override_redirect"] = want_override
+                set_island_override_redirect(want_override)
+            except Exception:
+                pass
+            if was_visible:
+                island_window.present()
+                apply_ewmh_skip_taskbar(x11, disp, root, isl_xid, below=False)
+                x11.XRaiseWindow(disp, isl_xid)
+                x11.XFlush(disp)
+
+        def _clamp_widget_pos(cx: int, cy: int, w: int, h: int, widget_style: Optional[str] = None) -> tuple:
             mon = primary_mon
             for m in monitors:
                 if m["x"] <= cx < m["x"] + m["w"]:
                     mon = m
                     break
-            pad_x = 12
-            pad_top = 34 if mon.get("primary") else 12
+            style = widget_style or island_ui_state["widget_style"]
+            pad_x = 0 if style == "top_island" else 12
+            pad_top = 0 if style == "top_island" else (34 if mon.get("primary") else 12)
             clamped_x = max(mon["x"] + pad_x, min(mon["x"] + mon["w"] - w - pad_x, cx))
             clamped_y = max(mon["y"] + pad_top, min(mon["y"] + mon["h"] - h - 12, cy))
             return clamped_x, clamped_y
@@ -810,32 +890,87 @@ def run_webkit_gtk_stage() -> None:
                 m["x"] <= rx < m["x"] + m["w"] and m["y"] <= ry < m["y"] + m["h"]
                 for m in monitors
             )
+            if widget_style == "top_island":
+                cur_shape = str(load_motion_settings().get("islandShape", "classic"))
+                legacy_def_x = primary_mon["x"] + max(0, (primary_mon["w"] - 360) // 2)
+                if rx < 0 or ry < 0 or not on_monitor or abs(rx - legacy_def_x) <= 24:
+                    rx = primary_mon["x"] + max(0, (primary_mon["w"] - w) // 2)
+                if cur_shape == "classic" and ry <= 34:
+                    ry = primary_mon["y"]
+                elif ry < 0 or not on_monitor:
+                    ry = primary_mon["y"] + (0 if cur_shape == "classic" else 8)
+                return _clamp_widget_pos(rx, ry, w, h, widget_style)
             if rx < 0 or ry < 0 or not on_monitor:
                 fb = get_default_widget_pos(widget_style)
                 rx, ry = int(fb["x"]), int(fb["y"])
-            return _clamp_widget_pos(rx, ry, w, h)
+            return _clamp_widget_pos(rx, ry, w, h, widget_style)
 
         saved_pos = load_widget_pos(init_widget)
         init_x, init_y = _sanitize_saved_widget_pos(saved_pos, init_w, init_h, init_widget)
+
+        if init_widget == "top_island":
+            _sync_island_override(True)
+            _set_island_input_rect(72, 0, 336, 48)
 
         if init_widget != "none":
             island_window.present()
         else:
             island_window.set_visible(False)
 
-        # Always register GTK resize & JS eval callbacks cleanly (works identically on Wayland & X11)
-        island_ui_state: Dict[str, Any] = {
-            "mode": "widget",
-            "widget_style": init_widget,
-            "anchor_pos": None,
-            "anchor_widget": None,
-        }
+        def on_island_clip_gtk(cx: int, cy: int, cw: int, ch: int, _cr: int) -> None:
+            def _apply_clip() -> bool:
+                if island_ui_state["widget_style"] == "top_island" and island_ui_state["mode"] != "settings":
+                    rx = max(0, int(cx) - 20)
+                    ry = max(0, int(cy))
+                    rw = min(480 - rx, int(cw) + 40)
+                    rh = min(350 - ry, int(ch) + 10)
+                    clip_key = (rx, ry, rw, rh)
+                    if clip_key != island_ui_state["last_clip"]:
+                        island_ui_state["last_clip"] = clip_key
+                        _set_island_input_rect(rx, ry, rw, rh)
+                return False
+
+            GLib.idle_add(_apply_clip)
+
+        register_island_clip_callback(on_island_clip_gtk)
 
         def on_island_resize_gtk(w: int, h: int):
             def _do_resize():
                 is_settings = (w == 540 and h == 640)
                 is_expanded = (w == 480 and h == 350)
-                cur_widget = str(load_motion_settings().get("nowPlayingWidget", "minimal_pill"))
+                cur_widget = str(load_motion_settings().get("nowPlayingWidget", "top_island"))
+                was_widget = island_ui_state["mode"] == "widget"
+
+                if cur_widget == "top_island" and not is_settings:
+                    island_ui_state["mode"] = "expanded" if is_expanded else "widget"
+                    island_ui_state["widget_style"] = cur_widget
+                    _sync_island_override(True)
+                    if not island_window.get_visible():
+                        island_window.set_visible(True)
+                        island_window.present()
+                    if island_window.get_width() != 480 or island_window.get_height() != 350:
+                        island_window.set_size_request(480, 350)
+                        island_window.set_default_size(480, 350)
+                        isl_web_view.set_size_request(480, 350)
+                        island_window.queue_resize()
+                        if isl_xid and disp and x11:
+                            x11.XResizeWindow(disp, isl_xid, 480, 350)
+                            x11.XFlush(disp)
+                        if island_ui_state["anchor_pos"] is not None:
+                            ax, ay = island_ui_state["anchor_pos"]
+                            island_ui_state["anchor_pos"] = None
+                            cx, cy = _clamp_widget_pos(ax, ay, 480, 350, cur_widget)
+                            set_island_pos(cx, cy)
+                    if is_expanded:
+                        island_ui_state["last_clip"] = (0, 0, 480, 344)
+                        _set_island_input_rect(0, 0, 480, 344)
+                    elif island_ui_state["last_clip"] is None:
+                        island_ui_state["last_clip"] = (72, 0, 336, 48)
+                        _set_island_input_rect(72, 0, 336, 48)
+                    if isl_xid and disp and x11:
+                        x11.XRaiseWindow(disp, isl_xid)
+                        x11.XFlush(disp)
+                    return False
 
                 if is_settings or is_expanded:
                     if not island_window.get_visible():
@@ -851,10 +986,15 @@ def run_webkit_gtk_stage() -> None:
                             island_ui_state["anchor_pos"] = (wp["x"], wp["y"])
                         island_ui_state["anchor_widget"] = island_ui_state["widget_style"]
                     island_ui_state["mode"] = "settings" if is_settings else "expanded"
+                    if is_settings:
+                        _sync_island_override(False)
+                        _clear_island_input_rect()
                 else:
                     was_modal = island_ui_state["mode"] != "widget"
                     prev_widget = island_ui_state["widget_style"]
                     island_ui_state["mode"] = "widget"
+                    _sync_island_override(False)
+                    _clear_island_input_rect()
 
                     if cur_widget == "none":
                         island_ui_state["anchor_pos"] = None
@@ -889,9 +1029,9 @@ def run_webkit_gtk_stage() -> None:
                             target = load_widget_pos(cur_widget)
                             clamped_x, clamped_y = _sanitize_saved_widget_pos(target, w, h, cur_widget)
                         elif was_modal and anchor_pos is not None:
-                            clamped_x, clamped_y = _clamp_widget_pos(anchor_pos[0], anchor_pos[1], w, h)
+                            clamped_x, clamped_y = _clamp_widget_pos(anchor_pos[0], anchor_pos[1], w, h, cur_widget)
                         elif live_pos:
-                            clamped_x, clamped_y = _clamp_widget_pos(live_pos[0], live_pos[1], w, h)
+                            clamped_x, clamped_y = _clamp_widget_pos(live_pos[0], live_pos[1], w, h, cur_widget)
                         else:
                             target = load_widget_pos(cur_widget)
                             clamped_x, clamped_y = _sanitize_saved_widget_pos(target, w, h, cur_widget)
@@ -899,8 +1039,14 @@ def run_webkit_gtk_stage() -> None:
                         set_island_pos(clamped_x, clamped_y)
                         x11.XRaiseWindow(disp, isl_xid)
                         x11.XFlush(disp)
+                    elif was_widget and island_ui_state["anchor_pos"] is not None:
+                        base_w, _base_h = get_widget_size(cur_widget)
+                        ax, ay = island_ui_state["anchor_pos"]
+                        centered_x = ax - (w - base_w) // 2
+                        clamped_x, clamped_y = _clamp_widget_pos(centered_x, ay, w, h, cur_widget)
+                        set_island_pos(clamped_x, clamped_y)
                     elif live_pos:
-                        clamped_x, clamped_y = _clamp_widget_pos(live_pos[0], live_pos[1], w, h)
+                        clamped_x, clamped_y = _clamp_widget_pos(live_pos[0], live_pos[1], w, h, cur_widget)
                         if clamped_x != live_pos[0] or clamped_y != live_pos[1]:
                             set_island_pos(clamped_x, clamped_y)
                 return False
@@ -1027,7 +1173,7 @@ def run_webkit_gtk_stage() -> None:
                     except Exception:
                         pass
 
-            cur_widget = str(settings.get("nowPlayingWidget", "minimal_pill"))
+            cur_widget = str(settings.get("nowPlayingWidget", "top_island"))
             if island_ui_state["mode"] == "widget":
                 if cur_widget == "none" or standby_active:
                     if cur_widget == "none":
@@ -1035,14 +1181,21 @@ def run_webkit_gtk_stage() -> None:
                     if island_window.get_visible():
                         island_window.set_visible(False)
                 else:
-                    if not island_window.get_visible():
-                        w, h = get_widget_size(cur_widget)
+                    style_changed = (cur_widget != island_ui_state["widget_style"])
+                    if not island_window.get_visible() or style_changed:
+                        w, h = (480, 350) if cur_widget == "top_island" else get_widget_size(cur_widget)
                         pos = load_widget_pos(cur_widget)
+                        _sync_island_override(cur_widget == "top_island")
+                        if cur_widget == "top_island":
+                            _set_island_input_rect(72, 0, 336, 48)
+                        else:
+                            _clear_island_input_rect()
                         island_window.set_size_request(w, h)
                         island_window.set_default_size(w, h)
                         isl_web_view.set_size_request(w, h)
-                        island_window.set_visible(True)
-                        island_window.present()
+                        if not island_window.get_visible():
+                            island_window.set_visible(True)
+                            island_window.present()
                         if isl_xid and disp and x11:
                             x11.XResizeWindow(disp, isl_xid, w, h)
                             cx, cy = _sanitize_saved_widget_pos(pos, w, h, cur_widget)
@@ -1294,7 +1447,7 @@ def run_webkit_gtk_stage() -> None:
                     bool(settings.get("stageModeEnabled", False)),
                     bool(settings.get("standbyModeEnabled", False)),
                     str(settings.get("standbyDesign", "cover")),
-                    str(settings.get("nowPlayingWidget", "minimal_pill")),
+                    str(settings.get("nowPlayingWidget", "top_island")),
                     settings.get("monitorSelection", "all"),
                     tuple(settings.get("enabledMonitors") or []),
                 )
@@ -1308,7 +1461,7 @@ def run_webkit_gtk_stage() -> None:
                     now - last_backdrop_ts >= 0.45
                     and not (m_obj and getattr(m_obj, "_is_dragging", False))
                     and str(settings.get("islandLook", "glass")) == "glass"
-                    and str(settings.get("nowPlayingWidget", "minimal_pill")) != "none"
+                    and str(settings.get("nowPlayingWidget", "top_island")) != "none"
                     and island_ui_state["mode"] != "settings"
                     and island_window.get_visible()
                 ):
@@ -1361,6 +1514,80 @@ def run_webkit_gtk_stage() -> None:
             return True
 
         GLib.timeout_add_seconds(3, maintain_layers)
+
+        if x11 and disp and isl_xid:
+            _hover_root_ret = ctypes.c_ulong()
+            _hover_child_ret = ctypes.c_ulong()
+            _hover_px = ctypes.c_int()
+            _hover_py = ctypes.c_int()
+            _hover_wx = ctypes.c_int()
+            _hover_wy = ctypes.c_int()
+            _hover_mask = ctypes.c_uint()
+            _hover_tx = ctypes.c_int()
+            _hover_ty = ctypes.c_int()
+            _hover_tchild = ctypes.c_ulong()
+
+            def _set_native_hover(inside: bool) -> None:
+                if island_ui_state["native_hover"] == inside:
+                    return
+                island_ui_state["native_hover"] = inside
+                js = f"window.__verseNativeHover && window.__verseNativeHover({'true' if inside else 'false'})"
+                try:
+                    isl_web_view.evaluate_javascript(js, -1, None, None, None, None, None)
+                except Exception:
+                    pass
+
+            def _poll_island_hover() -> bool:
+                if (
+                    not island_window.get_visible()
+                    or island_ui_state["widget_style"] != "top_island"
+                    or island_ui_state["mode"] == "settings"
+                ):
+                    _set_native_hover(False)
+                    return True
+                try:
+                    # Query hardware root pointer so GNOME Shell's y=0..31 top panel composite
+                    # overlay window never blocks or steals hover enter/leave from the notch.
+                    ok_ptr = x11.XQueryPointer(
+                        disp,
+                        root,
+                        ctypes.byref(_hover_root_ret),
+                        ctypes.byref(_hover_child_ret),
+                        ctypes.byref(_hover_px),
+                        ctypes.byref(_hover_py),
+                        ctypes.byref(_hover_wx),
+                        ctypes.byref(_hover_wy),
+                        ctypes.byref(_hover_mask),
+                    )
+                    ok_win = x11.XTranslateCoordinates(
+                        disp,
+                        ctypes.c_ulong(isl_xid),
+                        root,
+                        0,
+                        0,
+                        ctypes.byref(_hover_tx),
+                        ctypes.byref(_hover_ty),
+                        ctypes.byref(_hover_tchild),
+                    )
+                    if not ok_ptr or not ok_win:
+                        return True
+                    px = _hover_px.value
+                    py = _hover_py.value
+                    wx = _hover_tx.value
+                    wy = _hover_ty.value
+                    if island_ui_state["native_hover"] and (_hover_mask.value & 0x100):
+                        return True
+                    if island_ui_state["mode"] == "expanded":
+                        rx, ry, rw, rh = (0, 0, 480, 344)
+                    else:
+                        rx, ry, rw, rh = island_ui_state["last_clip"] or (64, 0, 352, 48)
+                    inside = (wx + rx <= px < wx + rx + rw) and (wy + ry <= py < wy + ry + rh)
+                    _set_native_hover(inside)
+                except Exception:
+                    pass
+                return True
+
+            GLib.timeout_add(45, _poll_island_hover)
 
     app.connect("activate", on_activate)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (app.quit(), False)[-1])

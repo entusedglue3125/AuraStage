@@ -1,0 +1,487 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      background: transparent;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+      overflow: hidden;
+    }
+
+    /* Phase A: Vertical FFT Ticks -> Horizontal Sequencer Bar */
+    .s3-fft-bar {
+      position: absolute;
+      left: 310px;
+      right: 310px;
+      top: 465px;
+      height: 120px;
+      border-radius: 22px;
+      background: linear-gradient(90deg, rgba(0, 240, 255, 0.12), rgba(139, 92, 246, 0.14), rgba(0, 240, 255, 0.12));
+      box-shadow: inset 0 0 0 1.5px rgba(0, 240, 255, 0.44);
+      padding: 0 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 20;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .s3-tick {
+      flex: 1;
+      height: 68px;
+      border-radius: 4px;
+      background: #00f0ff;
+      will-change: transform, opacity;
+    }
+    .s3-tick.v {
+      background: #8b5cf6;
+    }
+    .s3-tick.w {
+      background: #ffffff;
+    }
+
+    /* Header: Sync every word. */
+    .s3-title {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 132px;
+      text-align: center;
+      font-size: 92px;
+      font-weight: 600;
+      letter-spacing: -0.045em;
+      color: #ffffff;
+      opacity: 0;
+      z-index: 24;
+      will-change: transform, opacity;
+    }
+
+    /* 3 Stacked Waveform & Node-Graph Strips */
+    .s3-tracks {
+      position: absolute;
+      left: 310px;
+      right: 310px;
+      top: 300px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      z-index: 22;
+    }
+    .s3-strip {
+      position: relative;
+      height: 142px;
+      border-radius: 20px;
+      background: rgba(14, 15, 22, 0.92);
+      padding: 18px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      opacity: 0;
+      box-shadow:
+        0 18px 50px rgba(0, 0, 0, 0.72),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+      will-change: transform, opacity;
+    }
+    .s3-strip.cyan {
+      box-shadow:
+        0 18px 50px rgba(0, 240, 255, 0.12),
+        inset 0 0 0 1.5px rgba(0, 240, 255, 0.42);
+    }
+    .s3-strip.violet {
+      box-shadow:
+        0 18px 50px rgba(139, 92, 246, 0.14),
+        inset 0 0 0 1.5px rgba(139, 92, 246, 0.46);
+    }
+    .s3-strip-meta {
+      width: 240px;
+      flex-shrink: 0;
+    }
+    .s3-strip-tag {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      margin-bottom: 6px;
+    }
+    .s3-strip-tag.c { color: #00f0ff; }
+    .s3-strip-tag.v { color: #c4b5fd; }
+    .s3-strip-tag.w { color: #ffffff; }
+    .s3-strip-name {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+    }
+    .s3-wave-bars {
+      flex: 1;
+      height: 82px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: 28px;
+    }
+    .s3-bar {
+      flex: 1;
+      height: 76px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #00f0ff 0%, #8b5cf6 100%);
+      transform-origin: 50% 50%;
+      will-change: transform;
+    }
+    .s3-node-svg {
+      flex: 1;
+      height: 86px;
+      margin-left: 28px;
+    }
+    .s3-word-pills {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-left: 28px;
+    }
+    .s3-wp {
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 28px;
+      font-weight: 600;
+      background: #171925;
+      color: #ffffff;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+    }
+    .s3-wp.active {
+      background: #00f0ff;
+      color: #000000;
+    }
+
+    /* Phase B: Ghost Nudge + Inline Pill Expansion + Zoom-Through */
+    .s3-inline-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      opacity: 0;
+    }
+    .s3-inline-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+    }
+    .s3-w {
+      font-size: 112px;
+      font-weight: 600;
+      letter-spacing: -0.045em;
+      color: #ffffff;
+      will-change: transform, opacity;
+    }
+    .s3-pill-slot {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      will-change: transform, opacity;
+    }
+    .s3-word-every {
+      font-size: 112px;
+      font-weight: 600;
+      letter-spacing: -0.045em;
+      color: #ffffff;
+    }
+    .s3-inline-capsule {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 1920px;
+      height: 1080px;
+      margin-left: -960px;
+      margin-top: -540px;
+      overflow: hidden;
+      opacity: 0;
+      clip-path: inset(410px 760px 410px 760px round 130px);
+      box-shadow: inset 0 0 0 3px #00f0ff;
+      will-change: transform, opacity, clip-path;
+      z-index: 35;
+    }
+    .s3-inline-capsule video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-3-beat2" data-width="1920" data-height="1080">
+    <!-- Vertical FFT Ticks -> Horizontal Sequencer -->
+    <div id="s3-fft-bar" class="s3-fft-bar">
+      <div class="s3-tick"></div><div class="s3-tick v"></div><div class="s3-tick w"></div>
+      <div class="s3-tick"></div><div class="s3-tick v"></div><div class="s3-tick"></div>
+      <div class="s3-tick w"></div><div class="s3-tick v"></div><div class="s3-tick"></div>
+      <div class="s3-tick"></div><div class="s3-tick v"></div><div class="s3-tick w"></div>
+      <div class="s3-tick"></div><div class="s3-tick v"></div><div class="s3-tick"></div>
+      <div class="s3-tick w"></div><div class="s3-tick v"></div><div class="s3-tick"></div>
+      <div class="s3-tick"></div><div class="s3-tick v"></div><div class="s3-tick w"></div>
+      <div class="s3-tick"></div><div class="s3-tick v"></div><div class="s3-tick"></div>
+    </div>
+
+    <!-- Header -->
+    <h2 id="s3-title" class="s3-title">Sync every word.</h2>
+
+    <!-- 3 Stacked Waveform / Node-Graph Strips -->
+    <div id="s3-tracks" class="s3-tracks">
+      <div id="s3-strip-1" class="s3-strip cyan">
+        <div class="s3-strip-meta">
+          <div class="s3-strip-tag c" data-layout-ignore="true">CH 01 // 2048-PT FFT</div>
+          <div class="s3-strip-name">Sub &amp; Bass Energy</div>
+        </div>
+        <div id="s3-fft-bars" class="s3-wave-bars"></div>
+      </div>
+
+      <div id="s3-strip-2" class="s3-strip violet">
+        <div class="s3-strip-meta">
+          <div class="s3-strip-tag v" data-layout-ignore="true">CH 02 // NODE GRAPH</div>
+          <div class="s3-strip-name">Harmonic Contour</div>
+        </div>
+        <svg class="s3-node-svg" viewBox="0 0 860 86" fill="none">
+          <path
+            id="s3-bezier-path"
+            d="M10 62 C 110 12, 190 74, 290 36 C 390 4, 470 72, 570 28 C 670 6, 750 62, 850 32"
+            stroke="#8B5CF6"
+            stroke-width="3.5"
+            stroke-linecap="round"
+          />
+          <circle cx="145" cy="40" r="6" fill="#00F0FF" />
+          <circle cx="345" cy="26" r="6" fill="#FFFFFF" />
+          <circle cx="570" cy="28" r="6" fill="#00F0FF" />
+          <circle cx="770" cy="44" r="6" fill="#A78BFA" />
+          <circle id="s3-playnode" cx="430" cy="34" r="9" fill="#00F0FF" />
+        </svg>
+      </div>
+
+      <div id="s3-strip-3" class="s3-strip">
+        <div class="s3-strip-meta">
+          <div class="s3-strip-tag w" data-layout-ignore="true">CH 03 // WORD LOCK</div>
+          <div class="s3-strip-name">Phrase Timeline</div>
+        </div>
+        <div class="s3-word-pills">
+          <span class="s3-wp">Infinite</span>
+          <span class="s3-wp">horizon</span>
+          <span class="s3-wp">glows,</span>
+          <span class="s3-wp active">everywhere</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ghost Nudge -> Inline Capsule Expand & Zoom -->
+    <div id="s3-inline-stage" class="s3-inline-stage">
+      <div class="s3-inline-row">
+        <span id="s3-iw-sync" class="s3-w">Sync</span>
+        <span id="s3-iw-slot" class="s3-pill-slot">
+          <span id="s3-iw-every" class="s3-word-every">every</span>
+        </span>
+        <span id="s3-iw-word" class="s3-w">word.</span>
+      </div>
+    </div>
+
+    <div id="s3-capsule" class="s3-inline-capsule">
+      <video id="s3-vid-branches" src="assets/clips/clip-branches.mp4" data-start="1.40" data-duration="3.30" muted playsinline preload="auto"></video>
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const scope = document.currentScript.parentElement;
+    const tl = gsap.timeline({ paused: true });
+
+    const fftBar = scope.querySelector("#s3-fft-bar");
+    const ticks = scope.querySelectorAll(".s3-tick");
+    const title = scope.querySelector("#s3-title");
+    const tracks = scope.querySelector("#s3-tracks");
+    const strip1 = scope.querySelector("#s3-strip-1");
+    const strip2 = scope.querySelector("#s3-strip-2");
+    const strip3 = scope.querySelector("#s3-strip-3");
+    const waveHost = scope.querySelector("#s3-fft-bars");
+    const playNode = scope.querySelector("#s3-playnode");
+    const inlineStage = scope.querySelector("#s3-inline-stage");
+    const iwSync = scope.querySelector("#s3-iw-sync");
+    const iwEvery = scope.querySelector("#s3-iw-every");
+    const iwWord = scope.querySelector("#s3-iw-word");
+    const capsule = scope.querySelector("#s3-capsule");
+
+    // Populate 32 responsive FFT wave bars
+    const waveBars = [];
+    for (let i = 0; i < 32; i++) {
+      const b = document.createElement("div");
+      b.className = "s3-bar";
+      waveHost.appendChild(b);
+      waveBars.push(b);
+    }
+
+    // 0.04s -> 1.22s (7.16s -> 8.34s abs #172 -> #200): Vertical ticks -> wide horizontal Cyan/Violet Sequencer Bar
+    // Stays live through #188..#200 (7.83s..8.34s) seamlessly handing off as Strip 1 lands at 8.33s!
+    tl.fromTo(
+      fftBar,
+      { opacity: 0, scaleX: 0.08, y: 0 },
+      { opacity: 1, scaleX: 0.22, duration: 0.24, ease: "expo.out" },
+      0.04,
+    );
+    ticks.forEach((tk, idx) => {
+      tl.fromTo(
+        tk,
+        { scaleY: 0.2 },
+        { scaleY: 0.45 + ((idx * 17) % 7) * 0.14, duration: 0.28, ease: "power3.out" },
+        0.08 + idx * 0.012,
+      );
+    });
+    tl.to(
+      fftBar,
+      { scaleX: 1.0, y: -120, duration: 0.34, ease: "expo.out", immediateRender: false },
+      0.66,
+    );
+    tl.to(
+      fftBar,
+      { opacity: 0, scale: 0.96, duration: 0.16, ease: "power2.in", immediateRender: false },
+      1.12,
+    );
+
+    // 0.72s (7.84s abs): "Sync every word." crisp header with brief cyan glow -> #FFFFFF
+    tl.fromTo(
+      title,
+      { opacity: 0, y: 22, color: "#00F0FF", textShadow: "0 0 26px rgba(0,240,255,0.65)" },
+      { opacity: 1, y: 0, duration: 0.22, ease: "expo.out", immediateRender: false },
+      0.72,
+    );
+    tl.to(
+      title,
+      { color: "#FFFFFF", textShadow: "0 0 0px rgba(0,0,0,0)", duration: 0.2, ease: "power2.out", immediateRender: false },
+      0.94,
+    );
+
+    // 1.21s, 1.67s, 2.09s (8.33s, 8.79s, 9.21s abs #200, #211, #221): 3 stacked strips drop
+    [
+      { el: strip1, at: 1.21 },
+      { el: strip2, at: 1.67 },
+      { el: strip3, at: 2.09 },
+    ].forEach(({ el, at }) => {
+      tl.fromTo(
+        el,
+        { opacity: 0, y: -32, scale: 0.96 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.26, ease: "expo.out", immediateRender: false },
+        at,
+      );
+    });
+
+    // Dynamic audio-driven FFT bars & Bezier playhead node during 1.2s -> 2.55s
+    tl.to(
+      {},
+      {
+        duration: 4.7,
+        ease: "none",
+        onUpdate: function () {
+          const t = tl.time();
+          const live = window.__VERSE_LIVE || { bass: 0.6, rms: 0.5 };
+          waveBars.forEach((b, i) => {
+            const p = Math.sin(t * 9.5 + i * 0.45) * 0.34 + 0.52;
+            const sy = Math.min(1, Math.max(0.14, p * (0.55 + live.bass * 0.65)));
+            b.style.transform = `scaleY(${sy.toFixed(3)})`;
+          });
+          if (playNode) {
+            const u = (t - 1.5) * 280;
+            const nx = Math.min(840, Math.max(20, u));
+            const ny = 34 + Math.sin(t * 7.2) * 18;
+            playNode.setAttribute("cx", nx.toFixed(1));
+            playNode.setAttribute("cy", ny.toFixed(1));
+          }
+        },
+      },
+      0,
+    );
+
+    // 2.55s (9.67s abs #232): Stacked strips & header exit -> 2.60s Ghost Nudge stage (#233 -> #257)
+    tl.to(
+      [title, tracks],
+      { opacity: 0, y: -28, duration: 0.12, ease: "power2.in", immediateRender: false },
+      2.46,
+    );
+
+    tl.set(inlineStage, { opacity: 1 }, 2.60);
+    tl.fromTo(
+      iwSync,
+      { y: 24, opacity: 0.38, color: "#8B5CF6" },
+      { y: 0, opacity: 1, duration: 0.3, ease: "power3.out", immediateRender: false },
+      2.60,
+    );
+    tl.fromTo(
+      iwEvery,
+      { y: 28, opacity: 0.32, color: "#00F0FF" },
+      { y: 0, opacity: 1, duration: 0.34, ease: "power3.out", immediateRender: false },
+      2.76,
+    );
+    tl.fromTo(
+      iwWord,
+      { y: 18, opacity: 0.56, color: "#8B5CF6" },
+      { y: 0, opacity: 1, duration: 0.3, ease: "power3.out", immediateRender: false },
+      2.92,
+    );
+
+    // Snap crisp #FFFFFF before inline expansion at 3.55s (10.67s abs #256)
+    tl.to(
+      [iwSync, iwEvery, iwWord],
+      { color: "#FFFFFF", duration: 0.16, ease: "power2.out", immediateRender: false },
+      3.46,
+    );
+
+    // 3.67s -> 4.30s (10.79s -> 11.42s abs #259 -> #275):
+    // Center inline pill expands cleanly via clipPath, pushing Sync & word. off screen!
+    tl.to(
+      iwEvery,
+      { opacity: 0, scale: 0.85, duration: 0.12, ease: "power2.in", immediateRender: false },
+      3.66,
+    );
+    tl.set(capsule, { opacity: 1 }, 3.67);
+    tl.fromTo(
+      capsule,
+      { clipPath: "inset(420px 830px 420px 830px round 120px)", scale: 0.94 },
+      {
+        clipPath: "inset(360px 440px 360px 440px round 160px)",
+        scale: 1,
+        duration: 0.56,
+        ease: "expo.inOut",
+        immediateRender: false,
+      },
+      3.68,
+    );
+    tl.to(
+      iwSync,
+      { x: -640, opacity: 0, duration: 0.52, ease: "expo.inOut", immediateRender: false },
+      3.70,
+    );
+    tl.to(
+      iwWord,
+      { x: 640, opacity: 0, duration: 0.52, ease: "expo.inOut", immediateRender: false },
+      3.70,
+    );
+
+    // 4.32s -> 4.70s (11.44s -> 11.82s abs #276 -> #283): Fullscreen clipPath zoom-through!
+    tl.to(
+      capsule,
+      {
+        clipPath: "inset(0px 0px 0px 0px round 0px)",
+        scale: 1.04,
+        duration: 0.36,
+        ease: "expo.inOut",
+        immediateRender: false,
+      },
+      4.32,
+    );
+
+    window.__timelines["scene-3-beat2"] = tl;
+    tl.seek(0);
+  </script>
+</template>

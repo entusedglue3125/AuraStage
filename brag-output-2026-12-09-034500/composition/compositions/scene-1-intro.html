@@ -1,0 +1,266 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      background: #000000;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+      overflow: hidden;
+      perspective: 1400px;
+    }
+    .s1-opener {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+    }
+    .s1-headline {
+      display: inline-flex;
+      align-items: baseline;
+      font-size: 118px;
+      font-weight: 600;
+      letter-spacing: -0.045em;
+      line-height: 1;
+      color: #ffffff;
+      user-select: none;
+    }
+    .s1-ch {
+      display: inline-block;
+      will-change: transform, opacity;
+      transform-origin: 50% 60%;
+    }
+    .s1-space {
+      display: inline-block;
+      width: 0.3em;
+    }
+    .s1-mosaic {
+      position: absolute;
+      inset: 44px 56px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 24px;
+      z-index: 15;
+      opacity: 0;
+      transform-origin: 50% 50%;
+    }
+    .s1-tile {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #09090d;
+      box-shadow:
+        0 20px 60px rgba(0, 0, 0, 0.72),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+      will-change: transform, opacity;
+    }
+    .s1-tile.accent-cyan {
+      box-shadow:
+        0 20px 64px rgba(0, 240, 255, 0.12),
+        inset 0 0 0 1.5px rgba(0, 240, 255, 0.34);
+    }
+    .s1-tile.accent-violet {
+      box-shadow:
+        0 20px 64px rgba(139, 92, 246, 0.14),
+        inset 0 0 0 1.5px rgba(139, 92, 246, 0.36);
+    }
+    .s1-tile video,
+    .s1-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-1-intro" data-width="1920" data-height="1080">
+    <!-- Opener Kinetic Morph -->
+    <div id="s1-opener" class="s1-opener">
+      <h1 class="s1-headline" aria-label="Meet Verse.">
+        <span class="s1-ch" data-final="M">M</span>
+        <span class="s1-ch" data-final="e">e</span>
+        <span class="s1-ch" data-final="e">e</span>
+        <span class="s1-ch" data-final="t">t</span>
+        <span class="s1-space"></span>
+        <span class="s1-ch" data-final="V">V</span>
+        <span class="s1-ch" data-final="e">e</span>
+        <span class="s1-ch" data-final="r">r</span>
+        <span class="s1-ch" data-final="s">s</span>
+        <span class="s1-ch" data-final="e">e</span>
+        <span class="s1-ch" data-final=".">.</span>
+      </h1>
+    </div>
+
+    <!-- 6-Screen Mosaic Z-Burst -->
+    <div id="s1-mosaic" class="s1-mosaic" data-layout-allow-overflow="true">
+      <div class="s1-tile accent-cyan" data-dir="-1,-1" data-layout-allow-overflow="true">
+        <video id="s1-vid-visual" src="assets/clips/clip-visual-color.mp4" data-start="0" data-duration="3.35" muted playsinline preload="auto"></video>
+      </div>
+      <div class="s1-tile" data-dir="0,-1" data-layout-allow-overflow="true">
+        <video id="s1-vid-code" src="assets/clips/clip-codestyle.mp4" data-start="0" data-duration="3.35" muted playsinline preload="auto"></video>
+      </div>
+      <div class="s1-tile accent-violet" data-dir="1,-1" data-layout-allow-overflow="true">
+        <img id="s1-img-studio" src="assets/screenshots/studio_preview.png" alt="Verse Studio UI" />
+      </div>
+      <div class="s1-tile accent-violet" data-dir="-1,1" data-layout-allow-overflow="true">
+        <video id="s1-vid-branches" src="assets/clips/clip-branches.mp4" data-start="0" data-duration="3.30" muted playsinline preload="auto"></video>
+      </div>
+      <div class="s1-tile" data-dir="0,1" data-layout-allow-overflow="true">
+        <video id="s1-vid-messages" src="assets/clips/clip-messages.mp4" data-start="0" data-duration="3.35" muted playsinline preload="auto"></video>
+      </div>
+      <div class="s1-tile accent-cyan" data-dir="1,1" data-layout-allow-overflow="true">
+        <video id="s1-vid-cosmos" src="assets/clips/clip-cosmos.mp4" data-start="0" data-duration="3.35" muted playsinline preload="auto"></video>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const scope = document.currentScript.parentElement;
+    const tl = gsap.timeline({ paused: true });
+
+    const chars = scope.querySelectorAll(".s1-ch");
+    const opener = scope.querySelector("#s1-opener");
+    const mosaic = scope.querySelector("#s1-mosaic");
+    const tiles = scope.querySelectorAll(".s1-tile");
+    const GLYPHS = ["◈", "♪", "◆", "✦", "◉", "♫"];
+
+    // Ref 0.13s -> 0.83s (#3 -> #20): Left-to-right kinetic cyan/violet morph settling sharp #FFFFFF
+    // Start visible on frame 0 with subtle cyan/violet glyphs so frame 0 isn't empty black
+    gsap.set(chars, { opacity: 0.56, scale: 0.82, y: 8 });
+    chars.forEach((ch, idx) => {
+      const start = 0.11 + idx * 0.046;
+      const isCyan = idx % 2 === 0;
+      const accentHex = isCyan ? "#00F0FF" : "#8B5CF6";
+      const glow = isCyan
+        ? "0 0 28px rgba(0, 240, 255, 0.75)"
+        : "0 0 28px rgba(139, 92, 246, 0.78)";
+
+      tl.to(
+        ch,
+        {
+          opacity: 1,
+          scale: 1.06,
+          y: 0,
+          color: accentHex,
+          textShadow: glow,
+          duration: 0.13,
+          ease: "back.out(1.7)",
+        },
+        start,
+      );
+      tl.to(
+        ch,
+        {
+          scale: 1.0,
+          color: "#FFFFFF",
+          textShadow: "0 0 0px rgba(0, 0, 0, 0)",
+          duration: 0.16,
+          ease: "power3.out",
+        },
+        start + 0.13,
+      );
+    });
+
+    // Brief glyph swap during morph window (0.00s..0.72s)
+    tl.to(
+      {},
+      {
+        duration: 3.35,
+        ease: "none",
+        onUpdate: function () {
+          const t = tl.time();
+          const tick = Math.floor(t * 24);
+          chars.forEach((ch, idx) => {
+            const enterAt = 0.11 + idx * 0.046;
+            const settleAt = enterAt + 0.15;
+            if (t < settleAt) {
+              ch.textContent = GLYPHS[(tick + idx) % GLYPHS.length];
+            } else {
+              ch.textContent = ch.dataset.final;
+            }
+          });
+        },
+      },
+      0,
+    );
+
+    // Ref 1.50s (#36 -> #37): Clean exit into 6-screen Z-burst at 1.54s
+    tl.to(
+      opener,
+      {
+        opacity: 0,
+        scale: 0.88,
+        duration: 0.08,
+        ease: "power2.in",
+        immediateRender: false,
+      },
+      1.48,
+    );
+
+    // Clustered center -> full 3x2 mosaic burst (1.54s -> 1.76s, ~220ms expo.out)
+    tl.set(mosaic, { scale: 0.08, opacity: 0 }, 1.50);
+    tl.to(
+      mosaic,
+      {
+        scale: 1.0,
+        opacity: 1,
+        duration: 0.22,
+        ease: "expo.out",
+        immediateRender: false,
+      },
+      1.54,
+    );
+    tl.fromTo(
+      tiles,
+      { scale: 0.72, opacity: 0 },
+      {
+        scale: 1.0,
+        opacity: 1,
+        duration: 0.22,
+        stagger: { amount: 0.05, from: "center" },
+        ease: "expo.out",
+        immediateRender: false,
+      },
+      1.54,
+    );
+
+    // Slow gentle outward drift (1.76s -> 3.21s, #42 -> #77)
+    tl.to(
+      mosaic,
+      {
+        scale: 1.045,
+        duration: 1.44,
+        ease: "none",
+        immediateRender: false,
+      },
+      1.76,
+    );
+
+    // Rapid radial whip-out exit (3.22s -> 3.35s, #78 -> #80)
+    tiles.forEach((tile) => {
+      const [dx, dy] = tile.dataset.dir.split(",").map(Number);
+      tl.to(
+        tile,
+        {
+          x: dx * 720,
+          y: dy * 480,
+          scale: 1.28,
+          opacity: 0,
+          duration: 0.13,
+          ease: "expo.in",
+          immediateRender: false,
+        },
+        3.22,
+      );
+    });
+
+    window.__timelines["scene-1-intro"] = tl;
+    tl.seek(0);
+  </script>
+</template>

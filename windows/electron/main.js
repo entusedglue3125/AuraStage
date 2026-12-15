@@ -161,7 +161,7 @@ let isQuitting = false;
 let playbackPlaying = false;
 let screenLocked = false;
 let awakeBlockerId = null;
-let currentWidgetStyle = 'minimal_pill';
+let currentWidgetStyle = 'top_island';
 let currentIslandMode = 'compact';
 let islandDesiredVisible = true;
 let activeDragInterval = null;
@@ -373,7 +373,7 @@ function syncOverlays() {
   const standbyActive = Boolean(s.standbyModeEnabled) && !screenLocked;
 
   // 1. Island Window visibility & style size
-  const nextStyle = String(s.nowPlayingWidget || 'minimal_pill');
+  const nextStyle = String(s.nowPlayingWidget || 'top_island');
   if (islandWin && !islandWin.isDestroyed()) {
     if (nextStyle !== currentWidgetStyle && !['none', 'off', ''].includes(nextStyle)) {
       currentWidgetStyle = nextStyle;
@@ -544,9 +544,9 @@ function buildTrayMenu() {
   }
 
   const widgets = [
+    ['top_island', 'Dynamic Island'],
     ['minimal_pill', 'Minimal Pill'],
     ['vinyl_corner', 'Vinyl Corner'],
-    ['top_island', 'Floating Island'],
     ['none', 'None (Hidden)'],
   ];
 
@@ -849,6 +849,7 @@ app.whenReady().then(async () => {
           if (tw <= 0 || th <= 0) return;
           const [cw, ch] = getWidgetSize(currentWidgetStyle);
           const isCompactSize = tw === cw && th === ch;
+          const wasCompact = currentIslandMode === 'compact';
           if (tw === 540 && th === 640) {
             currentIslandMode = 'settings';
           } else if (tw === 480 && th === 350) {
@@ -857,7 +858,10 @@ app.whenReady().then(async () => {
             currentIslandMode = 'compact';
           }
           const b = islandWin.getBounds();
-          const anchor = isCompactSize ? bridge.loadWidgetPos(currentWidgetStyle) : { x: b.x, y: b.y };
+          let anchor = isCompactSize ? bridge.loadWidgetPos(currentWidgetStyle) : { x: b.x, y: b.y };
+          if (!isCompactSize && wasCompact) {
+            anchor = { x: b.x - Math.round((tw - b.width) / 2), y: b.y };
+          }
           const target = clampIslandBounds(anchor.x, anchor.y, tw, th);
           if (b.x === target.x && b.y === target.y && b.width === target.width && b.height === target.height) {
             if (islandDesiredVisible && !islandWin.isVisible()) islandWin.showInactive();
@@ -880,13 +884,17 @@ app.whenReady().then(async () => {
           }
         },
         onSetIslandMode: mode => {
+          const wasCompact = currentIslandMode === 'compact';
           currentIslandMode = mode === 'settings' || mode === 'expanded' ? mode : 'compact';
           const dims =
             mode === 'settings' ? [540, 640] : mode === 'expanded' ? [480, 350] : getWidgetSize(currentWidgetStyle);
           if (islandWin && !islandWin.isDestroyed()) {
             const b = islandWin.getBounds();
-            const anchor =
+            let anchor =
               currentIslandMode === 'compact' ? bridge.loadWidgetPos(currentWidgetStyle) : { x: b.x, y: b.y };
+            if (currentIslandMode !== 'compact' && wasCompact) {
+              anchor = { x: b.x - Math.round((dims[0] - b.width) / 2), y: b.y };
+            }
             setIslandBounds(anchor.x, anchor.y, dims[0], dims[1]);
           }
           evalAllWindows(`window.setIslandMode && window.setIslandMode(${JSON.stringify(mode)});`);
@@ -932,7 +940,7 @@ app.whenReady().then(async () => {
     const startInBackground = process.argv.includes('--background') || process.argv.includes('--minimized');
     const iconPath = resolveIconPath();
     const initSettings = bridge.loadMotionSettings();
-    currentWidgetStyle = String(initSettings.nowPlayingWidget || 'minimal_pill');
+    currentWidgetStyle = String(initSettings.nowPlayingWidget || 'top_island');
     const [ww, wh] = getWidgetSize(currentWidgetStyle);
     const savedPos = bridge.loadWidgetPos(currentWidgetStyle);
     const islBounds = clampIslandBounds(savedPos.x, savedPos.y, ww, wh);

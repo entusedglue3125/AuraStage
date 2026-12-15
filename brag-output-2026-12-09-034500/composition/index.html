@@ -1,0 +1,298 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"color-ground","type":"color","label":"Background","default":"#000000"},
+    {"id":"color-ink","type":"color","label":"Ink","default":"#FFFFFF"},
+    {"id":"color-cyan","type":"color","label":"Electric Cyan","default":"#00F0FF"},
+    {"id":"color-violet","type":"color","label":"Violet","default":"#8B5CF6"},
+    {"id":"font-display","type":"string","label":"Display Font","default":"Inter"}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>Verse — Launch Promo (20s)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <script src="assets/audio-reactive.js"></script>
+    <style>
+      :root {
+        --color-ground: #000000;
+        --color-ink: #ffffff;
+        --color-cyan: #00f0ff;
+        --color-violet: #8b5cf6;
+        --font-display: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-mono: "JetBrains Mono", monospace;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--color-ground);
+        color: var(--color-ink);
+        font-family: var(--font-display);
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--color-ground);
+      }
+      #ambient-cyan {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 1120px;
+        height: 760px;
+        margin-left: -560px;
+        margin-top: -380px;
+        border-radius: 50%;
+        background: radial-gradient(
+          ellipse at center,
+          rgba(0, 240, 255, 0.14) 0%,
+          rgba(139, 92, 246, 0.08) 42%,
+          transparent 72%
+        );
+        pointer-events: none;
+        opacity: 0.04;
+        z-index: 1;
+      }
+      .scene-host {
+        position: absolute;
+        inset: 0;
+        width: 1920px;
+        height: 1080px;
+        z-index: 10;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="20"
+      data-fps="60"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div id="ambient-cyan" data-layout-ignore="true"></div>
+
+      <!-- Scene 1: Opener Glyph Morph + 6-Screen Mosaic Z-Burst (0.00s - 3.35s) -->
+      <div
+        id="scene-1-intro"
+        class="scene-host"
+        data-composition-id="scene-1-intro"
+        data-composition-src="compositions/scene-1-intro.html"
+        data-start="0"
+        data-duration="3.35"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Scene 2: Beat 1 "Feel live." + Hero UI + Engine Dock + Dial Wipe (3.35s - 7.12s) -->
+      <div
+        id="scene-2-beat1"
+        class="scene-host"
+        data-composition-id="scene-2-beat1"
+        data-composition-src="compositions/scene-2-beat1.html"
+        data-start="3.35"
+        data-duration="3.77"
+        data-track-index="2"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Scene 3: Beat 2 "Sync every word." + FFT Waveforms + Inline Zoom (7.12s - 11.82s) -->
+      <div
+        id="scene-3-beat2"
+        class="scene-host"
+        data-composition-id="scene-3-beat2"
+        data-composition-src="compositions/scene-3-beat2.html"
+        data-start="7.12"
+        data-duration="4.70"
+        data-track-index="3"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Scene 4: Beat 3 "Ship native." + 8-Handle Boxes + Interactive Preview + Pad Beats (11.82s - 17.40s) -->
+      <div
+        id="scene-4-beat3"
+        class="scene-host"
+        data-composition-id="scene-4-beat3"
+        data-composition-src="compositions/scene-4-beat3.html"
+        data-start="11.82"
+        data-duration="5.58"
+        data-track-index="4"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Scene 5: Outro "Verse / WHERE MUSIC SPEAKS IN WORDS." (17.40s - 20.00s) -->
+      <div
+        id="scene-5-outro"
+        class="scene-host"
+        data-composition-id="scene-5-outro"
+        data-composition-src="compositions/scene-5-outro.html"
+        data-start="17.40"
+        data-duration="2.60"
+        data-track-index="5"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Soundtrack & Sub-Beat Micro SFX -->
+      <audio
+        id="bg-music"
+        src="assets/music/drop-beat.mp3"
+        data-start="0"
+        data-duration="20"
+        data-media-start="26.084"
+        data-track-index="10"
+        data-track-kind="audio"
+        data-volume="0.74"
+        data-fade-in="0.08"
+        data-fade-out="0.65"
+      ></audio>
+
+      <audio
+        id="sfx-morph"
+        src="assets/sfx/click_003.ogg"
+        data-start="0.12"
+        data-duration="0.01"
+        data-track-index="11"
+        data-track-kind="audio"
+        data-volume="0.20"
+      ></audio>
+      <audio
+        id="sfx-burst"
+        src="assets/sfx/drop_002.ogg"
+        data-start="1.52"
+        data-duration="0.19"
+        data-track-index="12"
+        data-track-kind="audio"
+        data-volume="0.26"
+      ></audio>
+      <audio
+        id="sfx-push"
+        src="assets/sfx/switch_002.ogg"
+        data-start="3.94"
+        data-duration="0.35"
+        data-track-index="13"
+        data-track-kind="audio"
+        data-volume="0.22"
+      ></audio>
+      <audio
+        id="sfx-dock"
+        src="assets/sfx/switch_006.ogg"
+        data-start="5.69"
+        data-duration="0.35"
+        data-track-index="14"
+        data-track-kind="audio"
+        data-volume="0.24"
+      ></audio>
+      <audio
+        id="sfx-dial"
+        src="assets/sfx/bong_001.ogg"
+        data-start="6.98"
+        data-duration="0.13"
+        data-track-index="15"
+        data-track-kind="audio"
+        data-volume="0.22"
+      ></audio>
+      <audio
+        id="sfx-inline"
+        src="assets/sfx/switch_002.ogg"
+        data-start="10.76"
+        data-duration="0.35"
+        data-track-index="16"
+        data-track-kind="audio"
+        data-volume="0.22"
+      ></audio>
+      <audio
+        id="sfx-ship"
+        src="assets/sfx/drop_002.ogg"
+        data-start="11.81"
+        data-duration="0.19"
+        data-track-index="17"
+        data-track-kind="audio"
+        data-volume="0.26"
+      ></audio>
+      <audio
+        id="sfx-pad"
+        src="assets/sfx/click_001.ogg"
+        data-start="16.10"
+        data-duration="0.10"
+        data-track-index="18"
+        data-track-kind="audio"
+        data-volume="0.20"
+      ></audio>
+      <audio
+        id="sfx-outro"
+        src="assets/sfx/bong_001.ogg"
+        data-start="17.40"
+        data-duration="0.13"
+        data-track-index="19"
+        data-track-kind="audio"
+        data-volume="0.26"
+      ></audio>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const audio = window.__VERSE_AUDIO || { rms: [0.3], bass: [0.2], fps: 60 };
+      const ambientEl = document.getElementById("ambient-cyan");
+      const tl = gsap.timeline({ paused: true });
+
+      function sampleCurve(arr, sec) {
+        if (!arr || !arr.length) return 0.2;
+        const idx = Math.min(arr.length - 1, Math.max(0, Math.floor(sec * (audio.fps || 60))));
+        return arr[idx] ?? 0.2;
+      }
+
+      tl.to(
+        {},
+        {
+          duration: 20,
+          ease: "none",
+          onUpdate: function () {
+            const t = tl.time();
+            const bass = sampleCurve(audio.bass, t);
+            const rms = sampleCurve(audio.rms, t);
+            window.__VERSE_LIVE = { t, bass, rms };
+            if (ambientEl) {
+              const s = 1 + bass * 0.08;
+              ambientEl.style.transform = `scale(${s.toFixed(4)})`;
+              ambientEl.style.opacity = (0.03 + rms * 0.09).toFixed(3);
+            }
+          },
+        },
+        0,
+      );
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

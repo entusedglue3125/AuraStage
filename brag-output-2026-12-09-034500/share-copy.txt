@@ -1,0 +1,1 @@
+Meet Verse — music rendered live as kinetic words, real-time 2048-pt FFT graphs, and native Rust + GTK4 glass UI at 60fps.

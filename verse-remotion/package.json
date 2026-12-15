@@ -1,0 +1,31 @@
+{
+  "name": "verse-remotion-promo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npx remotion studio",
+    "build": "npx remotion render VersePromo out/verse-promo.mp4 --codec=h264 --crf=16",
+    "still": "npx remotion still VersePromo"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.549",
+    "@remotion/cli": "4.0.549",
+    "@remotion/google-fonts": "4.0.549",
+    "@remotion/media-utils": "4.0.549",
+    "@remotion/motion-blur": "4.0.549",
+    "@remotion/paths": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "@remotion/shapes": "4.0.549",
+    "@remotion/transitions": "4.0.549",
+    "gray-matter": "^4.0.3",
+    "motion.md": "file:/home/chakradhar/.agents/repos/motion.md",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.2",
+    "typescript": "^5.7.2"
+  }
+}

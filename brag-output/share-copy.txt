@@ -1,0 +1,1 @@
+Meet Verse — where music speaks in words. A native Dynamic Island HUD, 11 kinetic lyric engines, and real-time 2048-pt FFT perimeter lighting for Linux and Windows, powered by Rust with zero Electron.

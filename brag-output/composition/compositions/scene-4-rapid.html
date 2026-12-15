@@ -1,0 +1,474 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: transparent;
+      font-family: "Inter", sans-serif;
+      color: #FFFFFF;
+      overflow: hidden;
+      perspective: 1400px;
+    }
+    .rapid-beat {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 56px 100px;
+      gap: 20px;
+      opacity: 0;
+    }
+    .rapid-title-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .rapid-title {
+      font-size: 96px;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      color: #FFFFFF;
+      text-align: center;
+    }
+    .verb-invert {
+      background: #FFFFFF;
+      color: #000000;
+      padding: 2px 22px 6px;
+      border-radius: 14px;
+    }
+    .px-inline-badge {
+      position: relative;
+      width: 60px;
+      height: 60px;
+      flex-shrink: 0;
+    }
+    .px-frame-s4 {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      opacity: 0;
+    }
+    .ascii-header {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 18px;
+      color: rgba(255, 255, 255, 0.56);
+      letter-spacing: 0.14em;
+      white-space: pre;
+    }
+    .msg-typing-row {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 22px;
+      border-radius: 22px 22px 22px 6px;
+      background: #141418;
+      border: 1.5px solid rgba(255, 255, 255, 0.42);
+      margin-bottom: -4px;
+    }
+    .msg-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      opacity: 0.35;
+    }
+    .msg-receipt {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: #D4D7DF;
+      margin-left: 8px;
+    }
+    .rapid-shot {
+      position: relative;
+      width: 1180px;
+      height: 640px;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1.5px solid rgba(255, 255, 255, 0.30);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.9);
+      background: #08080A;
+    }
+    .rapid-shot.compact {
+      height: 550px;
+    }
+    .rapid-shot video {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: contrast(1.06) saturate(1.18) brightness(1.04);
+      display: block;
+    }
+    .scan-beam {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 110px;
+      background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .curve-ribbon {
+      position: absolute;
+      width: 1560px;
+      height: 2px;
+      top: 196px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85) 50%, transparent);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .fft-wave {
+      position: absolute;
+      left: 50%;
+      top: 58%;
+      width: 680px;
+      height: 680px;
+      margin-left: -340px;
+      margin-top: -340px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.48);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .fft-wave.outer {
+      width: 820px;
+      height: 820px;
+      margin-left: -410px;
+      margin-top: -410px;
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .code-cursor-block {
+      display: inline-flex;
+      align-items: center;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 90px;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+    .white-caret {
+      display: inline-block;
+      width: 24px;
+      height: 82px;
+      background: #FFFFFF;
+      margin-left: 12px;
+      border-radius: 2px;
+    }
+    .fft-sub {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      color: #D4D7DF;
+      letter-spacing: 0.12em;
+    }
+    .native-grid {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      margin-top: 10px;
+    }
+    .native-pill {
+      padding: 18px 34px;
+      border-radius: 999px;
+      background: #101014;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 30px;
+      font-weight: 600;
+      color: #FFFFFF;
+    }
+    .px-strip-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-top: 10px;
+      opacity: 0;
+    }
+    .px-dot-bayer {
+      width: 14px;
+      height: 14px;
+    }
+    /* Reanimated Ref Verb Effects CSS */
+    .tw-ch {
+      display: inline-block;
+      opacity: 0;
+    }
+    .tw-sp {
+      display: inline-block;
+      width: 0.34em;
+    }
+    .svg-curve-wrap {
+      width: 1120px;
+      height: 158px;
+      overflow: visible;
+      margin-bottom: -14px;
+    }
+    .svg-curve-label {
+      font-family: "Inter", sans-serif;
+      font-size: 86px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      fill: #FFFFFF;
+    }
+    .snap-ch {
+      display: inline-block;
+    }
+    .upscale-stage {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .upscale-blur {
+      position: absolute;
+      inset: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 24px;
+      filter: blur(11px);
+      opacity: 0.72;
+      pointer-events: none;
+    }
+    .upscale-sharp {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 24px;
+      clip-path: inset(0 100% 0 0);
+    }
+    .scanner-line {
+      position: absolute;
+      top: -12px;
+      bottom: -12px;
+      left: 0;
+      width: 2.5px;
+      background: #FFFFFF;
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .web-scanner {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 2px;
+      background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.90), transparent);
+      pointer-events: none;
+      opacity: 0;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-4-rapid" data-width="1920" data-height="1080">
+    <!-- Beat 1 (0.00 - 1.50s): Typewriter Chars & Caret over Live Codestyle -->
+    <div id="s4-b1" class="rapid-beat" data-layout-allow-overflow="true">
+      <div class="code-cursor-block" aria-label="> Type it.">
+        <span>&gt;&nbsp;</span><span class="tw-ch">T</span><span class="tw-ch">y</span><span class="tw-ch">p</span><span class="tw-ch">e</span><span class="tw-sp"></span><span class="tw-ch">i</span><span class="tw-ch">t</span><span class="tw-ch">.</span><span id="s4-caret" class="white-caret"></span>
+      </div>
+      <pre class="ascii-header" data-layout-ignore="true">┌─[ CODESTYLE.TSX // LIVE ]────────────────────────────────────┐</pre>
+      <div id="s4-card-1" class="rapid-shot" data-layout-allow-overflow="true">
+        <video id="s4-vid-code" class="clip" data-start="0" data-duration="1.50" data-track-index="8" muted playsinline src="assets/clips/clip-codestyle.mp4"></video>
+        <div id="s4-scan" class="scan-beam" data-layout-ignore="true"></div>
+      </div>
+    </div>
+
+    <!-- Beat 2 (1.50 - 3.00s): SVG Curved <textPath> Glide over Live Branches (w-verbs #20-#32) -->
+    <div id="s4-b2" class="rapid-beat" data-layout-allow-overflow="true">
+      <div id="s4-ribbon" class="curve-ribbon" data-layout-ignore="true"></div>
+      <div class="rapid-title-row">
+        <svg id="s4-curve-svg" class="svg-curve-wrap" viewBox="0 0 1120 158" data-layout-allow-overflow="true">
+          <defs>
+            <path id="s4-arc-id" d="M 140 156 Q 560 -24 980 144" />
+          </defs>
+          <path id="s4-arc-stroke" d="M 140 156 Q 560 -24 980 144" fill="none" stroke="rgba(255, 255, 255, 0.56)" stroke-width="2.5" stroke-dasharray="1060" stroke-dashoffset="1060" />
+          <text class="svg-curve-label">
+            <textPath id="s4-textpath" href="#s4-arc-id" startOffset="54%">Curve it.</textPath>
+          </text>
+        </svg>
+        <div class="px-inline-badge" data-layout-ignore="true">
+          <img class="px-frame-s4" data-px-set="note" src="assets/pixel/note-0.png" alt="" />
+          <img class="px-frame-s4" data-px-set="note" src="assets/pixel/note-1.png" alt="" />
+          <img class="px-frame-s4" data-px-set="note" src="assets/pixel/note-2.png" alt="" />
+          <img class="px-frame-s4" data-px-set="note" src="assets/pixel/note-3.png" alt="" />
+        </div>
+      </div>
+      <pre id="s4-ascii-curve" class="ascii-header" data-layout-ignore="true">·  .   *   ·   .   ───[ BEZIER PATH ]───   .   ·   *   .  ·</pre>
+      <div id="s4-card-2" class="rapid-shot" data-layout-allow-overflow="true">
+        <video id="s4-vid-branch" class="clip" data-start="1.50" data-duration="1.50" data-track-index="9" muted playsinline src="assets/clips/clip-branches.mp4"></video>
+      </div>
+    </div>
+
+    <!-- Beat 3 (3.00 - 4.50s): "Text it." — Scattered-Letter Snap (w-verbs #85-#95) + Full-Color Messages Bubbles -->
+    <div id="s4-b3-msg" class="rapid-beat" data-layout-allow-overflow="true">
+      <div class="rapid-title-row">
+        <div class="rapid-title" aria-label="Text"><span class="snap-ch">T</span><span class="snap-ch">e</span><span class="snap-ch">x</span><span class="snap-ch">t</span></div>
+        <div class="rapid-title verb-invert" aria-label="it."><span class="snap-ch">i</span><span class="snap-ch">t</span><span class="snap-ch">.</span></div>
+        <div class="px-inline-badge" data-layout-ignore="true">
+          <img class="px-frame-s4" data-px-set="sparkle" src="assets/pixel/sparkle-0.png" alt="" />
+          <img class="px-frame-s4" data-px-set="sparkle" src="assets/pixel/sparkle-1.png" alt="" />
+          <img class="px-frame-s4" data-px-set="sparkle" src="assets/pixel/sparkle-2.png" alt="" />
+          <img class="px-frame-s4" data-px-set="sparkle" src="assets/pixel/sparkle-3.png" alt="" />
+        </div>
+      </div>
+      <div id="s4-msg-pill" class="msg-typing-row" data-layout-ignore="true">
+        <span class="msg-dot" id="md-1"></span>
+        <span class="msg-dot" id="md-2"></span>
+        <span class="msg-dot" id="md-3"></span>
+        <span class="msg-receipt">REPLY SYNC // LIVE</span>
+      </div>
+      <div id="s4-card-msg" class="rapid-shot compact" data-layout-allow-overflow="true">
+        <video id="s4-vid-msg" class="clip" data-start="3.00" data-media-start="0.80" data-duration="1.50" data-track-index="11" muted playsinline src="assets/clips/clip-messages.mp4"></video>
+      </div>
+    </div>
+
+    <!-- Beat 4 (4.50 - 5.85s): "Pulse it." — Scanner Sharpen Wipe (w-verbs #107-#119) + Full-Color Web Radar -->
+    <div id="s4-b3" class="rapid-beat" data-layout-allow-overflow="true">
+      <div id="s4-fft-wave" class="fft-wave" data-layout-ignore="true"></div>
+      <div id="s4-fft-outer" class="fft-wave outer" data-layout-ignore="true"></div>
+      <div class="rapid-title-row">
+        <div class="upscale-stage">
+          <div id="s4-pulse-blur" class="upscale-blur" data-layout-ignore="true">
+            <div class="rapid-title" style="font-size: 98px;">Pulse</div>
+            <div class="rapid-title verb-invert" style="font-size: 98px;">it.</div>
+          </div>
+          <div id="s4-pulse-sharp" class="upscale-sharp">
+            <div class="rapid-title" style="font-size: 98px;">Pulse</div>
+            <div class="rapid-title verb-invert" style="font-size: 98px;">it.</div>
+          </div>
+          <div id="s4-scanner-bar" class="scanner-line" data-layout-ignore="true"></div>
+        </div>
+        <div class="px-inline-badge" data-layout-ignore="true">
+          <img class="px-frame-s4" data-px-set="eq" src="assets/pixel/eq-0.png" alt="" />
+          <img class="px-frame-s4" data-px-set="eq" src="assets/pixel/eq-1.png" alt="" />
+          <img class="px-frame-s4" data-px-set="eq" src="assets/pixel/eq-2.png" alt="" />
+          <img class="px-frame-s4" data-px-set="eq" src="assets/pixel/eq-3.png" alt="" />
+        </div>
+      </div>
+      <div id="s4-ascii-pulse" class="fft-sub">2048-PT FFT // [ ░ ▒ ▓ █ ▓ ▒ ░ ]</div>
+      <div id="s4-web-card" class="rapid-shot compact" data-layout-allow-overflow="true">
+        <video id="s4-vid-web" class="clip" data-start="4.50" data-duration="1.35" data-track-index="10" muted playsinline src="assets/clips/clip-web.mp4"></video>
+        <div id="s4-web-scan" class="web-scanner" data-layout-ignore="true"></div>
+      </div>
+    </div>
+
+    <!-- Beat 5 (5.85 - 7.00s): Monochrome Native Stack + B&W Stepped Bayer Swatches -->
+    <div id="s4-b4" class="rapid-beat" data-layout-allow-overflow="true">
+      <div class="rapid-title-row">
+        <div class="rapid-title">Built native.</div>
+        <div class="rapid-title verb-invert">Zero Electron.</div>
+      </div>
+      <div class="native-grid">
+        <div id="np-1" class="native-pill">Rust Daemon</div>
+        <div id="np-2" class="native-pill">GTK4 · WebKit</div>
+        <div id="np-3" class="native-pill">Win32 · WebView2</div>
+      </div>
+      <div id="s4-px-strip" class="px-strip-row" data-layout-ignore="true">
+        <div class="px-dot-bayer" style="background: #40424A;"></div>
+        <div class="px-dot-bayer" style="background: #7A7E8C;"></div>
+        <div class="px-dot-bayer" style="background: #B8BCC8;"></div>
+        <div class="px-dot-bayer" style="background: #E2E5EC;"></div>
+        <div class="px-dot-bayer" style="background: #FFFFFF;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const noteFramesS4 = Array.from(document.querySelectorAll('[data-px-set="note"]'));
+    const sparkleFramesS4 = Array.from(document.querySelectorAll('[data-px-set="sparkle"]'));
+    const eqFramesS4 = Array.from(document.querySelectorAll('[data-px-set="eq"]'));
+    const msgDots = [document.getElementById("md-1"), document.getElementById("md-2"), document.getElementById("md-3")];
+    const curveEl = document.getElementById("s4-ascii-curve");
+    const CURVES = [
+      "·  .   *   ·   .   ───[ BEZIER PATH ]───   .   ·   *   .  ·",
+      " .  *   ·   .   *  ───[ BEZIER PATH ]───  *   .   ·   *  . ",
+      "  *  ·   .   *   · ───[ BEZIER PATH ]─── ·   *   .   ·  *  ",
+      " *   ·   .   *   · ───[ BEZIER PATH ]─── .   *   ·   *   . ",
+    ];
+
+    // Beat 1: > Type it.| (0.00 - 1.50s) — Sequential char reveal chased by caret
+    tl.fromTo("#s4-b1", { opacity: 0.55, y: 10 }, { opacity: 1, y: 0, duration: 0.28, ease: "expo.out" }, 0);
+    tl.fromTo(".tw-ch", { opacity: 0 }, { opacity: 1, duration: 0.04, stagger: 0.055, ease: "none", immediateRender: false }, 0.05);
+    tl.fromTo("#s4-card-1", { rotateY: -2.2, scale: 0.97 }, { rotateY: 1.4, scale: 1, duration: 1.25, ease: "sine.inOut" }, 0);
+    tl.fromTo("#s4-scan", { y: -110, opacity: 0.85 }, { y: 690, opacity: 0, duration: 1.05, ease: "sine.inOut", immediateRender: false }, 0.16);
+    tl.fromTo("#s4-caret", { opacity: 1 }, { opacity: 0.35, duration: 0.30, ease: "sine.inOut", yoyo: true, repeat: 2, immediateRender: false }, 0.25);
+    tl.fromTo("#s4-b1", { opacity: 1, x: 0 }, { opacity: 0, x: -24, duration: 0.20, ease: "power2.inOut", immediateRender: false }, 1.28);
+
+    // Beat 2: Curve it. — SVG <textPath> bend & glide along drawn arc (1.50 - 3.00s)
+    tl.fromTo("#s4-b2", { opacity: 0.45, x: 26 }, { opacity: 1, x: 0, duration: 0.32, ease: "expo.out", immediateRender: false }, 1.50);
+    tl.fromTo("#s4-arc-stroke", { strokeDashoffset: 1060 }, { strokeDashoffset: 0, duration: 0.82, ease: "power2.inOut", immediateRender: false }, 1.52);
+    tl.fromTo("#s4-textpath", { attr: { startOffset: "54%" } }, { attr: { startOffset: "28%" }, duration: 0.42, ease: "expo.out", immediateRender: false }, 1.52);
+    tl.to("#s4-textpath", { attr: { startOffset: "22%" }, duration: 0.64, ease: "none", immediateRender: false }, 1.94);
+    tl.to("#s4-textpath", { attr: { startOffset: "2%" }, duration: 0.32, ease: "power2.in", immediateRender: false }, 2.58);
+    tl.fromTo("#s4-card-2", { rotateY: 2.0, scale: 0.97 }, { rotateY: -1.4, scale: 1, duration: 1.25, ease: "sine.inOut", immediateRender: false }, 1.50);
+    tl.fromTo("#s4-ribbon", { scaleX: 0.12, opacity: 0.78 }, { scaleX: 1.12, opacity: 0, duration: 0.58, ease: "expo.out", immediateRender: false }, 1.92);
+    tl.fromTo("#s4-b2", { opacity: 1, scale: 1 }, { opacity: 0, scale: 0.96, duration: 0.20, ease: "power2.inOut", immediateRender: false }, 2.78);
+
+    // Beat 3: Text it. — Scattered-Letter Snap (w-verbs #85-#95) + Full-Color Messages Effect (3.00 - 4.50s)
+    const SCATTER_OFFSETS = [
+      { x: -18, y: -26, r: -16 }, { x: -6, y: 20, r: 14 }, { x: 8, y: -18, r: 12 }, { x: 14, y: 24, r: -14 },
+      { x: 10, y: -22, r: 15 }, { x: -8, y: 16, r: -12 }, { x: 16, y: 26, r: 9 }
+    ];
+    tl.fromTo("#s4-b3-msg", { opacity: 0.45 }, { opacity: 1, duration: 0.24, ease: "expo.out", immediateRender: false }, 3.00);
+    tl.fromTo(
+      ".snap-ch",
+      {
+        x: (i) => SCATTER_OFFSETS[i % SCATTER_OFFSETS.length].x,
+        y: (i) => SCATTER_OFFSETS[i % SCATTER_OFFSETS.length].y,
+        rotation: (i) => SCATTER_OFFSETS[i % SCATTER_OFFSETS.length].r,
+        opacity: 0.35,
+      },
+      { x: 0, y: 0, rotation: 0, opacity: 1, duration: 0.40, stagger: 0.02, ease: "expo.out", immediateRender: false },
+      3.00
+    );
+    tl.fromTo("#s4-msg-pill", { scale: 0.86, y: 8, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.32, ease: "expo.out", immediateRender: false }, 3.08);
+    tl.fromTo("#s4-card-msg", { y: 16, scale: 0.965 }, { y: 0, scale: 1, duration: 0.42, ease: "expo.out", immediateRender: false }, 3.04);
+    tl.fromTo("#s4-card-msg", { scale: 1 }, { scale: 1.018, duration: 0.22, ease: "sine.inOut", yoyo: true, repeat: 1, immediateRender: false }, 3.52);
+    tl.fromTo("#s4-b3-msg", { opacity: 1, y: 0 }, { opacity: 0, y: -14, duration: 0.20, ease: "power2.inOut", immediateRender: false }, 4.28);
+
+    // Beat 4: Pulse it. — Vertical Scanner Sharpen Wipe (w-verbs #107-#119 = 500ms) + Web Radar (4.50 - 5.85s)
+    tl.fromTo("#s4-b3", { opacity: 0.45, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.28, ease: "expo.out", immediateRender: false }, 4.50);
+    tl.fromTo("#s4-scanner-bar", { x: 0, opacity: 0.96 }, { x: 445, opacity: 0.96, duration: 0.50, ease: "power2.inOut", immediateRender: false }, 4.54);
+    tl.to("#s4-scanner-bar", { opacity: 0, duration: 0.14, ease: "sine.out", immediateRender: false }, 5.04);
+    tl.fromTo("#s4-pulse-sharp", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.50, ease: "power2.inOut", immediateRender: false }, 4.54);
+    tl.fromTo("#s4-pulse-blur", { opacity: 0.72 }, { opacity: 0, duration: 0.18, ease: "sine.out", immediateRender: false }, 4.98);
+    tl.fromTo("#s4-web-scan", { x: 0, opacity: 0.9 }, { x: 1180, opacity: 0, duration: 0.54, ease: "power2.inOut", immediateRender: false }, 4.58);
+    tl.fromTo("#s4-fft-wave", { scale: 0.48, opacity: 0.75 }, { scale: 1.85, opacity: 0, duration: 0.72, ease: "expo.out", immediateRender: false }, 4.88);
+    tl.fromTo("#s4-fft-outer", { scale: 0.42, opacity: 0.55 }, { scale: 1.95, opacity: 0, duration: 0.82, ease: "expo.out", immediateRender: false }, 4.95);
+    tl.fromTo("#s4-web-card", { scale: 1.0 }, { scale: 1.018, duration: 0.24, ease: "sine.inOut", yoyo: true, repeat: 1, immediateRender: false }, 4.92);
+    tl.fromTo("#s4-b3", { opacity: 1 }, { opacity: 0, duration: 0.20, ease: "power2.inOut", immediateRender: false }, 5.63);
+
+    // Beat 5: Built native. Zero Electron. (5.85 - 7.00s)
+    tl.fromTo("#s4-b4", { opacity: 0.45, y: 14 }, { opacity: 1, y: 0, duration: 0.32, ease: "expo.out", immediateRender: false }, 5.85);
+    tl.fromTo("#np-1", { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.30, ease: "expo.out", immediateRender: false }, 5.90);
+    tl.fromTo("#np-2", { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.30, ease: "expo.out", immediateRender: false }, 6.00);
+    tl.fromTo("#np-3", { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.30, ease: "expo.out", immediateRender: false }, 6.10);
+    tl.fromTo("#s4-px-strip", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.28, ease: "expo.out", immediateRender: false }, 6.16);
+    tl.fromTo(".px-dot-bayer", { scale: 0.4 }, { scale: 1, duration: 0.20, stagger: 0.04, ease: "expo.out", immediateRender: false }, 6.18);
+    tl.fromTo("#s4-b4", { opacity: 1 }, { opacity: 0, duration: 0.18, ease: "power2.inOut", immediateRender: false }, 6.78);
+
+    tl.to({}, {
+      duration: 7.00,
+      ease: "none",
+      onUpdate: function () {
+        const f = Math.floor(tl.time() * 8) % 4;
+        for (let i = 0; i < noteFramesS4.length; i++) noteFramesS4[i].style.opacity = i === f ? "1" : "0";
+        for (let i = 0; i < sparkleFramesS4.length; i++) sparkleFramesS4[i].style.opacity = i === f ? "1" : "0";
+        for (let i = 0; i < eqFramesS4.length; i++) eqFramesS4[i].style.opacity = i === f ? "1" : "0";
+        for (let i = 0; i < msgDots.length; i++) {
+          if (msgDots[i]) msgDots[i].style.opacity = (f % 3 === i) ? "1" : "0.35";
+        }
+        if (curveEl) curveEl.textContent = CURVES[f];
+      },
+    }, 0);
+
+    window.__timelines["scene-4-rapid"] = tl;
+    tl.seek(0);
+  </script>
+</template>

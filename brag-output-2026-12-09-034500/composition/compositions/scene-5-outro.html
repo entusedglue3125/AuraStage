@@ -1,0 +1,202 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      background: #000000;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .s5-sweep-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 260px;
+      height: 260px;
+      margin-left: -130px;
+      margin-top: -130px;
+      border-radius: 50%;
+      border: 2.5px solid #00f0ff;
+      box-shadow: 0 0 42px rgba(0, 240, 255, 0.5);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .s5-lockup {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      z-index: 15;
+    }
+    .s5-logo {
+      width: 92px;
+      height: 92px;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .s5-brand {
+      display: inline-flex;
+      font-size: 118px;
+      font-weight: 700;
+      letter-spacing: -0.05em;
+      line-height: 1;
+      color: #ffffff;
+    }
+    .s5-ch {
+      display: inline-block;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .s5-tagline {
+      margin-top: 28px;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: 0.24em;
+      color: #e2e8f0;
+      text-transform: uppercase;
+      clip-path: inset(0 100% 0 0);
+      will-change: clip-path, opacity;
+      z-index: 15;
+    }
+    .s5-meta {
+      margin-top: 30px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: #0b0c12;
+      box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.28);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      color: #00f0ff;
+      opacity: 0;
+      z-index: 15;
+      will-change: transform, opacity;
+    }
+    .s5-underline {
+      margin-top: 18px;
+      width: 240px;
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, #00f0ff, #8b5cf6);
+      transform-origin: 0% 50%;
+      transform: scaleX(0);
+      opacity: 0.9;
+      z-index: 15;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-5-outro" data-width="1920" data-height="1080">
+    <div id="s5-ring" class="s5-sweep-ring"></div>
+
+    <div class="s5-lockup">
+      <img id="s5-logo" class="s5-logo" src="assets/icons/verse-logo.svg" alt="Verse Emblem" />
+      <h1 class="s5-brand" aria-label="Verse">
+        <span class="s5-ch">V</span>
+        <span class="s5-ch">e</span>
+        <span class="s5-ch">r</span>
+        <span class="s5-ch">s</span>
+        <span class="s5-ch">e</span>
+      </h1>
+    </div>
+
+    <p id="s5-tagline" class="s5-tagline">WHERE MUSIC SPEAKS IN WORDS.</p>
+
+    <div id="s5-line" class="s5-underline"></div>
+
+    <div id="s5-meta" class="s5-meta" data-layout-ignore="true">RUST CORE · PIPEWIRE &amp; WASAPI · ZERO ELECTRON</div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const scope = document.currentScript.parentElement;
+    const tl = gsap.timeline({ paused: true });
+
+    const ring = scope.querySelector("#s5-ring");
+    const logo = scope.querySelector("#s5-logo");
+    const chars = scope.querySelectorAll(".s5-ch");
+    const tagline = scope.querySelector("#s5-tagline");
+    const line = scope.querySelector("#s5-line");
+    const meta = scope.querySelector("#s5-meta");
+
+    // 0.00s -> 0.85s (17.40s -> 18.25s abs): Radial Cyan/Violet ring sweep + Crescent Logo
+    tl.fromTo(
+      ring,
+      { scale: 0.25, opacity: 0.9 },
+      { scale: 5.5, opacity: 0, duration: 0.65, ease: "expo.out" },
+      0.02,
+    );
+    tl.fromTo(
+      logo,
+      { scale: 0.55, rotation: -18, opacity: 0 },
+      { scale: 1.0, rotation: 0, opacity: 1, duration: 0.42, ease: "expo.out" },
+      0.08,
+    );
+
+    // Per-letter Cyan / Violet beat flash snapping sharp #FFFFFF by 0.88s (18.28s abs)
+    chars.forEach((ch, idx) => {
+      const s = 0.14 + idx * 0.065;
+      const isCyan = idx % 2 === 0;
+      const accent = isCyan ? "#00F0FF" : "#8B5CF6";
+      const glow = isCyan
+        ? "0 0 32px rgba(0, 240, 255, 0.78)"
+        : "0 0 32px rgba(139, 92, 246, 0.82)";
+
+      tl.fromTo(
+        ch,
+        { opacity: 0, y: 18, scale: 0.86, color: accent, textShadow: glow },
+        { opacity: 1, y: 0, scale: 1.04, duration: 0.18, ease: "expo.out" },
+        s,
+      );
+      tl.to(
+        ch,
+        {
+          scale: 1.0,
+          color: "#FFFFFF",
+          textShadow: "0 0 0px rgba(0, 0, 0, 0)",
+          duration: 0.24,
+          ease: "power3.out",
+        },
+        s + 0.18,
+      );
+    });
+
+    // 0.42s -> 0.80s (17.82s -> 18.20s abs): Tagline horizontal clipPath wipe (visible >= 2.15s)
+    tl.fromTo(
+      tagline,
+      { clipPath: "inset(0 100% 0 0)" },
+      { clipPath: "inset(0 0% 0 0)", duration: 0.36, ease: "expo.out" },
+      0.42,
+    );
+
+    // 0.72s -> 1.04s (18.12s -> 18.44s abs): Bottom runtime spec pill settles
+    tl.fromTo(
+      meta,
+      { opacity: 0, y: 10 },
+      { opacity: 1, y: 0, duration: 0.28, ease: "power3.out" },
+      0.72,
+    );
+
+    // 1.24s -> 2.60s (18.64s -> 20.00s abs): Clean underline sweep & settled hold (ready for poster frame at 19.2s)
+    tl.fromTo(
+      line,
+      { scaleX: 0 },
+      { scaleX: 1, duration: 0.42, ease: "expo.out", immediateRender: false },
+      1.26,
+    );
+    tl.to(
+      logo,
+      { scale: 1.025, duration: 1.32, ease: "sine.inOut", immediateRender: false },
+      1.26,
+    );
+
+    window.__timelines["scene-5-outro"] = tl;
+    tl.seek(0);
+  </script>
+</template>

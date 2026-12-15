@@ -1,0 +1,338 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: transparent;
+      font-family: "Inter", sans-serif;
+      color: #FFFFFF;
+      overflow: hidden;
+      perspective: 1400px;
+    }
+    .verb-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 64px 100px;
+      gap: 32px;
+    }
+    .verb-title {
+      font-size: 96px;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      color: #FFFFFF;
+      text-align: center;
+    }
+    .verb-invert {
+      background: #FFFFFF;
+      color: #000000;
+      padding: 4px 22px 8px;
+      border-radius: 14px;
+    }
+    .ascii-spec-bar {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 20px;
+      letter-spacing: 0.16em;
+      color: rgba(255, 255, 255, 0.72);
+      white-space: pre;
+    }
+    .stems-stack {
+      width: 920px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .stem-bar {
+      position: relative;
+      height: 58px;
+      border-radius: 14px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      font-weight: 600;
+      color: #FFFFFF;
+      background: #111115;
+      border: 1.5px solid rgba(255, 255, 255, 0.34);
+      overflow: hidden;
+      opacity: 0;
+    }
+    .stem-glint {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 180px;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .inline-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      flex-wrap: nowrap;
+    }
+    .inline-pill {
+      position: relative;
+      height: 82px;
+      width: 240px;
+      border-radius: 41px;
+      background: #101014;
+      border: 2px solid rgba(255, 255, 255, 0.38);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      gap: 12px;
+      overflow: hidden;
+    }
+    .inline-pill img.logo-mark {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+    .px-pill-eq {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+    }
+    .px-frame-s3 {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      opacity: 0;
+    }
+    .pill-eq {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 30px;
+    }
+    .eq-b {
+      width: 4px;
+      height: 22px;
+      border-radius: 2px;
+      background: #FFFFFF;
+    }
+    .inline-pill-text {
+      font-size: 28px;
+      font-weight: 600;
+      color: #FFFFFF;
+      white-space: nowrap;
+    }
+    .transform-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      z-index: 6;
+      pointer-events: none;
+    }
+    .tbox-row {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+    }
+    .transform-box {
+      position: relative;
+      padding: 12px 28px;
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      background: rgba(8, 8, 12, 0.72);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .handle {
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      background: #FFFFFF;
+      border: 1.5px solid #000000;
+    }
+    .h-tl { top: -6px; left: -6px; }
+    .h-tc { top: -6px; left: 50%; margin-left: -5.5px; }
+    .h-tr { top: -6px; right: -6px; }
+    .h-mr { top: 50%; margin-top: -5.5px; right: -6px; }
+    .h-bl { bottom: -6px; left: -6px; }
+    .h-bc { bottom: -6px; left: 50%; margin-left: -5.5px; }
+    .h-br { bottom: -6px; right: -6px; }
+    .h-ml { top: 50%; margin-top: -5.5px; left: -6px; }
+    .reticle-x {
+      position: absolute;
+      left: -64px;
+      right: -64px;
+      top: 50%;
+      height: 1.5px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .studio-expand {
+      position: absolute;
+      width: 1380px;
+      height: 780px;
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1.5px solid rgba(255, 255, 255, 0.36);
+      box-shadow: 0 36px 96px rgba(0, 0, 0, 0.9);
+      opacity: 0;
+      background: #08080A;
+      z-index: 2;
+    }
+    .studio-expand video {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: contrast(1.06) saturate(1.18) brightness(1.04);
+      display: block;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-3-verbs" data-width="1920" data-height="1080">
+    <!-- Beat 1: "Feel the beat." + Live ASCII Spectrum -->
+    <div id="s3-b1" class="verb-layer">
+      <div class="verb-title">Feel the <span class="verb-invert">beat.</span></div>
+      <pre id="s3-ascii-spec" class="ascii-spec-bar" data-layout-ignore="true">[ ▓▓▓██▓▒░░  DSP // FFT  ░░▒▓██▓▓▓ ]</pre>
+      <div class="stems-stack">
+        <div class="stem-bar" style="border-color: #FFFFFF;">
+          <span>SUB-BASS</span><span>FFT</span>
+          <div class="stem-glint" data-layout-ignore="true"></div>
+        </div>
+        <div class="stem-bar" style="width: 78%; border-color: #D0D4DC;">
+          <span>VOCALS</span><span>24ms</span>
+          <div class="stem-glint" data-layout-ignore="true"></div>
+        </div>
+        <div class="stem-bar" style="width: 88%; border-color: #A8AEB8;">
+          <span>LYRIC SYNC</span><span>LIVE</span>
+          <div class="stem-glint" data-layout-ignore="true"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Beat 2: Word nudge -> Inline Pill Expansion -> Zoom-Through (w-handles #23-#45) -->
+    <div id="s3-b2" class="verb-layer" style="opacity: 0;">
+      <div class="inline-row">
+        <span id="s3-word-l" class="verb-title">Sync every</span>
+        <div id="s3-pill" class="inline-pill">
+          <img class="logo-mark" src="assets/icons/verse-logo.svg" alt="Verse" />
+          <span id="s3-pill-label" class="inline-pill-text">Verse</span>
+          <div class="px-pill-eq" data-layout-ignore="true">
+            <img class="px-frame-s3" src="assets/pixel/eq-0.png" alt="" />
+            <img class="px-frame-s3" src="assets/pixel/eq-1.png" alt="" />
+            <img class="px-frame-s3" src="assets/pixel/eq-2.png" alt="" />
+            <img class="px-frame-s3" src="assets/pixel/eq-3.png" alt="" />
+          </div>
+          <div class="pill-eq" data-layout-ignore="true">
+            <div class="eq-b"></div>
+            <div class="eq-b"></div>
+            <div class="eq-b"></div>
+            <div class="eq-b"></div>
+          </div>
+        </div>
+        <span id="s3-word-r" class="verb-title">word.</span>
+      </div>
+    </div>
+
+    <!-- Beat 3: Multi-Box 8-Handle Word Assembly -> 3D Full-Color Stage (w-handles #57-#115) -->
+    <div id="s3-b3" class="verb-layer" style="opacity: 0;">
+      <div id="s3-studio" class="studio-expand" data-layout-allow-overflow="true">
+        <video id="s3-live-vid" class="clip" data-start="3.55" data-duration="1.45" data-track-index="7" muted playsinline src="assets/clips/clip-visual-gold.mp4"></video>
+      </div>
+      <div id="s3-tstage" class="transform-stage" data-layout-allow-overflow="true">
+        <div class="reticle-x" data-layout-ignore="true"></div>
+        <div class="tbox-row">
+          <div id="s3-box-1" class="transform-box">
+            <div class="handle h-tl"></div><div class="handle h-tc"></div><div class="handle h-tr"></div>
+            <div class="handle h-ml"></div><div class="handle h-mr"></div>
+            <div class="handle h-bl"></div><div class="handle h-bc"></div><div class="handle h-br"></div>
+            <span class="verb-title" style="font-size: 82px;">Take</span>
+          </div>
+          <div id="s3-box-2" class="transform-box" style="opacity: 0;">
+            <div class="handle h-tl"></div><div class="handle h-tc"></div><div class="handle h-tr"></div>
+            <div class="handle h-ml"></div><div class="handle h-mr"></div>
+            <div class="handle h-bl"></div><div class="handle h-bc"></div><div class="handle h-br"></div>
+            <span class="verb-title" style="font-size: 82px;">it</span>
+          </div>
+        </div>
+        <div class="tbox-row">
+          <div id="s3-box-3" class="transform-box" style="opacity: 0;">
+            <div class="handle h-tl"></div><div class="handle h-tc"></div><div class="handle h-tr"></div>
+            <div class="handle h-ml"></div><div class="handle h-mr"></div>
+            <div class="handle h-bl"></div><div class="handle h-bc"></div><div class="handle h-br"></div>
+            <span class="verb-title" style="font-size: 82px;">anywhere.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const s3EqFrames = Array.from(document.querySelectorAll(".px-frame-s3"));
+    const s3SpecEl = document.getElementById("s3-ascii-spec");
+    const SPEC_STEPS = [
+      "[ ▓▓▓██▓▒░░  DSP // FFT  ░░▒▓██▓▓▓ ]",
+      "[ ░▒▓███▓▒░  DSP // FFT  ░▒▓███▓▒░ ]",
+      "[ ░░▒▓██▓▓▒  DSP // FFT  ▒▓▓██▓▒░░ ]",
+      "[ ▒▓▓███▓▒░  DSP // FFT  ░▒▓███▓▓▒ ]",
+    ];
+
+    // Beat 1: Dial Settle -> Sequential DAW Track Stems (0.00 -> 1.35s)
+    tl.fromTo("#s3-b1", { opacity: 0.45, scale: 0.90 }, { opacity: 1, scale: 1, duration: 0.34, ease: "expo.out" }, 0);
+    tl.fromTo(".stem-bar", { scaleX: 0.25, opacity: 0, transformOrigin: "left center" }, { scaleX: 1, opacity: 1, duration: 0.38, stagger: 0.08, ease: "expo.out", immediateRender: false }, 0.06);
+    tl.fromTo(".stem-glint", { x: -180, opacity: 0.85 }, { x: 980, opacity: 0, duration: 0.62, stagger: 0.07, ease: "sine.inOut", immediateRender: false }, 0.38);
+    tl.fromTo(".stem-bar", { scaleX: 1.0 }, { scaleX: 1.028, duration: 0.20, ease: "sine.inOut", yoyo: true, repeat: 1, immediateRender: false, overwrite: "auto" }, 0.48);
+    tl.fromTo("#s3-b1", { opacity: 1, scale: 1 }, { opacity: 0, scale: 0.95, duration: 0.20, ease: "power2.inOut", immediateRender: false }, 1.12);
+
+    // Beat 2: Sync every [Island Pill] word. -> Pill Expand -> Words Split Off -> Zoom Through (1.35 -> 2.85s)
+    tl.fromTo("#s3-b2", { opacity: 0 }, { opacity: 1, duration: 0.14, ease: "sine.out", immediateRender: false }, 1.32);
+    tl.fromTo("#s3-word-r", { opacity: 0.28, x: -34 }, { opacity: 0.28, x: -34, duration: 0.12 }, 1.32);
+    tl.fromTo("#s3-word-l", { opacity: 0, y: -22, x: 40 }, { opacity: 1, y: 0, x: 0, duration: 0.30, ease: "expo.out", immediateRender: false }, 1.34);
+    tl.to("#s3-word-r", { opacity: 1, x: 0, duration: 0.26, ease: "expo.out", immediateRender: false }, 1.44);
+    tl.fromTo("#s3-pill", { width: 112, opacity: 0 }, { width: 428, opacity: 1, duration: 0.44, ease: "expo.out", immediateRender: false }, 1.68);
+    tl.fromTo(".eq-b", { scaleY: 0.42 }, { scaleY: 1.12, duration: 0.28, stagger: 0.05, repeat: 2, yoyo: true, ease: "sine.inOut", immediateRender: false }, 1.74);
+    tl.to("#s3-word-l", { x: -240, opacity: 0, duration: 0.24, ease: "power2.in", immediateRender: false }, 2.48);
+    tl.to("#s3-word-r", { x: 240, opacity: 0, duration: 0.24, ease: "power2.in", immediateRender: false }, 2.48);
+    tl.to("#s3-pill", { scale: 2.35, opacity: 0, duration: 0.28, ease: "power2.in", immediateRender: false }, 2.50);
+
+    // Beat 3: Transform 8-Handle Word Assembly ("Take" -> "it" -> "anywhere.") over Full-Color Visual/Gold Stage (2.78 -> 5.00s)
+    tl.fromTo("#s3-b3", { opacity: 0 }, { opacity: 1, duration: 0.16, ease: "sine.out", immediateRender: false }, 2.78);
+    tl.fromTo("#s3-box-1", { scale: 1.48, x: 60, y: 40, opacity: 0.65 }, { scale: 1.0, x: 0, y: 0, opacity: 1, duration: 0.36, ease: "expo.out", immediateRender: false }, 2.78);
+    tl.fromTo("#s3-box-2", { scale: 0.72, opacity: 0 }, { scale: 1.0, opacity: 1, duration: 0.30, ease: "expo.out", immediateRender: false }, 3.10);
+    tl.fromTo("#s3-box-3", { scale: 0.78, y: 18, opacity: 0 }, { scale: 1.0, y: 0, opacity: 1, duration: 0.32, ease: "expo.out", immediateRender: false }, 3.36);
+    tl.fromTo(".reticle-x", { scaleX: 0.25, opacity: 0.78 }, { scaleX: 1.12, opacity: 0, duration: 0.50, ease: "expo.out", immediateRender: false }, 3.38);
+
+    // Rounded color stage card sweeps open smoothly behind the handle boxes, then tilts subtly
+    tl.fromTo("#s3-studio", { scale: 0.80, rotateX: 8, rotateY: -4, opacity: 0 }, { scale: 1, rotateX: 0, rotateY: 2.2, opacity: 1, duration: 0.43, ease: "expo.out", immediateRender: false }, 3.55);
+    tl.to("#s3-tstage", { opacity: 0.14, scale: 0.94, duration: 0.30, ease: "power2.inOut", immediateRender: false }, 3.88);
+    tl.to("#s3-studio", { rotateY: -2.0, scale: 1.018, duration: 0.85, ease: "sine.inOut", immediateRender: false }, 3.98);
+    tl.fromTo("#s3-b3", { opacity: 1 }, { opacity: 0, duration: 0.18, ease: "power2.inOut", immediateRender: false }, 4.80);
+
+    tl.to({}, {
+      duration: 5.00,
+      ease: "none",
+      onUpdate: function () {
+        const f = Math.floor(tl.time() * 8) % 4;
+        for (let i = 0; i < s3EqFrames.length; i++) s3EqFrames[i].style.opacity = i === f ? "1" : "0";
+        if (s3SpecEl) s3SpecEl.textContent = SPEC_STEPS[f];
+      },
+    }, 0);
+
+    window.__timelines["scene-3-verbs"] = tl;
+    tl.seek(0);
+  </script>
+</template>

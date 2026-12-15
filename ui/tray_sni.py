@@ -104,7 +104,7 @@ def build_sni_menu_tree(
     text_scale = int(settings.get("textScalePct", 100))
     mon_sel = str(settings.get("monitorSelection", "all")).lower()
     enabled_mons = [str(m) for m in (settings.get("enabledMonitors") or [])]
-    cur_widget = str(settings.get("nowPlayingWidget", "minimal_pill"))
+    cur_widget = str(settings.get("nowPlayingWidget", "top_island"))
     standby_on = bool(settings.get("standbyModeEnabled", False))
     cur_standby_design = str(settings.get("standbyDesign", "cover"))
 
@@ -138,7 +138,7 @@ def build_sni_menu_tree(
             ("none", "None"),
             ("minimal_pill", "Minimal Pill"),
             ("vinyl_corner", "Vinyl Corner"),
-            ("top_island", "Top Island"),
+            ("top_island", "Dynamic Island"),
         ))
     ]
 

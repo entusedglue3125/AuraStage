@@ -1,0 +1,249 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: transparent;
+      font-family: "Inter", sans-serif;
+      color: #FFFFFF;
+      overflow: hidden;
+    }
+    .roll-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      perspective: 900px;
+      transform-style: preserve-3d;
+    }
+    .roll-item {
+      font-size: 64px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.06;
+      transform-origin: center center;
+    }
+    .ascii-rails {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 220px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 20px;
+      line-height: 1.7;
+      color: rgba(255, 255, 255, 0.30);
+      pointer-events: none;
+      white-space: pre;
+    }
+    .endcard-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+    }
+    .logo-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 32px;
+      margin-bottom: 44px;
+    }
+    .orbital-arc {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 340px;
+      height: 340px;
+      margin-left: -170px;
+      margin-top: -170px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      border-right-color: rgba(255, 255, 255, 0.16);
+      pointer-events: none;
+      opacity: 0;
+    }
+    .px-orbit-spark {
+      position: relative;
+      width: 42px;
+      height: 42px;
+      opacity: 0;
+    }
+    .px-frame-s5 {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+      opacity: 0;
+    }
+    .endcard-logo {
+      width: 240px;
+      height: 240px;
+      border-radius: 56px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.9);
+    }
+    .wave-cluster {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      height: 64px;
+      opacity: 0;
+    }
+    .wave-bar {
+      width: 5px;
+      border-radius: 3px;
+      background: #FFFFFF;
+    }
+    .endcard-wordmark {
+      font-size: 84px;
+      font-weight: 600;
+      color: #FFFFFF;
+      letter-spacing: 0.42em;
+      padding-left: 0.42em;
+      margin-bottom: 22px;
+      line-height: 1;
+    }
+    .endcard-tagline {
+      font-size: 28px;
+      font-weight: 500;
+      color: #D0D4DC;
+      letter-spacing: 0.24em;
+      padding-left: 0.24em;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-5-outro" data-width="1920" data-height="1080">
+    <div id="s5-clip" class="clip" data-start="0" data-duration="5.00" data-track-index="5">
+      <!-- Monochrome Stepped-Luminance Mode Roll + ASCII Waterfall Rails -->
+      <div id="s5-roll" class="roll-stage">
+        <div class="ascii-rails" data-layout-ignore="true">
+          <pre id="s5-rail-l">│ ░
+│ ▒
+│ ▓
+│ █
+│ ▓</pre>
+          <pre id="s5-rail-r">░ │
+▒ │
+▓ │
+█ │
+▓ │</pre>
+        </div>
+        <div class="roll-item" style="color: #FFFFFF;">Visual</div>
+        <div class="roll-item" style="color: #E2E5EC;">Messages</div>
+        <div class="roll-item" style="color: #C9CED9;">Codestyle</div>
+        <div class="roll-item" style="color: #AEB5C2;">Branches</div>
+        <div class="roll-item" style="color: #9CA3B0;">Cosmos</div>
+        <div class="roll-item" style="color: #E5E7EB;">Web</div>
+      </div>
+
+      <!-- Pure Monochrome Verse Lockup (1.00 - 5.00s) -->
+      <div id="s5-endcard" class="endcard-stage">
+        <div class="logo-stage">
+          <div class="px-orbit-spark" data-layout-ignore="true">
+            <img class="px-frame-s5" data-s5-set="a" src="assets/pixel/sparkle-0.png" alt="" />
+            <img class="px-frame-s5" data-s5-set="a" src="assets/pixel/sparkle-1.png" alt="" />
+            <img class="px-frame-s5" data-s5-set="a" src="assets/pixel/sparkle-2.png" alt="" />
+            <img class="px-frame-s5" data-s5-set="a" src="assets/pixel/sparkle-3.png" alt="" />
+          </div>
+          <div class="wave-cluster" data-layout-ignore="true">
+            <div class="wave-bar" style="height: 16px;"></div>
+            <div class="wave-bar" style="height: 34px;"></div>
+            <div class="wave-bar" style="height: 52px;"></div>
+            <div class="wave-bar" style="height: 28px;"></div>
+          </div>
+          <div id="s5-orbital" class="orbital-arc" data-layout-ignore="true"></div>
+          <img id="s5-logo" class="endcard-logo" src="assets/icons/verse-logo.svg" alt="Verse" />
+          <div class="wave-cluster" data-layout-ignore="true">
+            <div class="wave-bar" style="height: 28px;"></div>
+            <div class="wave-bar" style="height: 52px;"></div>
+            <div class="wave-bar" style="height: 34px;"></div>
+            <div class="wave-bar" style="height: 16px;"></div>
+          </div>
+          <div class="px-orbit-spark" data-layout-ignore="true">
+            <img class="px-frame-s5" data-s5-set="b" src="assets/pixel/sparkle-2.png" alt="" />
+            <img class="px-frame-s5" data-s5-set="b" src="assets/pixel/sparkle-3.png" alt="" />
+            <img class="px-frame-s5" data-s5-set="b" src="assets/pixel/sparkle-0.png" alt="" />
+            <img class="px-frame-s5" data-s5-set="b" src="assets/pixel/sparkle-1.png" alt="" />
+          </div>
+        </div>
+        <div id="s5-wordmark" class="endcard-wordmark" aria-label="VERSE"><span class="ec-ch" data-final="V">V</span><span class="ec-ch" data-final="E">E</span><span class="ec-ch" data-final="R">R</span><span class="ec-ch" data-final="S">S</span><span class="ec-ch" data-final="E">E</span></div>
+        <div id="s5-tagline" class="endcard-tagline">WHERE MUSIC SPEAKS IN WORDS.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const sparkA = Array.from(document.querySelectorAll('[data-s5-set="a"]'));
+    const sparkB = Array.from(document.querySelectorAll('[data-s5-set="b"]'));
+    const rollItems = Array.from(document.querySelectorAll(".roll-item"));
+    const ecChars = Array.from(document.querySelectorAll(".ec-ch"));
+    const EC_GLYPHS = ["╱", "▤", "◈", "║", "△", "▌"];
+
+    // Reanimated Ref Effect #8: 3D Cylindrical Drum Mode Roll (0.00 -> 0.88s)
+    tl.fromTo("#s5-roll", { y: 95, opacity: 1 }, { y: -115, opacity: 1, duration: 0.82, ease: "power2.inOut" }, 0);
+    tl.fromTo("#s5-roll", { opacity: 1 }, { opacity: 0, y: -190, duration: 0.16, ease: "power2.in", immediateRender: false }, 0.82);
+
+    // Reanimated Ref Effect #9: Climax Bell Snap + Wordmark Morph Settle (1.00s -> 5.00s)
+    tl.fromTo("#s5-endcard", { opacity: 0 }, { opacity: 1, duration: 0.18, ease: "sine.out", immediateRender: false }, 0.98);
+    tl.fromTo("#s5-orbital", { scale: 0.62, rotation: -95, opacity: 0.72 }, { scale: 1.72, rotation: 40, opacity: 0, duration: 1.05, ease: "expo.out", immediateRender: false }, 1.00);
+    tl.fromTo("#s5-logo", { scale: 0.82, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.50, ease: "expo.out", immediateRender: false }, 1.00);
+    tl.fromTo(".wave-cluster", { opacity: 0, scaleX: 0.65 }, { opacity: 0.76, scaleX: 1, duration: 0.52, ease: "expo.out", immediateRender: false }, 1.12);
+    tl.fromTo(".px-orbit-spark", { opacity: 0, scale: 0.5 }, { opacity: 0.72, scale: 1, duration: 0.46, ease: "expo.out", immediateRender: false }, 1.14);
+    tl.fromTo("#s5-wordmark", { y: 12, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: "expo.out", immediateRender: false }, 1.08);
+    tl.fromTo("#s5-tagline", { opacity: 0 }, { opacity: 1, duration: 0.50, ease: "sine.out", immediateRender: false }, 1.36);
+
+    tl.fromTo(".wave-bar", { scaleY: 0.82, opacity: 0.55 }, { scaleY: 1.28, opacity: 0.88, duration: 0.42, stagger: 0.05, repeat: 4, yoyo: true, ease: "sine.inOut", immediateRender: false }, 1.90);
+    tl.fromTo(".px-orbit-spark", { opacity: 0.72 }, { opacity: 0, duration: 0.65, ease: "sine.inOut", immediateRender: false }, 2.95);
+    tl.fromTo(".wave-cluster", { opacity: 0.76 }, { opacity: 0, duration: 0.75, ease: "sine.inOut", immediateRender: false }, 4.05);
+
+    tl.to({}, {
+      duration: 5.00,
+      ease: "none",
+      onUpdate: function () {
+        const t = tl.time();
+        const f = Math.floor(t * 8) % 4;
+        for (let i = 0; i < sparkA.length; i++) sparkA[i].style.opacity = i === f ? "1" : "0";
+        for (let i = 0; i < sparkB.length; i++) sparkB[i].style.opacity = i === f ? "1" : "0";
+
+        // 3D cylindrical slot-wheel curvature across the 6 rolling items (keeping readability >= 0.58)
+        const activeIdx = Math.min(rollItems.length - 1, Math.max(0, (t / 0.82) * (rollItems.length - 1)));
+        for (let i = 0; i < rollItems.length; i++) {
+          const d = i - activeIdx;
+          const dist = Math.abs(d);
+          const sc = Math.max(0.74, 1.08 - dist * 0.12);
+          const rx = Math.max(-44, Math.min(44, d * -16));
+          const op = Math.max(0.58, 1 - dist * 0.12);
+          rollItems[i].style.transform = `perspective(900px) rotateX(${rx.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          rollItems[i].style.opacity = op.toFixed(3);
+        }
+
+        // Brief closing wordmark glyph sweep -> crisp locked V E R S E
+        const morphTick = Math.floor(t * 24);
+        for (let i = 0; i < ecChars.length; i++) {
+          const ch = ecChars[i];
+          const settleAt = 1.04 + i * 0.04;
+          if (t >= 1.00 && t < settleAt) {
+            ch.textContent = EC_GLYPHS[(morphTick + i * 2) % EC_GLYPHS.length];
+            ch.style.color = "#D4D7DF";
+          } else {
+            ch.textContent = ch.dataset.final;
+            ch.style.color = "#FFFFFF";
+          }
+        }
+      },
+    }, 0);
+
+    window.__timelines["scene-5-outro"] = tl;
+    tl.seek(0);
+  </script>
+</template>

@@ -288,6 +288,61 @@ class WindowsPortTests(unittest.TestCase):
         h_ok.do_POST()
         self.assertEqual(h_ok.status_code, 200)
 
+        h_bad_len = _AuthCheckHandler({
+            "Origin": "http://127.0.0.1:8765",
+            "X-Aura-Token": bridge_server._BRIDGE_TOKEN,
+            "Content-Length": "not-a-number",
+        })
+        h_bad_len.do_POST()
+        self.assertEqual(h_bad_len.status_code, 400)
+
+        h_neg_len = _AuthCheckHandler({
+            "Origin": "http://127.0.0.1:8765",
+            "X-Aura-Token": bridge_server._BRIDGE_TOKEN,
+            "Content-Length": "-5",
+        })
+        h_neg_len.do_POST()
+        self.assertEqual(h_neg_len.status_code, 400)
+
+        h_too_big = _AuthCheckHandler({
+            "Origin": "http://127.0.0.1:8765",
+            "X-Aura-Token": bridge_server._BRIDGE_TOKEN,
+            "Content-Length": str(bridge_server._MAX_POST_BYTES + 1),
+        })
+        h_too_big.do_POST()
+        self.assertEqual(h_too_big.status_code, 413)
+
+        h_bad_json = _AuthCheckHandler(
+            {
+                "Origin": "http://127.0.0.1:8765",
+                "X-Aura-Token": bridge_server._BRIDGE_TOKEN,
+            },
+            body_bytes=b"{invalid json",
+        )
+        h_bad_json.do_POST()
+        self.assertEqual(h_bad_json.status_code, 400)
+
+        captured_js = []
+        with patch.object(bridge_server, "resize_island_window"), patch.object(
+            bridge_server, "eval_island_js", side_effect=captured_js.append
+        ):
+            h_js = _AuthCheckHandler(
+                {
+                    "Origin": "http://127.0.0.1:8765",
+                    "X-Aura-Token": bridge_server._BRIDGE_TOKEN,
+                },
+                body_bytes=json.dumps({
+                    "action": "set_island_mode",
+                    "payload": "compact');alert(1)//",
+                }).encode("utf-8"),
+            )
+            h_js.do_POST()
+            self.assertEqual(h_js.status_code, 200)
+            self.assertEqual(
+                captured_js[0],
+                'window.setIslandMode && window.setIslandMode("compact\');alert(1)//");',
+            )
+
     def test_win32_edge_glow_geometry_colors_and_bgra_strips(self) -> None:
         from ui.win32_edge_glow import (
             compute_edge_rim_size,

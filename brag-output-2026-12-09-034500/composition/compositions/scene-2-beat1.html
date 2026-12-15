@@ -1,0 +1,423 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      background: transparent;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #ffffff;
+      overflow: hidden;
+      perspective: 1400px;
+    }
+    .s2-headline-wrap {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 470px;
+      display: flex;
+      justify-content: center;
+      align-items: baseline;
+      z-index: 30;
+    }
+    .s2-word {
+      display: inline-block;
+      font-size: 112px;
+      font-weight: 600;
+      letter-spacing: -0.045em;
+      line-height: 1.04;
+      color: #ffffff;
+      will-change: transform, opacity;
+    }
+    #s2-word-live {
+      margin-left: 26px;
+      opacity: 0;
+    }
+    .s2-hero-card {
+      position: absolute;
+      left: 50%;
+      top: 390px;
+      width: 680px;
+      margin-left: -340px;
+      border-radius: 28px;
+      padding: 20px;
+      background: linear-gradient(155deg, rgba(16, 18, 28, 0.96), rgba(9, 10, 16, 0.98));
+      box-shadow:
+        0 32px 90px rgba(0, 0, 0, 0.85),
+        0 0 60px rgba(0, 240, 255, 0.14),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+      z-index: 25;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .s2-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding: 0 4px;
+    }
+    .s2-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: #00f0ff;
+    }
+    .s2-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #00f0ff;
+      box-shadow: 0 0 10px #00f0ff;
+    }
+    .s2-chip-r {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 13px;
+      color: #c4b5fd;
+    }
+    .s2-card-img {
+      width: 100%;
+      border-radius: 18px;
+      display: block;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    }
+
+    /* 7-Tile Engine Dock */
+    .s2-dock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 465px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 32px;
+      z-index: 26;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .s2-tile {
+      width: 144px;
+      height: 144px;
+      border-radius: 32px;
+      background: linear-gradient(155deg, #171928 0%, #0b0c14 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow:
+        0 20px 52px rgba(0, 0, 0, 0.88),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.22);
+      will-change: transform, opacity;
+    }
+    .s2-tile.core {
+      width: 164px;
+      height: 164px;
+      border-radius: 36px;
+      background: linear-gradient(155deg, #0d2730 0%, #1d1136 100%);
+      box-shadow:
+        0 24px 64px rgba(0, 240, 255, 0.34),
+        inset 0 0 0 2.5px #00f0ff;
+    }
+    .s2-tile.cyan-rim {
+      box-shadow:
+        0 20px 48px rgba(0, 240, 255, 0.2),
+        inset 0 0 0 2px rgba(0, 240, 255, 0.68);
+    }
+    .s2-tile.violet-rim {
+      box-shadow:
+        0 20px 48px rgba(139, 92, 246, 0.22),
+        inset 0 0 0 2px rgba(139, 92, 246, 0.72);
+    }
+    .s2-tile svg,
+    .s2-tile img {
+      width: 50px;
+      height: 50px;
+    }
+    .s2-tile.core img {
+      width: 68px;
+      height: 68px;
+    }
+    .s2-tile-lbl {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+
+    /* Concentric Radial Dial Wipe */
+    .s2-dial-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 240px;
+      height: 240px;
+      margin-left: -120px;
+      margin-top: -120px;
+      border-radius: 50%;
+      border: 14px solid #00f0ff;
+      box-shadow:
+        0 0 90px rgba(0, 240, 255, 0.75),
+        inset 0 0 70px rgba(139, 92, 246, 0.62);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 40;
+      will-change: transform, opacity;
+    }
+    .s2-dial-ring.outer {
+      border-color: #8b5cf6;
+      border-width: 10px;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-2-beat1" data-width="1920" data-height="1080">
+    <!-- Headline: Feel live. -->
+    <div id="s2-headline" class="s2-headline-wrap">
+      <span id="s2-word-feel" class="s2-word">Feel</span>
+      <span id="s2-word-live" class="s2-word">live.</span>
+    </div>
+
+    <!-- Minimal Dark Hero UI Card -->
+    <div id="s2-hero-card" class="s2-hero-card">
+      <div class="s2-card-top">
+        <span class="s2-chip" data-layout-ignore="true"><span class="s2-dot"></span>LIVE SYNC · PIPEWIRE</span>
+        <span class="s2-chip-r" data-layout-ignore="true">0.8ms · ZERO ELECTRON</span>
+      </div>
+      <img
+        class="s2-card-img"
+        src="assets/screenshots/island_expanded.png"
+        alt="Verse Floating Player Card"
+      />
+    </div>
+
+    <!-- 7-Icon Engine Dock -->
+    <div id="s2-dock" class="s2-dock">
+      <div class="s2-tile cyan-rim" data-dx="360">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#00F0FF" stroke-width="2" stroke-linecap="round">
+          <path d="M4 7h16M12 7v12M8 19h8" />
+        </svg>
+        <span class="s2-tile-lbl" data-layout-ignore="true">Big Words</span>
+      </div>
+      <div class="s2-tile" data-dx="240">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h12M4 17h14" />
+        </svg>
+        <span class="s2-tile-lbl" data-layout-ignore="true">Lines</span>
+      </div>
+      <div class="s2-tile violet-rim" data-dx="120">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        <span class="s2-tile-lbl" data-layout-ignore="true">Lens</span>
+      </div>
+      <div id="s2-dock-core" class="s2-tile core" data-dx="0">
+        <img src="assets/icons/verse-logo.svg" alt="Verse" />
+        <span class="s2-tile-lbl" data-layout-ignore="true">Verse</span>
+      </div>
+      <div class="s2-tile violet-rim" data-dx="-120">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#A78BFA" stroke-width="2" stroke-linecap="round">
+          <path d="M3 16c4 0 5-8 9-8s5 8 9 8" />
+          <circle cx="12" cy="8" r="2" fill="#A78BFA" />
+        </svg>
+        <span class="s2-tile-lbl" data-layout-ignore="true">Branches</span>
+      </div>
+      <div class="s2-tile" data-dx="-240">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round">
+          <path d="M4 15v-6M8 18v-12M12 20v-16M16 17v-10M20 14v-4" />
+        </svg>
+        <span class="s2-tile-lbl" data-layout-ignore="true">Visual</span>
+      </div>
+      <div class="s2-tile cyan-rim" data-dx="-360">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#00F0FF" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3" />
+        </svg>
+        <span class="s2-tile-lbl" data-layout-ignore="true">Cosmos</span>
+      </div>
+    </div>
+
+    <!-- Concentric Radial Dial Wipe -->
+    <div id="s2-dial-a" class="s2-dial-ring"></div>
+    <div id="s2-dial-b" class="s2-dial-ring outer"></div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const scope = document.currentScript.parentElement;
+    const tl = gsap.timeline({ paused: true });
+
+    const headline = scope.querySelector("#s2-headline");
+    const wordFeel = scope.querySelector("#s2-word-feel");
+    const wordLive = scope.querySelector("#s2-word-live");
+    const heroCard = scope.querySelector("#s2-hero-card");
+    const dock = scope.querySelector("#s2-dock");
+    const tiles = scope.querySelectorAll(".s2-tile");
+    const core = scope.querySelector("#s2-dock-core");
+    const dialA = scope.querySelector("#s2-dial-a");
+    const dialB = scope.querySelector("#s2-dial-b");
+
+    // 0.03s (3.38s abs #81): "Feel" appears centered
+    gsap.set(wordFeel, { x: 112, opacity: 0, scale: 0.92 });
+    gsap.set(wordLive, { x: 70, opacity: 0, scale: 0.94 });
+
+    tl.to(
+      wordFeel,
+      { opacity: 1, scale: 1, duration: 0.13, ease: "expo.out" },
+      0.03,
+    );
+
+    // 0.61s (3.96s abs #95): "Feel" pushes left as "live." reveals with cyan flash -> crisp #FFFFFF
+    tl.to(
+      wordFeel,
+      { x: 0, duration: 0.13, ease: "expo.out", immediateRender: false },
+      0.61,
+    );
+    tl.to(
+      wordLive,
+      {
+        x: 0,
+        opacity: 1,
+        scale: 1,
+        color: "#00F0FF",
+        textShadow: "0 0 28px rgba(0, 240, 255, 0.72)",
+        duration: 0.13,
+        ease: "expo.out",
+        immediateRender: false,
+      },
+      0.61,
+    );
+    tl.to(
+      wordLive,
+      {
+        color: "#FFFFFF",
+        textShadow: "0 0 0px rgba(0, 0, 0, 0)",
+        duration: 0.18,
+        ease: "power2.out",
+        immediateRender: false,
+      },
+      0.77,
+    );
+
+    // 1.11s (4.46s abs #107 -> #135): "Feel live." lifts smoothly upward + Minimal Hero Card enters clean center
+    tl.to(
+      headline,
+      {
+        y: -255,
+        scale: 0.86,
+        duration: 0.18,
+        ease: "expo.out",
+        immediateRender: false,
+      },
+      1.11,
+    );
+    tl.fromTo(
+      heroCard,
+      { y: 64, scale: 0.9, opacity: 0 },
+      { y: 0, scale: 1, opacity: 1, duration: 0.2, ease: "expo.out", immediateRender: false },
+      1.12,
+    );
+    tl.to(
+      heroCard,
+      { y: -6, duration: 0.94, ease: "sine.inOut", immediateRender: false },
+      1.32,
+    );
+
+    // 2.30s (5.65s abs #137): Hero Card & Headline clear cleanly; 7-Tile Engine Dock unfolds symmetrically center-stage
+    tl.to(
+      [heroCard, headline],
+      { opacity: 0, scale: 0.92, y: -32, duration: 0.12, ease: "power2.in", immediateRender: false },
+      2.24,
+    );
+    tl.set(dock, { opacity: 1 }, 2.34);
+    tiles.forEach((tile) => {
+      const dx = Number(tile.dataset.dx || 0);
+      tl.fromTo(
+        tile,
+        { x: dx, scale: 0.56, opacity: tile === core ? 1 : 0 },
+        {
+          x: 0,
+          scale: 1,
+          opacity: 1,
+          duration: 0.14,
+          ease: "expo.out",
+          immediateRender: false,
+        },
+        2.36,
+      );
+    });
+
+    // 2.69s -> 3.40s (6.04s -> 6.75s abs #145 -> #162): Wave bounce left->right; center Verse tile lifts higher
+    tiles.forEach((tile, idx) => {
+      const bounceT = 2.69 + idx * 0.068;
+      const peak = tile === core ? -82 : -44;
+      tl.to(
+        tile,
+        {
+          y: peak,
+          scale: tile === core ? 1.1 : 1.04,
+          duration: 0.14,
+          ease: "power2.out",
+          immediateRender: false,
+        },
+        bounceT,
+      );
+      tl.to(
+        tile,
+        {
+          y: 0,
+          scale: 1,
+          duration: 0.18,
+          ease: "power2.inOut",
+          immediateRender: false,
+        },
+        bounceT + 0.15,
+      );
+    });
+
+    // 3.48s -> 3.61s (6.83s -> 6.96s abs #164 -> #167): Tiles squeeze behind core
+    tiles.forEach((tile) => {
+      const dx = Number(tile.dataset.dx || 0);
+      tl.to(
+        tile,
+        {
+          x: dx,
+          scale: tile === core ? 1.15 : 0.65,
+          opacity: tile === core ? 0.95 : 0,
+          duration: 0.13,
+          ease: "expo.in",
+          immediateRender: false,
+        },
+        3.48,
+      );
+    });
+    tl.to(
+      core,
+      { scale: 0.2, opacity: 0, duration: 0.08, ease: "power2.in", immediateRender: false },
+      3.62,
+    );
+
+    // 3.65s -> 3.77s (7.00s -> 7.12s abs #168 -> #170): Concentric Radial Dial Wipe
+    tl.fromTo(
+      dialA,
+      { scale: 0.18, opacity: 0.95 },
+      { scale: 9.2, opacity: 0, duration: 0.16, ease: "expo.out", immediateRender: false },
+      3.62,
+    );
+    tl.fromTo(
+      dialB,
+      { scale: 0.12, opacity: 0.85 },
+      { scale: 10.5, opacity: 0, duration: 0.16, ease: "expo.out", immediateRender: false },
+      3.65,
+    );
+
+    window.__timelines["scene-2-beat1"] = tl;
+    tl.seek(0);
+  </script>
+</template>

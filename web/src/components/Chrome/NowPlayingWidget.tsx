@@ -24,6 +24,7 @@ import type {
   AudioSpectrum,
   AuraStageMotionSettings,
   ColorPalette,
+  LyricLine,
   TrackState,
 } from '../../types/aurastage';
 import { ipcService } from '../../services/ipc';
@@ -32,9 +33,12 @@ import { LiquidGlassSurface } from './LiquidGlassSurface';
 
 interface NowPlayingWidgetProps {
   track: TrackState;
+  lyrics?: LyricLine[];
+  currentTimeMs?: number;
   palette: ColorPalette;
   spectrum: AudioSpectrum;
   settings: AuraStageMotionSettings;
+  onUpdateSettings?: (next: AuraStageMotionSettings) => void;
   isStandaloneWindow?: boolean;
   contained?: boolean;
   isExpanded?: boolean;
@@ -59,9 +63,12 @@ const IDLE_HIDE_MS = 3800;
 
 export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
   track,
+  lyrics,
+  currentTimeMs,
   palette,
   spectrum,
   settings,
+  onUpdateSettings,
   isStandaloneWindow = false,
   contained = false,
   isExpanded,
@@ -81,7 +88,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
   standbyEnabled = false,
   onToggleStandby,
 }) => {
-  const widgetStyle = settings.nowPlayingWidget ?? 'minimal_pill';
+  const widgetStyle = settings.nowPlayingWidget ?? 'top_island';
   const [awake, setAwake] = useState(true);
   const [hovered, setHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -219,20 +226,23 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
     );
   }
 
-  // ── Mode 2: TOP ISLAND ────────────────────────────────────────────────────
+  // ── Mode 2: TOP ISLAND (Isle-inspired Dynamic Island, Default) ───────────
   if (widgetStyle === 'top_island') {
     return (
       <div
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         className="transition-opacity duration-300 ease-out"
-        style={{ opacity: visible ? 1 : 0.2 }}
+        style={{ opacity: visible || isExpanded ? 1 : 0.72 }}
       >
         <FloatingIsland
           track={track}
+          lyrics={lyrics}
+          currentTimeMs={currentTimeMs}
           palette={palette}
           spectrum={spectrum}
           settings={settings}
+          onUpdateSettings={onUpdateSettings}
           isStandaloneWindow={isStandaloneWindow}
           contained={contained}
           isExpanded={isExpanded}

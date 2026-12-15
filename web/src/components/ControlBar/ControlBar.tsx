@@ -234,7 +234,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
     { id: 'none', label: 'None' },
     { id: 'minimal_pill', label: 'Minimal Pill' },
     { id: 'vinyl_corner', label: 'Vinyl Corner' },
-    { id: 'top_island', label: 'Top Island' },
+    { id: 'top_island', label: 'Dynamic Island' },
   ];
 
   const standbyDesigns: { id: StandbyDesign; label: string; icon: React.ReactNode }[] = [
@@ -909,7 +909,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             </span>
             <div className="grid grid-cols-4 gap-1.5">
               {widgetOptions.map(w => {
-                const active = (localSettings.nowPlayingWidget ?? 'minimal_pill') === w.id;
+                const active = (localSettings.nowPlayingWidget ?? 'top_island') === w.id;
                 return (
                   <button
                     key={w.id}
@@ -933,17 +933,17 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             <div className="flex flex-col space-y-1 p-2 rounded-2xl bg-white/5 border border-white/10">
               <span className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">Island Shape</span>
               <div className="flex space-x-1">
-                {(['floating', 'classic'] as const).map(shape => (
+                {(['classic', 'floating'] as const).map(shape => (
                   <button
                     key={shape}
                     onClick={() => update('islandShape', shape)}
-                    className={`flex-1 py-1 px-1 rounded-lg text-[11px] font-medium capitalize transition-all ${
+                    className={`flex-1 py-1 px-1 rounded-lg text-[11px] font-medium transition-all ${
                       localSettings.islandShape === shape
                         ? 'bg-white/20 text-white border border-white/30 font-bold'
                         : 'text-white/50 hover:text-white'
                     }`}
                   >
-                    {shape}
+                    {shape === 'classic' ? 'Notch' : 'Pill'}
                   </button>
                 ))}
               </div>

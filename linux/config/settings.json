@@ -1,5 +1,5 @@
 {
-  "island_shape": "floating",
+  "island_shape": "classic",
   "island_look": "glass",
   "weather_enabled": false,
   "lyrics_enabled": true,
@@ -20,7 +20,7 @@
   "lyric_color": "#FFFFFF",
   "highlight_color": "#FF5500",
   "secondary_color": "#B8C4D4",
-  "now_playing_widget": "minimal_pill",
+  "now_playing_widget": "top_island",
   "pinned_styles": [
     "big_words",
     "ship",

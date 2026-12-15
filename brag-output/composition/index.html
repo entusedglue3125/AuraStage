@@ -1,0 +1,534 @@
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[
+    {"id":"color-ground","type":"color","label":"Background","default":"#000000"},
+    {"id":"color-ink","type":"color","label":"Text","default":"#FFFFFF"},
+    {"id":"color-accent","type":"color","label":"Accent","default":"#FFFFFF"},
+    {"id":"font-display","type":"string","label":"Display font","default":"Inter"},
+    {"id":"font-mono","type":"string","label":"Mono font","default":"JetBrains Mono"}
+  ]'
+>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>Verse — Where Music Speaks In Words</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <script src="assets/audio-reactive.js"></script>
+    <style>
+      :root {
+        --color-ground: #000000;
+        --color-ink: #FFFFFF;
+        --color-accent: #FFFFFF;
+        --font-display: "Inter", sans-serif;
+        --font-mono: "JetBrains Mono", monospace;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--color-ground);
+        color: var(--color-ink);
+        font-family: var(--font-display);
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--color-ground);
+      }
+      /* Monochrome 64px Technical Hairline + Dot Matrix Grid */
+      #bw-tech-grid {
+        position: absolute;
+        inset: -32px;
+        z-index: 4;
+        pointer-events: none;
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+        background-size: 64px 64px;
+      }
+      #grid-scan-h {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 1.5px;
+        background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+        z-index: 61;
+        pointer-events: none;
+        opacity: 0;
+      }
+      #grid-scan-v {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 1.5px;
+        background: linear-gradient(180deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+        z-index: 61;
+        pointer-events: none;
+        opacity: 0;
+      }
+      #hud-brackets {
+        position: absolute;
+        inset: 34px;
+        z-index: 62;
+        pointer-events: none;
+      }
+      .hud-c {
+        position: absolute;
+        width: 34px;
+        height: 34px;
+        border-color: rgba(255, 255, 255, 0.30);
+        border-style: solid;
+      }
+      .hc-tl { top: 0; left: 0; border-width: 2px 0 0 2px; }
+      .hc-tr { top: 0; right: 0; border-width: 2px 2px 0 0; }
+      .hc-bl { bottom: 0; left: 0; border-width: 0 0 2px 2px; }
+      .hc-br { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
+      .shock-ring {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 820px;
+        height: 820px;
+        margin-left: -410px;
+        margin-top: -410px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.45);
+        z-index: 55;
+        pointer-events: none;
+        opacity: 0;
+      }
+      .shock-ring.inner {
+        width: 640px;
+        height: 640px;
+        margin-left: -320px;
+        margin-top: -320px;
+        border: 1.5px solid rgba(255, 255, 255, 0.32);
+      }
+      #diagonal-sheen {
+        position: absolute;
+        top: -20%;
+        left: 0;
+        width: 440px;
+        height: 140%;
+        background: linear-gradient(
+          90deg,
+          rgba(255, 255, 255, 0) 0%,
+          rgba(255, 255, 255, 0.08) 50%,
+          rgba(255, 255, 255, 0) 100%
+        );
+        z-index: 58;
+        pointer-events: none;
+        opacity: 0;
+      }
+      /* Live Monochrome ASCII Art HUD Terminals */
+      .ascii-hud {
+        position: absolute;
+        z-index: 67;
+        pointer-events: none;
+        font-family: var(--font-mono);
+        font-size: 16px;
+        line-height: 1.25;
+        color: rgba(255, 255, 255, 0.62);
+        white-space: pre;
+        letter-spacing: 0.06em;
+        opacity: 0;
+      }
+      #ascii-hud-tl {
+        top: 52px;
+        left: 56px;
+      }
+      #ascii-hud-br {
+        bottom: 48px;
+        right: 56px;
+        text-align: right;
+      }
+      /* Pure Monochrome Grid Pixelate Wipe Overlay (16x9) */
+      #grid-pixelate-overlay {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 75;
+        display: grid;
+      }
+      #grid-pixelate-overlay .grid-cell {
+        background: #060608;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        transform-origin: center center;
+      }
+      /* Monochrome Pixel-Art Sprites */
+      .px-hud-corner {
+        position: absolute;
+        z-index: 66;
+        pointer-events: none;
+        opacity: 0;
+      }
+      #px-hud-vinyl {
+        top: 50px;
+        right: 56px;
+        width: 58px;
+        height: 58px;
+      }
+      #px-hud-eq {
+        bottom: 50px;
+        left: 56px;
+        width: 58px;
+        height: 58px;
+      }
+      .px-sprite {
+        position: relative;
+        width: 100%;
+        height: 100%;
+      }
+      .px-frame {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+        opacity: 0;
+      }
+      .scene-host {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="24"
+      data-fps="60"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div id="bw-tech-grid" data-layout-ignore="true"></div>
+
+      <div
+        id="scene-1-mosaic"
+        class="scene-host"
+        data-composition-id="scene-1-mosaic"
+        data-composition-src="compositions/scene-1-mosaic.html"
+        data-start="0"
+        data-duration="3.50"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="scene-2-dock"
+        class="scene-host"
+        data-composition-id="scene-2-dock"
+        data-composition-src="compositions/scene-2-dock.html"
+        data-start="3.50"
+        data-duration="3.50"
+        data-track-index="2"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="scene-3-verbs"
+        class="scene-host"
+        data-composition-id="scene-3-verbs"
+        data-composition-src="compositions/scene-3-verbs.html"
+        data-start="7.00"
+        data-duration="5.00"
+        data-track-index="3"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="scene-4-rapid"
+        class="scene-host"
+        data-composition-id="scene-4-rapid"
+        data-composition-src="compositions/scene-4-rapid.html"
+        data-start="12.00"
+        data-duration="7.00"
+        data-track-index="4"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="scene-5-outro"
+        class="scene-host"
+        data-composition-id="scene-5-outro"
+        data-composition-src="compositions/scene-5-outro.html"
+        data-start="19.00"
+        data-duration="5.00"
+        data-track-index="5"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- Monochrome Grid Scans, Shockwaves, & ASCII Art HUD -->
+      <div id="grid-scan-h" data-layout-ignore="true"></div>
+      <div id="grid-scan-v" data-layout-ignore="true"></div>
+      <div id="beat-shock-a" class="shock-ring" data-layout-ignore="true"></div>
+      <div id="beat-shock-b" class="shock-ring inner" data-layout-ignore="true"></div>
+      <div id="diagonal-sheen" data-layout-ignore="true"></div>
+      <div id="hud-brackets" data-layout-ignore="true">
+        <div class="hud-c hc-tl"></div>
+        <div class="hud-c hc-tr"></div>
+        <div class="hud-c hc-bl"></div>
+        <div class="hud-c hc-br"></div>
+      </div>
+
+      <pre id="ascii-hud-tl" class="ascii-hud" data-layout-ignore="true"></pre>
+      <pre id="ascii-hud-br" class="ascii-hud" data-layout-ignore="true"></pre>
+
+      <div id="px-hud-vinyl" class="px-hud-corner" data-layout-ignore="true">
+        <div class="px-sprite" data-px-group="vinyl">
+          <img class="px-frame" src="assets/pixel/vinyl-0.png" alt="" />
+          <img class="px-frame" src="assets/pixel/vinyl-1.png" alt="" />
+          <img class="px-frame" src="assets/pixel/vinyl-2.png" alt="" />
+          <img class="px-frame" src="assets/pixel/vinyl-3.png" alt="" />
+        </div>
+      </div>
+      <div id="px-hud-eq" class="px-hud-corner" data-layout-ignore="true">
+        <div class="px-sprite" data-px-group="eq">
+          <img class="px-frame" src="assets/pixel/eq-0.png" alt="" />
+          <img class="px-frame" src="assets/pixel/eq-1.png" alt="" />
+          <img class="px-frame" src="assets/pixel/eq-2.png" alt="" />
+          <img class="px-frame" src="assets/pixel/eq-3.png" alt="" />
+        </div>
+      </div>
+
+      <div id="grid-pixelate-overlay" data-layout-ignore="true"></div>
+
+      <audio
+        id="bg-music"
+        data-start="0"
+        data-media-start="26.084"
+        data-duration="24"
+        data-track-index="10"
+        data-volume="0.38"
+        data-fade-in="0.12"
+        data-fade-out="1.4"
+        src="assets/music/drop-beat.mp3"
+      ></audio>
+      <audio id="sfx-mosaic-hit" data-start="1.00" data-track-index="11" data-volume="0.52" src="assets/sfx/impact/impactSoft_medium_001.ogg"></audio>
+      <audio id="sfx-dock-1" data-start="5.98" data-track-index="12" data-volume="0.40" src="assets/sfx/interface/drop_001.ogg"></audio>
+      <audio id="sfx-dock-2" data-start="6.28" data-track-index="13" data-volume="0.40" src="assets/sfx/interface/drop_002.ogg"></audio>
+      <audio id="sfx-dock-3" data-start="6.58" data-track-index="14" data-volume="0.40" src="assets/sfx/interface/drop_003.ogg"></audio>
+      <audio id="sfx-island-click" data-start="8.70" data-track-index="15" data-volume="0.56" src="assets/sfx/ui/click2.ogg"></audio>
+      <audio id="sfx-box-snap" data-start="10.98" data-track-index="16" data-volume="0.54" src="assets/sfx/interface/click_003.ogg"></audio>
+      <audio id="sfx-key-1" data-start="12.25" data-track-index="17" data-volume="0.38" src="assets/sfx/keyboard/keypress-003.wav"></audio>
+      <audio id="sfx-key-2" data-start="12.50" data-track-index="18" data-volume="0.38" src="assets/sfx/keyboard/keypress-008.wav"></audio>
+      <audio id="sfx-key-3" data-start="12.75" data-track-index="19" data-volume="0.38" src="assets/sfx/keyboard/keypress-014.wav"></audio>
+      <audio id="sfx-curve-hit" data-start="13.50" data-track-index="20" data-volume="0.50" src="assets/sfx/interface/click_002.ogg"></audio>
+      <audio id="sfx-msg-pop-1" data-start="15.00" data-track-index="21" data-volume="0.48" src="assets/sfx/interface/drop_002.ogg"></audio>
+      <audio id="sfx-msg-pop-2" data-start="15.50" data-track-index="22" data-volume="0.44" src="assets/sfx/interface/drop_003.ogg"></audio>
+      <audio id="sfx-glow-hit" data-start="16.50" data-track-index="23" data-volume="0.56" src="assets/sfx/impact/impactSoft_medium_004.ogg"></audio>
+      <audio id="sfx-split-hit" data-start="17.85" data-track-index="24" data-volume="0.52" src="assets/sfx/interface/click_005.ogg"></audio>
+      <audio id="sfx-end-bell" data-start="20.00" data-track-index="25" data-volume="0.60" src="assets/sfx/impact/impactBell_heavy_000.ogg"></audio>
+    </div>
+
+    <script>
+      (function () {
+        const COLS = 16;
+        const ROWS = 9;
+        const overlay = document.getElementById("grid-pixelate-overlay");
+        if (!overlay) return;
+        overlay.style.gridTemplateColumns = `repeat(${COLS}, 1fr)`;
+        overlay.style.gridTemplateRows = `repeat(${ROWS}, 1fr)`;
+        for (let i = 0; i < COLS * ROWS; i++) {
+          const cell = document.createElement("div");
+          cell.className = "grid-cell";
+          overlay.appendChild(cell);
+        }
+        gsap.set("#grid-pixelate-overlay .grid-cell", { scale: 0, opacity: 1 });
+      })();
+
+      const tl = gsap.timeline({ paused: true });
+      const audioData = window.__VERSE_AUDIO || {};
+      const audioFps = audioData.fps || 60;
+      const rmsSamples = audioData.rms || [];
+      const bassSamples = audioData.bass || rmsSamples;
+      const trebleSamples = audioData.treble || rmsSamples;
+      const impactSamples = audioData.impact || [];
+      const bracketsEl = document.getElementById("hud-brackets");
+      const techGridEl = document.getElementById("bw-tech-grid");
+      const asciiTlEl = document.getElementById("ascii-hud-tl");
+      const asciiBrEl = document.getElementById("ascii-hud-br");
+      const pxGroups = Array.from(document.querySelectorAll(".px-sprite"));
+      const BAR_GLYPHS = ["_", ".", ":", "|", "▒", "▓", "█"];
+
+      function sampleSmooth(arr, tSec, fallback) {
+        if (!arr.length) return fallback;
+        const pos = Math.max(0, Math.min(arr.length - 1, tSec * audioFps));
+        const i0 = Math.floor(pos);
+        const i1 = Math.min(arr.length - 1, i0 + 1);
+        const frac = pos - i0;
+        return arr[i0] * (1 - frac) + arr[i1] * frac;
+      }
+
+      function fireFluidRipple(tAt, scaleTo) {
+        tl.fromTo(
+          "#beat-shock-a",
+          { scale: 0.35, opacity: 0.45 },
+          { scale: scaleTo, opacity: 0, duration: 0.62, ease: "expo.out", immediateRender: false, overwrite: "auto" },
+          tAt
+        );
+        tl.fromTo(
+          "#beat-shock-b",
+          { scale: 0.28, opacity: 0.35 },
+          { scale: scaleTo * 0.88, opacity: 0, duration: 0.56, ease: "expo.out", immediateRender: false, overwrite: "auto" },
+          tAt + 0.05
+        );
+      }
+
+      function fireSmoothSheen(tAt) {
+        tl.fromTo(
+          "#diagonal-sheen",
+          { x: -550, skewX: -22, opacity: 0 },
+          { x: 2400, skewX: -22, opacity: 0.68, duration: 0.64, ease: "power2.inOut", immediateRender: false, overwrite: "auto" },
+          tAt
+        );
+        tl.fromTo(
+          "#diagonal-sheen",
+          { opacity: 0.68 },
+          { opacity: 0, duration: 0.22, ease: "sine.out", immediateRender: false },
+          tAt + 0.46
+        );
+      }
+
+      function fireGridScan(tAt) {
+        tl.fromTo("#grid-scan-h", { y: 40, opacity: 0.72 }, { y: 1040, opacity: 0, duration: 0.68, ease: "expo.out", immediateRender: false, overwrite: "auto" }, tAt);
+        tl.fromTo("#grid-scan-v", { x: 60, opacity: 0.65 }, { x: 1860, opacity: 0, duration: 0.72, ease: "expo.out", immediateRender: false, overwrite: "auto" }, tAt + 0.04);
+      }
+
+      function firePixelWipe(cutAt, coverFrom, revealFrom) {
+        tl.fromTo(
+          "#grid-pixelate-overlay .grid-cell",
+          { scale: 0 },
+          {
+            scale: 1.04,
+            duration: 0.18,
+            stagger: { amount: 0.12, from: coverFrom },
+            ease: "power2.inOut",
+            immediateRender: false,
+            overwrite: "auto",
+          },
+          cutAt - 0.20
+        );
+        tl.fromTo(
+          "#grid-pixelate-overlay .grid-cell",
+          { scale: 1.04 },
+          {
+            scale: 0,
+            duration: 0.15,
+            stagger: { amount: 0.09, from: revealFrom },
+            ease: "expo.out",
+            immediateRender: false,
+            overwrite: "auto",
+          },
+          cutAt
+        );
+      }
+
+      [1.00, 3.99, 8.00, 10.00, 12.00, 15.00, 16.50].forEach((t) => fireFluidRipple(t, 1.72));
+      fireFluidRipple(20.00, 1.98);
+      [1.00, 3.50, 7.00, 12.00, 15.00, 20.00].forEach((t) => {
+        fireSmoothSheen(t);
+        fireGridScan(t);
+      });
+
+      firePixelWipe(3.50, "center", "edges");
+      firePixelWipe(12.00, "edges", "center");
+      firePixelWipe(19.00, "random", "center");
+
+      // Show monochrome corner pixel sprites + live ASCII HUD terminals across Scenes 2..4 (hide softly on Mosaic / Outro settle)
+      tl.fromTo("#px-hud-vinyl, #px-hud-eq, #ascii-hud-tl, #ascii-hud-br", { opacity: 0 }, { opacity: 0.86, duration: 0.44, ease: "expo.out", immediateRender: false }, 3.65);
+      tl.fromTo("#px-hud-vinyl, #px-hud-eq, #ascii-hud-tl, #ascii-hud-br", { opacity: 0.86 }, { opacity: 0, duration: 0.36, ease: "sine.inOut", immediateRender: false }, 18.60);
+
+      function renderAsciiBars(valA, valB, valC, tick) {
+        const vals = [
+          valA,
+          (valA + valB) * 0.5,
+          valB,
+          (valB + valC) * 0.5,
+          valC,
+          valB * 0.85,
+          valA * 0.9,
+          (valA + valC) * 0.5,
+        ];
+        return vals
+          .map((v, i) => {
+            const mod = Math.max(0, Math.min(1, v * (0.78 + 0.22 * Math.sin(tick * 1.3 + i))));
+            return BAR_GLYPHS[Math.min(BAR_GLYPHS.length - 1, Math.floor(mod * BAR_GLYPHS.length))];
+          })
+          .join("");
+      }
+
+      function updateAudioReactive(tSec) {
+        const rms = sampleSmooth(rmsSamples, tSec, 0.35);
+        const bass = sampleSmooth(bassSamples, tSec, 0.35);
+        const treble = sampleSmooth(trebleSamples, tSec, 0.30);
+        const imp = sampleSmooth(impactSamples, tSec, 0);
+
+        if (bracketsEl) {
+          const kScale = 1 + bass * 0.007 + imp * 0.011;
+          bracketsEl.style.transform = `scale(${kScale.toFixed(4)})`;
+          bracketsEl.style.opacity = (0.35 + imp * 0.45).toFixed(3);
+        }
+
+        if (techGridEl) {
+          const gScale = 1 + bass * 0.012;
+          const gy = Math.sin(tSec * 0.9) * 8;
+          techGridEl.style.transform = `translate3d(0, ${gy.toFixed(2)}px, 0) scale(${gScale.toFixed(4)})`;
+          techGridEl.style.opacity = (0.55 + imp * 0.40).toFixed(3);
+        }
+
+        const stepTick = Math.floor(tSec * 8);
+        const frameIdx = stepTick % 4;
+        for (const grp of pxGroups) {
+          const frames = grp.children;
+          for (let i = 0; i < frames.length; i++) {
+            frames[i].style.opacity = i === frameIdx ? "1" : "0";
+          }
+        }
+
+        if (asciiTlEl && asciiBrEl) {
+          const spec = renderAsciiBars(bass, rms, treble, stepTick);
+          const spin = ["/", "-", "\\", "|"][frameIdx];
+          asciiTlEl.textContent = `┌─ VERSE // 120 BPM ${spin} ─┐\n│ [ ${spec} ]  │`;
+          asciiBrEl.textContent = `┌─ FFT // 2048 ─┐\n│ ${spec.split("").reverse().join("")}  ${tSec.toFixed(2).padStart(5, "0")}s │`;
+        }
+      }
+
+      tl.to({}, {
+        duration: 24,
+        ease: "none",
+        onUpdate: function () {
+          updateAudioReactive(tl.time());
+        },
+      }, 0);
+
+      updateAudioReactive(0);
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

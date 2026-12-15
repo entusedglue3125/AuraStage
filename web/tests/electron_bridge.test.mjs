@@ -43,6 +43,7 @@ test('Electron bridge normalizes all 12 styles and clamps bounds cleanly', () =>
   assert.equal(invalidStandby.standbyDesign, 'cover');
   assert.equal(invalidStandby.standbyModeEnabled, false);
   assert.equal(invalidStandby.standbyShowClock, true);
+  assert.equal(invalidStandby.nowPlayingWidget, 'top_island');
 
   const resized = computeResizedRect(100, 100, 600, 300, 'nw', -50, -50, 1920, 1080);
   assert.equal(resized.x, 50);

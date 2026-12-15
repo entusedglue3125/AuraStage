@@ -36,7 +36,7 @@ class Phase4TypographyChromeTests(unittest.TestCase):
         })
         self.assertEqual(norm["fontFamily"], "sf_sans")
         self.assertGreaterEqual(norm["textScalePct"], 60)
-        self.assertEqual(norm["nowPlayingWidget"], "minimal_pill")
+        self.assertEqual(norm["nowPlayingWidget"], "top_island")
 
     def test_per_widget_geometry_and_saved_positions(self):
         import json

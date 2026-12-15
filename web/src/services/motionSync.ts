@@ -33,7 +33,7 @@ export interface SyncMessage<T = unknown> {
 type SettingsListener = (settings: AuraStageMotionSettings) => void;
 type PaletteListener = (palette: ColorPalette) => void;
 type IslandModeListener = (mode: 'compact' | 'expanded' | 'settings') => void;
-type IslandTabListener = (tab: 'player' | 'weather') => void;
+type IslandTabListener = (tab: 'player' | 'lyrics' | 'stage' | 'weather') => void;
 type LyricsEditModeListener = (enabled: boolean) => void;
 
 class MotionSyncService {
@@ -89,7 +89,7 @@ class MotionSyncService {
             }
           });
         } else if (msg.type === 'ISLAND_TAB_UPDATE' && msg.payload) {
-          const tab = msg.payload as 'player' | 'weather';
+          const tab = msg.payload as 'player' | 'lyrics' | 'stage' | 'weather';
           this.islandTabListeners.forEach(cb => {
             try {
               cb(tab);
@@ -228,9 +228,9 @@ class MotionSyncService {
   /**
    * Broadcast island tab change ('player' | 'weather') across windows.
    */
-  public broadcastIslandTab(tab: 'player' | 'weather'): void {
+  public broadcastIslandTab(tab: 'player' | 'lyrics' | 'stage' | 'weather'): void {
     if (this.channel) {
-      const msg: SyncMessage<'player' | 'weather'> = {
+      const msg: SyncMessage<'player' | 'lyrics' | 'stage' | 'weather'> = {
         type: 'ISLAND_TAB_UPDATE',
         payload: tab,
         timestamp: performance.now(),
