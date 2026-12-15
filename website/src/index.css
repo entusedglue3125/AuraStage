@@ -49,6 +49,7 @@
     background-color: var(--verse-bg);
     color: var(--foreground);
     font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    scroll-padding-top: 88px;
   }
 
   body {

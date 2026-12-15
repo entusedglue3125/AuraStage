@@ -1,11 +1,14 @@
 import React, { memo, useRef } from 'react';
 import gsap from 'gsap';
+import { CustomEase } from 'gsap/CustomEase';
+import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { SplitText } from 'gsap/SplitText';
 import { useGSAP } from '@gsap/react';
 import { ArrowUpRight } from 'lucide-react';
 import { RollingText } from '@/components/ui/danilo-effects';
 
-gsap.registerPlugin(useGSAP, ScrollTrigger);
+gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText, DrawSVGPlugin, CustomEase);
 
 interface EditorialManifestoSectionProps {
   primaryColor: string;
@@ -58,13 +61,19 @@ const POSTER_COLUMNS = [
 export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps> = memo(
   ({ primaryColor, onJumpToSection, onOpenGuide }) => {
     const sectionRef = useRef<HTMLElement | null>(null);
+    const quoteRef = useRef<HTMLParagraphElement | null>(null);
     const stampRef = useRef<HTMLButtonElement | null>(null);
+    const stampRingRef = useRef<SVGCircleElement | null>(null);
 
     useGSAP(
       () => {
         const mm = gsap.matchMedia();
+        let split: SplitText | null = null;
+
         mm.add('(prefers-reduced-motion: no-preference)', () => {
-          // Horizontal opposite-direction display headline drift inspired by danilodemarco.com
+          const silkEase = CustomEase.create('verse-silk', '0.16, 1, 0.3, 1');
+
+          // Horizontal opposite-direction display headline drift
           gsap.fromTo(
             '[data-manifesto-line="left"]',
             { xPercent: -4 },
@@ -95,7 +104,54 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
             }
           );
 
-          // Multi-speed vertical parallax poster columns
+          // SplitText masked word entrance on the sky-blue manifesto statement
+          if (quoteRef.current) {
+            split = SplitText.create(quoteRef.current, {
+              type: 'lines,words',
+              mask: 'words',
+            });
+            gsap.from(split.words, {
+              yPercent: 110,
+              opacity: 0,
+              duration: 0.75,
+              stagger: 0.025,
+              ease: silkEase,
+              scrollTrigger: {
+                trigger: quoteRef.current,
+                start: 'top 85%',
+                once: true,
+              },
+            });
+          }
+
+          // DrawSVG ring reveal + continuous slow stamp rotation
+          if (stampRingRef.current) {
+            gsap.fromTo(
+              stampRingRef.current,
+              { drawSVG: '0% 0%' },
+              {
+                drawSVG: '0% 100%',
+                duration: 1.1,
+                ease: 'power2.out',
+                scrollTrigger: {
+                  trigger: stampRef.current,
+                  start: 'top 90%',
+                  once: true,
+                },
+              }
+            );
+          }
+
+          if (stampRef.current) {
+            gsap.to(stampRef.current, {
+              rotation: 360,
+              duration: 18,
+              repeat: -1,
+              ease: 'none',
+            });
+          }
+
+          // Multi-speed vertical parallax + scroll-velocity skew via gsap.quickTo
           document.querySelectorAll<HTMLElement>('[data-parallax-col]').forEach((col) => {
             const delta = Number(col.dataset.parallaxCol || 0);
             gsap.fromTo(
@@ -114,17 +170,27 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
             );
           });
 
-          // Continuous slow stamp rotation
-          if (stampRef.current) {
-            gsap.to(stampRef.current, {
-              rotation: 360,
-              duration: 18,
-              repeat: -1,
-              ease: 'none',
-            });
-          }
+          const skewTo = gsap.quickTo('.editorial-poster-card', 'skewY', {
+            duration: 0.35,
+            ease: 'power3.out',
+          });
+          ScrollTrigger.create({
+            trigger: '.editorial-parallax-grid',
+            start: 'top bottom',
+            end: 'bottom top',
+            onUpdate: (self) => {
+              const clamped = Math.max(-2.4, Math.min(2.4, self.getVelocity() / 450));
+              skewTo(clamped);
+            },
+            onLeave: () => skewTo(0),
+            onLeaveBack: () => skewTo(0),
+          });
         });
-        return () => mm.revert();
+
+        return () => {
+          split?.revert();
+          mm.revert();
+        };
       },
       { scope: sectionRef }
     );
@@ -182,7 +248,7 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
         </div>
 
         {/* Contrast Sky-Blue Manifesto Band (danilodemarco.com polarity shift) */}
-        <div className="mt-16 border-y border-white/10 bg-[#4d9cff] text-zinc-950">
+        <div data-reveal="up" className="mt-16 border-y border-white/10 bg-[#4d9cff] text-zinc-950">
           <div className="mx-auto grid w-full max-w-[1360px] grid-cols-1 items-center gap-8 px-6 py-14 md:grid-cols-12 md:px-10 md:py-16">
             <div className="md:col-span-3">
               <span className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-zinc-950/80">
@@ -191,7 +257,10 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
             </div>
 
             <div className="md:col-span-6">
-              <p className="text-2xl font-medium leading-tight tracking-tight text-zinc-950 sm:text-3xl">
+              <p
+                ref={quoteRef}
+                className="text-2xl font-medium leading-tight tracking-tight text-zinc-950 sm:text-3xl"
+              >
                 Software is also craft: every FFT bin, glass bezel, and syllable curve moves with intention.
               </p>
               <div className="mt-6 flex flex-wrap items-center gap-4">
@@ -223,6 +292,15 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
                       d="M 60, 60 m -44, 0 a 44,44 0 1,1 88,0 a 44,44 0 1,1 -88,0"
                     />
                   </defs>
+                  <circle
+                    ref={stampRingRef}
+                    cx="60"
+                    cy="60"
+                    r="56"
+                    fill="none"
+                    stroke="rgba(9,9,11,0.45)"
+                    strokeWidth="1.5"
+                  />
                   <text className="fill-zinc-950 text-[9.5px] font-semibold uppercase tracking-[2.4px]">
                     <textPath href="#verse-stamp-circle">
                       11 LYRIC ENGINES • AURASTAGED • 60FPS •
@@ -248,23 +326,24 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
                 className={`flex flex-col gap-6 ${ci === 1 ? 'md:pt-12' : ''}`}
               >
                 {col.items.map((item) => (
-                  <button
-                    key={item.src}
-                    type="button"
-                    data-cursor="VIEW"
-                    onClick={() => onJumpToSection('styles')}
-                    className="group relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-white/15 bg-[#09090b] text-left shadow-xl transition-transform duration-300 ease-out hover:-translate-y-1"
-                    style={{
-                      boxShadow: `inset 0 1px 0 rgba(255,255,255,0.16), 0 18px 40px -16px ${primaryColor}33`,
-                    }}
-                  >
-                    <img
-                      src={item.src}
-                      alt={item.alt}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                    />
-                  </button>
+                  <div key={item.src} data-reveal="pop">
+                    <button
+                      type="button"
+                      data-cursor="VIEW"
+                      onClick={() => onJumpToSection('styles')}
+                      className="editorial-poster-card group relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-white/15 bg-[#09090b] text-left shadow-xl transition-transform duration-300 ease-out hover:-translate-y-1"
+                      style={{
+                        boxShadow: `inset 0 1px 0 rgba(255,255,255,0.16), 0 18px 40px -16px ${primaryColor}33`,
+                      }}
+                    >
+                      <img
+                        src={item.src}
+                        alt={item.alt}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                      />
+                    </button>
+                  </div>
                 ))}
               </div>
             ))}

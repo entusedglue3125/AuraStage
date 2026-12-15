@@ -111,7 +111,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
         id="architecture"
         className="mx-auto w-full max-w-[1360px] px-6 py-20 md:px-10 md:py-24"
       >
-        <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
+        <div data-reveal="header" className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
               Two-Tier Client / Rust Daemon
@@ -126,14 +126,14 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
         </div>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-5">
+          <div data-reveal="left" className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-5">
             <div className="mb-4 flex items-center gap-2.5">
               <Cpu className="h-4 w-4 text-zinc-600 dark:text-zinc-400" strokeWidth={1.5} />
               <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-100">Platform Pipelines</h3>
             </div>
 
             <div className="flex flex-col gap-3">
-              <div className="verse-glass-inset rounded-xl p-4">
+              <div data-reveal="up" className="verse-glass-inset rounded-xl p-4">
                 <div className="font-mono text-xs font-semibold text-zinc-950 dark:text-white">
                   Linux · Wayland &amp; X11
                 </div>
@@ -141,7 +141,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   GTK4 + WebKitGTK 6.0 host, Python HTTP bridge, MPRIS2 D-Bus media tracking, PipeWire 2048-pt FFT audio tap, X11 backdrop blur capture, and SNI tray.
                 </p>
               </div>
-              <div className="verse-glass-inset rounded-xl p-4">
+              <div data-reveal="up" className="verse-glass-inset rounded-xl p-4">
                 <div className="font-mono text-xs font-semibold text-zinc-950 dark:text-white">
                   Windows 10 / 11 · x64
                 </div>
@@ -149,7 +149,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   Electron desktop shell, Node.js bridge on 127.0.0.1:8766, Windows SMTC timeline-stabilized tracker, WASAPI loopback FFT, and Core Audio volume control.
                 </p>
               </div>
-              <div className="verse-glass-inset rounded-xl p-4">
+              <div data-reveal="up" className="verse-glass-inset rounded-xl p-4">
                 <div className="font-mono text-xs font-semibold text-zinc-950 dark:text-white">
                   Desktop Shortcuts
                 </div>
@@ -160,7 +160,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
             </div>
           </div>
 
-          <div className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-7">
+          <div data-reveal="right" className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-7">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Terminal className="h-4 w-4 text-zinc-700 dark:text-zinc-300" strokeWidth={1.5} />
@@ -192,7 +192,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
         id="download"
         className="mx-auto w-full max-w-[1360px] px-6 pb-24 pt-6 md:px-10"
       >
-        <div className="verse-card min-w-0 rounded-2xl p-6 md:p-8">
+        <div data-reveal="pop" className="verse-card min-w-0 rounded-2xl p-6 md:p-8">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-950/10 pb-5 dark:border-white/[0.08]">
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-950/15 bg-zinc-950/[0.05] dark:border-white/10 dark:bg-[#09090b]">
@@ -227,7 +227,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="flex min-w-0 flex-col justify-between gap-4 lg:col-span-5">
+            <div data-reveal="left" className="flex min-w-0 flex-col justify-between gap-4 lg:col-span-5">
               <div>
                 <h3 className="text-base font-medium text-zinc-950 dark:text-white">{activeSnippet.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
@@ -288,7 +288,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
               </div>
             </div>
 
-            <div className="relative min-w-0 lg:col-span-7">
+            <div data-reveal="right" className="relative min-w-0 lg:col-span-7">
               <div className="flex items-center justify-between rounded-t-xl border border-b-0 border-zinc-950/15 bg-zinc-950/[0.05] px-4 py-2 dark:border-white/15 dark:bg-white/[0.06]">
                 <span className="font-mono text-[11px] text-zinc-700 dark:text-zinc-300">Shell</span>
                 <button

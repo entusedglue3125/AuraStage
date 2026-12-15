@@ -1,11 +1,14 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { animate, createScope, createTimeline, spring, stagger, svg } from 'animejs';
 import gsap from 'gsap';
+import { Flip } from 'gsap/Flip';
+import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
+import { useLenis } from 'lenis/react';
 import { RollingText } from '@/components/ui/danilo-effects';
 
-gsap.registerPlugin(useGSAP, ScrollTrigger);
+gsap.registerPlugin(useGSAP, ScrollTrigger, Flip, ScrambleTextPlugin);
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -183,12 +186,15 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
     const pageRootRef = useRef<HTMLDivElement | null>(null);
     const guideUnderlineRef = useRef<SVGPathElement | null>(null);
     const badgePillRef = useRef<HTMLSpanElement | null>(null);
+    const platformBarRef = useRef<HTMLDivElement | null>(null);
+    const platformFlipStateRef = useRef<ReturnType<typeof Flip.getState> | null>(null);
     const stampBtnRef = useRef<HTMLButtonElement | null>(null);
     const stepsListRef = useRef<HTMLDivElement | null>(null);
     const creatorLinksRef = useRef<HTMLDivElement | null>(null);
     const [platform, setPlatform] = useState<PlatformKey>(() => detectClientPlatform());
     const [activeNavId, setActiveNavId] = useState<string>('install-guide');
     const scrollLockUntilRef = useRef<number>(0);
+    const lenis = useLenis();
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [contactName, setContactName] = useState('');
     const [contactSubject, setContactSubject] = useState('Verse App Inquiry');
@@ -291,8 +297,39 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
           duration: 420,
           ease: spring({ stiffness: 280, damping: 15 }),
         });
+        gsap.to(badgePillRef.current, {
+          duration: 0.45,
+          scrambleText: {
+            text: guide.badge,
+            chars: 'upperCase',
+            speed: 0.7,
+          },
+        });
       }
       return () => scope.revert();
+    }, [platform, guide.badge]);
+
+    const handlePlatformChange = (nextKey: PlatformKey) => {
+      if (nextKey === platform) return;
+      if (
+        platformBarRef.current &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        platformFlipStateRef.current = Flip.getState(
+          platformBarRef.current.querySelectorAll('[data-flip-id="dl-platform-bg"]')
+        );
+      }
+      setPlatform(nextKey);
+    };
+
+    useLayoutEffect(() => {
+      if (!platformFlipStateRef.current) return;
+      Flip.from(platformFlipStateRef.current, {
+        duration: 0.38,
+        ease: 'power3.out',
+        absolute: true,
+      });
+      platformFlipStateRef.current = null;
     }, [platform]);
 
     useEffect(() => {
@@ -359,7 +396,13 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
     const handleNavSelect = (id: string) => {
       scrollLockUntilRef.current = performance.now() + 1000;
       setActiveNavId(id);
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+      const target = document.getElementById(id);
+      if (!target) return;
+      if (lenis) {
+        lenis.scrollTo(target, { offset: -88, duration: 0.95 });
+      } else {
+        target.scrollIntoView({ behavior: 'smooth' });
+      }
     };
 
     const handleSendMail = (e: React.FormEvent) => {
@@ -550,7 +593,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                 </div>
 
                 {/* Right Frosted Glass Release & Daemon Overview Card */}
-                <div className="min-w-0 lg:col-span-6">
+                <div data-guide-hero className="min-w-0 lg:col-span-6">
                   <div className="verse-glass-inset rounded-2xl p-5 sm:p-6">
                     <div className="flex items-center justify-between border-b border-zinc-950/10 pb-3 dark:border-white/10">
                       <div className="flex items-center gap-2 font-mono text-xs text-zinc-800 dark:text-zinc-200">
@@ -604,7 +647,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
 
           {/* Section: Step-by-Step Platform Installation Guide */}
           <section id="install-guide" className="mb-16 scroll-mt-24">
-            <div className="mb-6 flex flex-col justify-between gap-4 border-b border-zinc-950/10 pb-5 dark:border-white/10 md:flex-row md:items-end">
+            <div data-reveal="header" className="mb-6 flex flex-col justify-between gap-4 border-b border-zinc-950/10 pb-5 dark:border-white/10 md:flex-row md:items-end">
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
                   aurastaged + Desktop Overlay Setup
@@ -614,27 +657,40 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                 </h2>
               </div>
 
-              <div className="flex flex-wrap gap-1 rounded-xl border border-zinc-950/15 bg-zinc-200/80 p-1 backdrop-blur-md dark:border-white/15 dark:bg-[#09090b]/70">
-                {(['linux', 'windows', 'source'] as PlatformKey[]).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setPlatform(key)}
-                    className={`rounded-lg px-3.5 py-1.5 font-mono text-xs transition-colors ${
-                      platform === key
-                        ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
-                        : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100'
-                    }`}
-                  >
-                    {PLATFORM_GUIDES[key].label}
-                  </button>
-                ))}
+              <div
+                ref={platformBarRef}
+                className="flex flex-wrap gap-1 rounded-xl border border-zinc-950/15 bg-zinc-200/80 p-1 backdrop-blur-md dark:border-white/15 dark:bg-[#09090b]/70"
+              >
+                {(['linux', 'windows', 'source'] as PlatformKey[]).map((key) => {
+                  const isActive = platform === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handlePlatformChange(key)}
+                      className={`relative rounded-lg px-3.5 py-1.5 font-mono text-xs transition-colors ${
+                        isActive
+                          ? 'text-white dark:text-zinc-950'
+                          : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      {isActive && (
+                        <span
+                          data-flip-id="dl-platform-bg"
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-lg bg-zinc-950 dark:bg-zinc-100"
+                        />
+                      )}
+                      <span className="relative z-10">{PLATFORM_GUIDES[key].label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
               {/* Left Summary + Requirements */}
-              <div className="verse-card flex min-w-0 flex-col justify-between gap-5 rounded-2xl p-6 lg:col-span-5">
+              <div data-reveal="left" className="verse-card flex min-w-0 flex-col justify-between gap-5 rounded-2xl p-6 lg:col-span-5">
                 <div>
                   <span
                     ref={badgePillRef}
@@ -786,7 +842,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
           {/* Section: GitHub Repository & Desktop Shortcuts */}
           <section id="repo-release" className="mb-16 scroll-mt-24">
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <div className="verse-card verse-card-interactive flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-6">
+              <div data-reveal="left" className="verse-card verse-card-interactive flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-6">
                 <div>
                   <div className="flex items-center gap-2.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
                     <FolderGit2 className="h-4 w-4 text-zinc-800 dark:text-zinc-200" />
@@ -822,7 +878,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                 </div>
               </div>
 
-              <div className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-6">
+              <div data-reveal="right" className="verse-card min-w-0 rounded-2xl p-6 lg:col-span-6">
                 <div className="mb-4 flex items-center gap-2.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
                   <Keyboard className="h-4 w-4 text-zinc-800 dark:text-zinc-200" />
                   <span>Desktop Controls &amp; Shortcuts</span>
@@ -831,6 +887,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                   {SHORTCUTS.map((sc) => (
                     <div
                       key={sc.keys}
+                      data-reveal="up"
                       className="verse-glass-inset flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5"
                     >
                       <span className="text-xs text-zinc-700 dark:text-zinc-300">{sc.desc}</span>
@@ -879,7 +936,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
               </div>
             </div>
 
-            <div className="border-y border-white/10 bg-[#4d9cff] text-zinc-950">
+            <div data-reveal="up" className="border-y border-white/10 bg-[#4d9cff] text-zinc-950">
               <div className="mx-auto grid w-full max-w-[1360px] grid-cols-1 items-center gap-6 px-6 py-10 md:grid-cols-12 md:px-10">
                 <div className="md:col-span-3">
                   <span className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-zinc-950/80">
@@ -896,9 +953,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     ref={stampBtnRef}
                     type="button"
                     data-cursor="OPEN"
-                    onClick={() =>
-                      document.getElementById('creator')?.scrollIntoView({ behavior: 'smooth' })
-                    }
+                    onClick={() => handleNavSelect('creator')}
                     aria-label="Jump to creator profile"
                     className="relative flex h-24 w-24 items-center justify-center rounded-full border border-zinc-950/35 bg-zinc-950/10 font-mono text-[8.5px] font-bold uppercase tracking-[0.16em] text-zinc-950 transition-transform hover:scale-105"
                   >
@@ -924,7 +979,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
 
           {/* Section: About Creator (featuring integrated 3D GlassCard + Portfolio / Instagram / LinkedIn / GitHub) */}
           <section id="creator" className="mb-16 scroll-mt-24">
-            <div className="mb-8 flex flex-col justify-between gap-4 border-b border-zinc-950/10 pb-5 dark:border-white/10 md:flex-row md:items-end">
+            <div data-reveal="header" className="mb-8 flex flex-col justify-between gap-4 border-b border-zinc-950/10 pb-5 dark:border-white/10 md:flex-row md:items-end">
               <div>
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
                   About the Creator
@@ -938,14 +993,12 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
 
             <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
               {/* Integrated 3D Tilt GlassCard */}
-              <div className="flex justify-center lg:col-span-4">
+              <div data-reveal="pop" className="flex justify-center lg:col-span-4">
                 <GlassCard
                   title={CREATOR_CONFIG.name}
                   description="Robotics, AI/ML & Systems Engineer building Verse, aurastaged & spatial audio tools."
                   ctaLabel="Contact"
-                  onCtaClick={() =>
-                    document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' })
-                  }
+                  onCtaClick={() => handleNavSelect('contact')}
                   socialActions={[
                     {
                       label: 'Instagram',
@@ -975,7 +1028,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
 
               {/* Bio + Social & Portfolio Grid */}
               <div id="creator-links" ref={creatorLinksRef} className="flex min-w-0 flex-col gap-4 lg:col-span-8">
-                <div className="verse-card rounded-2xl p-6">
+                <div data-reveal="right" className="verse-card rounded-2xl p-6">
                   <div className="flex items-center gap-2.5 text-xs font-mono text-zinc-700 dark:text-zinc-300">
                     <User className="h-4 w-4 text-zinc-800 dark:text-zinc-200" />
                     <span>Engineering Profile</span>
@@ -1054,9 +1107,9 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
 
           {/* Section: Contact Me (Gmail) */}
           <section id="contact" className="scroll-mt-24">
-            <div className="verse-card rounded-3xl p-6 md:p-8">
+            <div data-reveal="pop" className="verse-card rounded-3xl p-6 md:p-8">
               <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-                <div className="flex min-w-0 flex-col justify-between lg:col-span-5">
+                <div data-reveal="left" className="flex min-w-0 flex-col justify-between lg:col-span-5">
                   <div>
                     <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
                       Direct Contact
@@ -1106,6 +1159,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
 
                 <form
                   onSubmit={handleSendMail}
+                  data-reveal="right"
                   className="flex min-w-0 flex-col gap-4 lg:col-span-7"
                 >
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

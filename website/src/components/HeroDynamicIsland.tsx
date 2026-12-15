@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
+import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
 import {
@@ -29,7 +30,7 @@ import {
   TrackSourceType,
 } from '../types/verse';
 
-gsap.registerPlugin(useGSAP, ScrollTrigger);
+gsap.registerPlugin(useGSAP, ScrollTrigger, ScrambleTextPlugin);
 
 interface HeroDynamicIslandProps {
   config: StageConfig;
@@ -87,6 +88,7 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
   const compactCardRef = useRef<HTMLDivElement | null>(null);
   const expandedCardRef = useRef<HTMLDivElement | null>(null);
   const lyricStageRef = useRef<HTMLDivElement | null>(null);
+  const stageTagRef = useRef<HTMLSpanElement | null>(null);
   const scrollHintRef = useRef<HTMLDivElement | null>(null);
 
   const [manualExpanded, setManualExpanded] = useState(false);
@@ -237,6 +239,21 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
   const lineProgress = activeLine
     ? Math.min(1, lineElapsed / Math.max(0.5, activeLine.durationSec))
     : 0;
+
+  const stageTagText = `${activeLine?.tag ?? '00:00 / READY'} · ${config.bpm} BPM`;
+
+  useEffect(() => {
+    const el = stageTagRef.current;
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    gsap.to(el, {
+      duration: 0.42,
+      scrambleText: {
+        text: stageTagText,
+        chars: 'upperCase',
+        speed: 0.75,
+      },
+    });
+  }, [stageTagText]);
 
   const words = activeLine ? activeLine.text.split(/\s+/) : [];
   const activeWordIdx = Math.min(
@@ -648,8 +665,11 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
             }}
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
-              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-300">
-                {activeLine?.tag ?? '00:00 / READY'} · {config.bpm} BPM
+              <span
+                ref={stageTagRef}
+                className="font-mono text-[10px] uppercase tracking-[0.16em] text-zinc-300"
+              >
+                {stageTagText}
               </span>
 
               <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#0d0e12] p-0.5">

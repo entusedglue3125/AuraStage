@@ -47,7 +47,7 @@ export const VerseVaultSection: React.FC<VerseVaultSectionProps> = React.memo(({
       className="relative overflow-hidden border-y border-border py-20 md:py-24"
     >
       <div className="relative z-10 mx-auto w-full max-w-[1360px] px-6 md:px-10">
-        <div className="mb-12 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div data-reveal="header" className="mb-12 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <p
               data-grid-avoid
@@ -68,70 +68,76 @@ export const VerseVaultSection: React.FC<VerseVaultSectionProps> = React.memo(({
         </div>
 
         <div className="grid grid-cols-1 place-items-center gap-x-10 gap-y-12 md:grid-cols-2 xl:grid-cols-3">
-          <GlassFolder
-            label="Lyric Styles"
-            meta="11 engines"
-            tone={tone}
-            art="ember"
-            seed={5}
-            action="more"
-            labelPlacement="top-left"
-            appearDelay={0}
-            files={LYRIC_FOLDER_FILES}
-            onFileSelect={(file) => {
-              if (file.name === 'Big Words') onSelectLyricMode('strobe_word');
-              else if (file.name === 'Branches' || file.name === 'Ship') onSelectLyricMode('split_drift');
-              else onSelectLyricMode('pulse_line');
-              onJumpToSection('styles');
-            }}
-            menu={[
-              { label: 'Preview in Studio', onSelect: () => onJumpToSection('styles') },
-              { label: 'Cycle Kinetic Mode', onSelect: () => onSelectLyricMode('split_drift') },
-            ]}
-          />
+          <div data-reveal="pop" className="flex w-full justify-center">
+            <GlassFolder
+              label="Lyric Styles"
+              meta="11 engines"
+              tone={tone}
+              art="ember"
+              seed={5}
+              action="more"
+              labelPlacement="top-left"
+              appearDelay={0}
+              files={LYRIC_FOLDER_FILES}
+              onFileSelect={(file) => {
+                if (file.name === 'Big Words') onSelectLyricMode('strobe_word');
+                else if (file.name === 'Branches' || file.name === 'Ship') onSelectLyricMode('split_drift');
+                else onSelectLyricMode('pulse_line');
+                onJumpToSection('styles');
+              }}
+              menu={[
+                { label: 'Preview in Studio', onSelect: () => onJumpToSection('styles') },
+                { label: 'Cycle Kinetic Mode', onSelect: () => onSelectLyricMode('split_drift') },
+              ]}
+            />
+          </div>
 
-          <GlassFolder
-            label="Glass Chrome"
-            meta="3 HUD widgets"
-            tone={tone}
-            art="aurora"
-            seed={9}
-            action="more"
-            labelPlacement="bottom-left"
-            appearDelay={120}
-            files={CHROME_FOLDER_FILES}
-            onFileSelect={(file) => {
-              if (file.name === 'Minimal Pill') onSelectWidgetMode('minimal_pill');
-              else if (file.name === 'Vinyl Corner') onSelectWidgetMode('vinyl_corner');
-              else onSelectWidgetMode('top_island');
-              onJumpToSection('top');
-            }}
-            menu={[
-              { label: 'Use Top Island', onSelect: () => onSelectWidgetMode('top_island') },
-              { label: 'Use Minimal Pill', onSelect: () => onSelectWidgetMode('minimal_pill') },
-              { label: 'Use Vinyl Corner', onSelect: () => onSelectWidgetMode('vinyl_corner') },
-            ]}
-          />
+          <div data-reveal="pop" className="flex w-full justify-center">
+            <GlassFolder
+              label="Glass Chrome"
+              meta="3 HUD widgets"
+              tone={tone}
+              art="aurora"
+              seed={9}
+              action="more"
+              labelPlacement="bottom-left"
+              appearDelay={120}
+              files={CHROME_FOLDER_FILES}
+              onFileSelect={(file) => {
+                if (file.name === 'Minimal Pill') onSelectWidgetMode('minimal_pill');
+                else if (file.name === 'Vinyl Corner') onSelectWidgetMode('vinyl_corner');
+                else onSelectWidgetMode('top_island');
+                onJumpToSection('top');
+              }}
+              menu={[
+                { label: 'Use Top Island', onSelect: () => onSelectWidgetMode('top_island') },
+                { label: 'Use Minimal Pill', onSelect: () => onSelectWidgetMode('minimal_pill') },
+                { label: 'Use Vinyl Corner', onSelect: () => onSelectWidgetMode('vinyl_corner') },
+              ]}
+            />
+          </div>
 
-          <GlassFolder
-            label="Audio & Presets"
-            tone={tone}
-            art="dusk"
-            seed={14}
-            action="add"
-            labelPlacement="top-right"
-            appearDelay={240}
-            files={AUDIO_FOLDER_FILES}
-            onFileSelect={(_, index) => {
-              const map: TrackSourceType[] = ['synth_1', 'synth_2', 'synth_3'];
-              onSelectTrack(map[index % map.length]);
-            }}
-            onAdd={(current) => ({
-              name: `Stage Snapshot #${current.length + 1}`,
-              meta: `${config.bpm} BPM · ${config.shaderPreset}`,
-              art: 'glacier',
-            })}
-          />
+          <div data-reveal="pop" className="flex w-full justify-center">
+            <GlassFolder
+              label="Audio & Presets"
+              tone={tone}
+              art="dusk"
+              seed={14}
+              action="add"
+              labelPlacement="top-right"
+              appearDelay={240}
+              files={AUDIO_FOLDER_FILES}
+              onFileSelect={(_, index) => {
+                const map: TrackSourceType[] = ['synth_1', 'synth_2', 'synth_3'];
+                onSelectTrack(map[index % map.length]);
+              }}
+              onAdd={(current) => ({
+                name: `Stage Snapshot #${current.length + 1}`,
+                meta: `${config.bpm} BPM · ${config.shaderPreset}`,
+                art: 'glacier',
+              })}
+            />
+          </div>
         </div>
       </div>
     </section>

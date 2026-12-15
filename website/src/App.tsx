@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from 'lenis';
+import { type LenisRef, ReactLenis, useLenis } from 'lenis/react';
 import 'lenis/dist/lenis.css';
+import { ArrowUp } from 'lucide-react';
 import { AsciiDitherShader, AsciiRenderMode } from '@/components/ui/ascii-dither-shader';
 import { DifferenceCursor, VerseCurtainLoader } from '@/components/ui/danilo-effects';
 import { GridPulse } from '@/components/ui/grid-pulse';
@@ -16,6 +17,7 @@ import { EditorialManifestoSection } from './components/sections/EditorialManife
 import { LyricStylesShowcase } from './components/sections/LyricStylesShowcase';
 import { VerseVaultSection } from './components/sections/VerseVaultSection';
 import { WidgetsShowcase } from './components/sections/WidgetsShowcase';
+import { useBlockReveal } from './hooks/useBlockReveal';
 import {
   AudioTelemetry,
   LyricDisplayMode,
@@ -26,6 +28,46 @@ import {
 } from './types/verse';
 
 gsap.registerPlugin(ScrollTrigger);
+
+interface LenisScrollBridgeProps {
+  activePage: 'stage' | 'download';
+  scrollProgressBarRef: React.RefObject<HTMLDivElement | null>;
+  scrollBoostRef: React.MutableRefObject<number>;
+}
+
+/** Syncs Lenis scroll progress with GSAP ScrollTrigger, GPU progress hairline, and shader velocity boost. */
+const LenisScrollBridge: React.FC<LenisScrollBridgeProps> = ({
+  activePage,
+  scrollProgressBarRef,
+  scrollBoostRef,
+}) => {
+  const lenis = useLenis((instance) => {
+    ScrollTrigger.update();
+    if (scrollProgressBarRef.current) {
+      const clamped = Math.max(0, Math.min(1, instance.progress || 0));
+      scrollProgressBarRef.current.style.transform = `scaleX(${clamped.toFixed(4)})`;
+    }
+    const impulse = Math.min(0.42, Math.abs(instance.velocity) * 0.014);
+    if (impulse > scrollBoostRef.current) {
+      scrollBoostRef.current = impulse;
+    }
+  });
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    lenis?.scrollTo(0, { immediate: true });
+    if (scrollProgressBarRef.current) {
+      scrollProgressBarRef.current.style.transform = 'scaleX(0)';
+    }
+    const rafId = requestAnimationFrame(() => {
+      lenis?.resize();
+      ScrollTrigger.refresh();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [activePage, lenis, scrollProgressBarRef]);
+
+  return null;
+};
 
 const INITIAL_TELEMETRY: AudioTelemetry = {
   bass: 0,
@@ -49,7 +91,10 @@ export const App: React.FC = () => {
   }
   const audioEngine = engineRef.current;
 
-  const lenisRef = useRef<Lenis | null>(null);
+  const lenisRef = useRef<LenisRef>(null);
+  const foregroundRef = useRef<HTMLDivElement | null>(null);
+  const scrollProgressBarRef = useRef<HTMLDivElement | null>(null);
+  const scrollBoostRef = useRef<number>(0);
   const audioBoostRef = useRef<number>(0);
 
   const [isDark, setIsDark] = useState(true);
@@ -96,33 +141,19 @@ export const App: React.FC = () => {
     document.documentElement.style.setProperty('--verse-accent-2', config.secondaryColor);
   }, [config.primaryColor, config.secondaryColor]);
 
-  // Lenis + GSAP ScrollTrigger sync (rebinds cleanly when returning to stage view)
+  // Drive ReactLenis exclusively from GSAP's ticker with lagSmoothing(0)
   useEffect(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
-
-    const lenis = new Lenis({ autoRaf: false });
-    lenisRef.current = lenis;
-    lenis.on('scroll', ScrollTrigger.update);
-
-    const onTick = (time: number) => {
-      lenis.raf(time * 1000);
+    const update = (time: number) => {
+      lenisRef.current?.lenis?.raf(time * 1000);
     };
-    gsap.ticker.add(onTick);
+    gsap.ticker.add(update);
     gsap.ticker.lagSmoothing(0);
-
-    if (activePage === 'stage') {
-      ScrollTrigger.refresh();
-    }
-
     return () => {
-      gsap.ticker.remove(onTick);
-      lenis.destroy();
-      lenisRef.current = null;
+      gsap.ticker.remove(update);
     };
-  }, [activePage]);
+  }, []);
+
+  useBlockReveal(foregroundRef, [activePage]);
 
   useEffect(() => {
     const onHashOrPop = () => {
@@ -151,7 +182,11 @@ export const App: React.FC = () => {
     const loop = (now: number) => {
       const next = audioEngine.tick(now);
       telemetryRef.current = next;
-      audioBoostRef.current = next.bass * 0.8 + next.beatPulse * 0.45;
+      scrollBoostRef.current *= 0.9;
+      audioBoostRef.current = Math.min(
+        1.25,
+        next.bass * 0.8 + next.beatPulse * 0.45 + scrollBoostRef.current
+      );
 
       const playStateChanged = next.isPlaying !== wasPlaying;
       const timeChangedWhilePaused =
@@ -234,27 +269,68 @@ export const App: React.FC = () => {
   const handleJumpToSection = useCallback((id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(el, { duration: 0.9 });
+    const lenis = lenisRef.current?.lenis;
+    if (lenis) {
+      lenis.scrollTo(el, { offset: -84, duration: 0.95 });
     } else {
       el.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, []);
+
+  const handleBackToTop = useCallback(() => {
+    const lenis = lenisRef.current?.lenis;
+    if (lenis) {
+      lenis.scrollTo(0, { duration: 1.05 });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, []);
 
   const handleOpenGuide = useCallback(() => {
     window.location.hash = '#/download';
     setActivePage('download');
-    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleOpenStage = useCallback(() => {
     window.location.hash = '#/';
     setActivePage('stage');
-    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   return (
-    <div className="relative min-h-screen overflow-x-clip text-foreground">
+    <ReactLenis
+      root
+      ref={lenisRef}
+      options={{
+        autoRaf: false,
+        lerp: 0.085,
+        wheelMultiplier: 0.95,
+        anchors: { offset: -88 },
+        allowNestedScroll: 'smooth',
+        stopInertiaOnNavigate: true,
+        respectReducedMotion: true,
+      }}
+    >
+      <LenisScrollBridge
+        activePage={activePage}
+        scrollProgressBarRef={scrollProgressBarRef}
+        scrollBoostRef={scrollBoostRef}
+      />
+
+      {/* GPU-composited Lenis scroll progress hairline */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed left-0 right-0 top-0 z-[60] h-[2px] overflow-hidden"
+      >
+        <div
+          ref={scrollProgressBarRef}
+          className="h-full w-full origin-left scale-x-0"
+          style={{
+            background: `linear-gradient(90deg, ${config.primaryColor}, ${config.secondaryColor})`,
+          }}
+        />
+      </div>
+
+      <div className="relative min-h-screen overflow-x-clip text-foreground">
       {/* Full-Website Animated Silk ASCII / Dither Shader + Pixel Mouse GridPulse */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0">
         <AsciiDitherShader
@@ -300,7 +376,7 @@ export const App: React.FC = () => {
       <DifferenceCursor />
 
       {/* Foreground Content Layer */}
-      <div className="relative z-10">
+      <div ref={foregroundRef} className="relative z-10">
         {activePage === 'download' ? (
           <DownloadGuidePage
             primaryColor={config.primaryColor}
@@ -367,7 +443,10 @@ export const App: React.FC = () => {
         )}
 
         {/* Precision Glass Footer */}
-        <footer className="border-t border-zinc-950/10 bg-white/80 backdrop-blur-md dark:border-white/10 dark:bg-[#09090b]/80">
+        <footer
+          data-reveal="up"
+          className="border-t border-zinc-950/10 bg-white/80 backdrop-blur-md dark:border-white/10 dark:bg-[#09090b]/80"
+        >
           <div className="mx-auto flex w-full max-w-[1360px] flex-col items-start justify-between gap-4 px-6 py-8 sm:flex-row sm:items-center md:px-10">
             <div className="flex flex-wrap items-center gap-3">
               <img
@@ -402,10 +481,20 @@ export const App: React.FC = () => {
               >
                 peelachakradhar9116@gmail.com
               </a>
+              <button
+                type="button"
+                onClick={handleBackToTop}
+                aria-label="Scroll back to top"
+                className="inline-flex items-center gap-1 rounded-full border border-zinc-950/15 bg-zinc-950/[0.04] px-2.5 py-1 text-zinc-800 transition hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white"
+              >
+                <ArrowUp className="h-3 w-3" />
+                <span>Top</span>
+              </button>
             </div>
           </div>
         </footer>
       </div>
     </div>
+    </ReactLenis>
   );
 };

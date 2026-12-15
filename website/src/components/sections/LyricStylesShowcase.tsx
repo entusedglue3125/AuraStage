@@ -1,5 +1,10 @@
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { Flip } from 'gsap/Flip';
+import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
 import { animate, createScope, spring, stagger } from 'animejs';
+
+gsap.registerPlugin(Flip, ScrambleTextPlugin);
 import {
   AlignJustify,
   Code2,
@@ -149,10 +154,36 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
 }) => {
   const dockRef = useRef<HTMLDivElement | null>(null);
   const badgeRef = useRef<HTMLSpanElement | null>(null);
+  const styleTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const viewSwitchRef = useRef<HTMLDivElement | null>(null);
+  const flipStateRef = useRef<ReturnType<typeof Flip.getState> | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [viewMode, setViewMode] = useState<'reel' | 'still'>('reel');
   const [activeId, setActiveId] = useState<string>('branches');
   const activeStyle = VERSE_STYLES.find((s) => s.id === activeId) ?? VERSE_STYLES[0];
+
+  const handleViewModeSwitch = (nextMode: 'reel' | 'still') => {
+    if (nextMode === viewMode) return;
+    if (
+      viewSwitchRef.current &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      flipStateRef.current = Flip.getState(
+        viewSwitchRef.current.querySelectorAll('[data-flip-id="view-mode-bg"]')
+      );
+    }
+    setViewMode(nextMode);
+  };
+
+  useLayoutEffect(() => {
+    if (!flipStateRef.current) return;
+    Flip.from(flipStateRef.current, {
+      duration: 0.36,
+      ease: 'power3.out',
+      absolute: true,
+    });
+    flipStateRef.current = null;
+  }, [viewMode]);
 
   useEffect(() => {
     const dock = dockRef.current;
@@ -208,22 +239,31 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
   const handleSelect = (item: VerseStyleItem) => {
     setActiveId(item.id);
     onSyncStageMode(item.stageMode);
-    if (
-      badgeRef.current &&
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      animate(badgeRef.current, {
-        scale: [0.88, 1],
-        duration: 420,
-        ease: spring({ stiffness: 280, damping: 16 }),
-      });
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (badgeRef.current) {
+        animate(badgeRef.current, {
+          scale: [0.88, 1],
+          duration: 420,
+          ease: spring({ stiffness: 280, damping: 16 }),
+        });
+      }
+      if (styleTitleRef.current) {
+        gsap.to(styleTitleRef.current, {
+          duration: 0.48,
+          scrambleText: {
+            text: item.label,
+            chars: 'upperAndLowerCase',
+            speed: 0.65,
+          },
+        });
+      }
     }
     if (item.reelSeekSec !== undefined && videoRef.current) {
-      setViewMode('reel');
+      handleViewModeSwitch('reel');
       videoRef.current.currentTime = item.reelSeekSec;
       void videoRef.current.play().catch(() => {});
     } else {
-      setViewMode('still');
+      handleViewModeSwitch('still');
     }
   };
 
@@ -232,7 +272,7 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
       id="styles"
       className="mx-auto w-full max-w-[1360px] px-6 py-20 md:px-10 md:py-24"
     >
-      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
+      <div data-reveal="header" className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
             aura-lyrics · LRCLIB Word-Sync
@@ -246,7 +286,7 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
         </p>
       </div>
 
-      <div className="verse-card overflow-hidden rounded-2xl p-4 sm:p-6">
+      <div data-reveal="pop" className="verse-card overflow-hidden rounded-2xl p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <span
@@ -255,35 +295,52 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
             >
               Key {activeStyle.shortcut}
             </span>
-            <h3 className="text-base font-medium text-zinc-950 dark:text-white">{activeStyle.label}</h3>
+            <h3 ref={styleTitleRef} className="text-base font-medium text-zinc-950 dark:text-white">
+              {activeStyle.label}
+            </h3>
             <span className="hidden text-xs text-zinc-600 dark:text-zinc-400 md:inline">
               — {activeStyle.summary}
             </span>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg border border-zinc-950/15 bg-zinc-200/80 p-0.5 dark:border-white/10 dark:bg-[#09090b]">
+          <div
+            ref={viewSwitchRef}
+            className="relative flex items-center gap-1 rounded-lg border border-zinc-950/15 bg-zinc-200/80 p-0.5 dark:border-white/10 dark:bg-[#09090b]"
+          >
             <button
               type="button"
-              onClick={() => setViewMode('reel')}
-              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
+              onClick={() => handleViewModeSwitch('reel')}
+              className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
                 viewMode === 'reel'
-                  ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                  ? 'text-white dark:text-zinc-950'
                   : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
-              <Film className="h-3 w-3" />
-              <span>Multi-Song Video</span>
+              {viewMode === 'reel' && (
+                <span
+                  data-flip-id="view-mode-bg"
+                  className="absolute inset-0 rounded-md bg-zinc-950 dark:bg-zinc-100"
+                />
+              )}
+              <Film className="relative z-10 h-3 w-3" />
+              <span className="relative z-10">Multi-Song Video</span>
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('still')}
-              className={`rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
+              onClick={() => handleViewModeSwitch('still')}
+              className={`relative rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
                 viewMode === 'still'
-                  ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                  ? 'text-white dark:text-zinc-950'
                   : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
               }`}
             >
-              Style Still
+              {viewMode === 'still' && (
+                <span
+                  data-flip-id="view-mode-bg"
+                  className="absolute inset-0 rounded-md bg-zinc-950 dark:bg-zinc-100"
+                />
+              )}
+              <span className="relative z-10">Style Still</span>
             </button>
           </div>
         </div>

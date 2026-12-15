@@ -1,5 +1,11 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { Draggable } from 'gsap/Draggable';
+import { InertiaPlugin } from 'gsap/InertiaPlugin';
+import { useGSAP } from '@gsap/react';
 import { Disc3, Layers, PanelTop, Settings2, Sparkles } from 'lucide-react';
+
+gsap.registerPlugin(useGSAP, Draggable, InertiaPlugin);
 import { GlassRevealVerse } from '@/components/ui/liquid-glass-logo-reveal';
 import { WidgetChromeMode } from '../../types/verse';
 
@@ -62,8 +68,35 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
   onSelectWidgetMode,
 }) => {
   const [selectedView, setSelectedView] = useState(CHROME_VIEWS[0]);
+  const [isScratching, setIsScratching] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const turntableSectionRef = useRef<HTMLElement | null>(null);
+  const platterRef = useRef<HTMLDivElement | null>(null);
   const hasVideo = 'video' in selectedView && Boolean(selectedView.video);
+
+  useGSAP(
+    () => {
+      const platter = platterRef.current;
+      if (!platter) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      const instances = Draggable.create(platter, {
+        type: 'rotation',
+        inertia: true,
+        dragResistance: 0.08,
+        onPress: () => setIsScratching(true),
+        onThrowComplete: () => setIsScratching(false),
+        onRelease: function () {
+          if (!this.isThrowing) setIsScratching(false);
+        },
+      });
+
+      return () => {
+        instances.forEach((d) => d.kill());
+      };
+    },
+    { scope: turntableSectionRef }
+  );
 
   useEffect(() => {
     const video = videoRef.current;
@@ -87,9 +120,10 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
   return (
     <section
       id="widgets"
+      ref={turntableSectionRef}
       className="mx-auto w-full max-w-[1360px] px-6 py-20 md:px-10 md:py-24"
     >
-      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
+      <div data-reveal="header" className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
             WebGL Liquid Glass Chrome
@@ -105,7 +139,7 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Real Liquid Glass Widget Gallery */}
-        <div className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-5">
+        <div data-reveal="left" className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <PanelTop className="h-4 w-4 text-zinc-600 dark:text-zinc-400" strokeWidth={1.5} />
@@ -159,7 +193,7 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
         </div>
 
         {/* Middle: WebGL2 Liquid Glass Verse Logo Reveal */}
-        <div className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-3">
+        <div data-reveal="pop" className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-3">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-zinc-600 dark:text-zinc-400" strokeWidth={1.5} />
@@ -189,51 +223,54 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
         </div>
 
         {/* Right: Interactive Tactile Turntable */}
-        <div className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-4">
+        <div data-reveal="right" className="verse-card flex min-w-0 flex-col justify-between rounded-2xl p-6 lg:col-span-4">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <Disc3 className="h-4 w-4 text-zinc-600 dark:text-zinc-400" strokeWidth={1.5} />
               <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-100">Interactive Turntable</h3>
             </div>
             <span className="font-mono text-[11px] text-zinc-500">
-              Click Tonearm
+              Drag Vinyl · Click Tonearm
             </span>
           </div>
 
           <div className="relative flex flex-1 flex-col items-center justify-center rounded-xl border border-white/[0.07] bg-[#09090b] p-5">
-            <button
-              type="button"
-              onClick={onTogglePlay}
-              aria-label={isPlaying ? 'Lift tonearm to pause' : 'Drop tonearm to play'}
-              className="group relative flex h-48 w-48 items-center justify-center rounded-2xl border border-white/10 bg-[#12141a] shadow-2xl focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
-            >
+            <div className="relative flex h-48 w-48 items-center justify-center rounded-2xl border border-white/10 bg-[#12141a] shadow-2xl">
               <div
-                className={`relative flex h-36 w-36 items-center justify-center rounded-full border border-white/10 bg-[#070709] shadow-inner ${
-                  isPlaying ? 'animate-spin' : ''
+                ref={platterRef}
+                data-cursor="SPIN"
+                aria-label="Scratchable vinyl platter"
+                className={`relative flex h-36 w-36 cursor-grab items-center justify-center rounded-full border border-white/10 bg-[#070709] shadow-inner active:cursor-grabbing ${
+                  isPlaying && !isScratching ? 'animate-spin' : ''
                 }`}
                 style={{ animationDuration: '3.6s' }}
               >
-                <div className="absolute inset-3 rounded-full border border-white/[0.04]" />
-                <div className="absolute inset-6 rounded-full border border-white/[0.05]" />
+                <div className="pointer-events-none absolute inset-3 rounded-full border border-white/[0.04]" />
+                <div className="pointer-events-none absolute inset-6 rounded-full border border-white/[0.05]" />
+                <div className="pointer-events-none absolute left-1/2 top-2 h-2 w-0.5 -translate-x-1/2 rounded-full bg-white/35" />
                 <div
-                  className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20"
+                  className="pointer-events-none flex h-12 w-12 items-center justify-center rounded-full border border-white/20"
                   style={{ backgroundColor: primaryColor }}
                 >
                   <div className="h-2 w-2 rounded-full bg-[#09090b]" />
                 </div>
               </div>
 
-              <div
-                className="pointer-events-none absolute right-3.5 top-3.5 origin-top-right transition-transform duration-300 ease-out"
+              <button
+                type="button"
+                data-cursor={isPlaying ? 'PAUSE' : 'PLAY'}
+                onClick={onTogglePlay}
+                aria-label={isPlaying ? 'Lift tonearm to pause' : 'Drop tonearm to play'}
+                className="group absolute right-3.5 top-3.5 origin-top-right p-1 transition-transform duration-300 ease-out focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
                 style={{
                   transform: isPlaying ? 'rotate(24deg)' : 'rotate(-4deg)',
                 }}
               >
-                <div className="h-3.5 w-3.5 rounded-full border border-white/25 bg-zinc-300" />
+                <div className="h-3.5 w-3.5 rounded-full border border-white/25 bg-zinc-300 transition-transform group-hover:scale-110" />
                 <div className="mx-auto h-24 w-[3px] rounded-full bg-zinc-400" />
                 <div className="mx-auto h-3 w-2 rounded-sm bg-zinc-200" />
-              </div>
-            </button>
+              </button>
+            </div>
 
             <div className="mt-4 flex w-full items-center justify-between border-t border-white/[0.07] pt-3 text-xs">
               <div className="min-w-0">
@@ -241,7 +278,7 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
                 <div className="truncate font-mono text-[11px] text-zinc-500">{trackArtist}</div>
               </div>
               <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] text-zinc-300">
-                {isPlaying ? 'SPINNING' : 'PARKED'}
+                {isScratching ? 'DJ SPIN' : isPlaying ? 'SPINNING' : 'PARKED'}
               </span>
             </div>
           </div>
