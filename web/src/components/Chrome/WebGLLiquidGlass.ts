@@ -26,6 +26,7 @@ export interface WebGLGlassParams {
   pointerY: number; // normalized 0..1
   hoverBoost: number; // 0..1
   hasBackdrop: boolean;
+  preferScreenBackdrop?: boolean;
   /** Panel rect inside viewport when sampling full-window backdrop texture */
   panelRect: { left: number; top: number; width: number; height: number };
   viewportSize: { width: number; height: number };
@@ -328,7 +329,9 @@ export class WebGLLiquidGlassRenderer {
   private glassP: WebGLProgram | null = null;
   private rimP: WebGLProgram | null = null;
   private bgTex: WebGLTexture | null = null;
+  private screenTex: WebGLTexture | null = null;
   private hasTex = false;
+  private hasScreenTex = false;
 
   private fboBg: FBO | null = null;
   private fboBlurA: FBO | null = null;
@@ -345,6 +348,28 @@ export class WebGLLiquidGlassRenderer {
 
   public isReady(): boolean {
     return Boolean(this.gl && !this.contextLost && this.glassP && this.rimP);
+  }
+
+  public hasScreenBackdrop(): boolean {
+    return this.hasScreenTex;
+  }
+
+  public uploadScreenImage(img: HTMLImageElement): boolean {
+    const gl = this.gl;
+    if (!gl || this.contextLost) return false;
+    if (!this.screenTex) {
+      this.screenTex = gl.createTexture();
+    }
+    if (!this.screenTex) return false;
+    gl.bindTexture(gl.TEXTURE_2D, this.screenTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.hasScreenTex = true;
+    return true;
   }
 
   public uploadBackdropImage(img: HTMLImageElement): boolean {
@@ -378,7 +403,16 @@ export class WebGLLiquidGlassRenderer {
       this.canvas.height = ph;
     }
 
-    if (params.hasBackdrop && this.hasTex && this.bgTex && this.blitP && this.blurP && this.glassP) {
+    const activeBgTex =
+      params.preferScreenBackdrop && this.hasScreenTex && this.screenTex
+        ? this.screenTex
+        : this.hasTex && this.bgTex
+        ? this.bgTex
+        : this.hasScreenTex && this.screenTex
+        ? this.screenTex
+        : null;
+
+    if (params.hasBackdrop && activeBgTex && this.blitP && this.blurP && this.glassP) {
       this.ensureFBOs(pw, ph);
       if (!this.fboBg || !this.fboBlurA || !this.fboBlurB) return false;
 
@@ -388,7 +422,7 @@ export class WebGLLiquidGlassRenderer {
       gl.viewport(0, 0, pw, ph);
       gl.useProgram(this.blitP);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.bgTex);
+      gl.bindTexture(gl.TEXTURE_2D, activeBgTex);
       gl.uniform1i(gl.getUniformLocation(this.blitP, 'u_tex'), 0);
       gl.uniform2f(gl.getUniformLocation(this.blitP, 'u_scale'), crop.scaleX, crop.scaleY);
       gl.uniform2f(gl.getUniformLocation(this.blitP, 'u_offset'), crop.offsetX, crop.offsetY);
@@ -536,6 +570,9 @@ export class WebGLLiquidGlassRenderer {
     if (this.bgTex) gl.deleteTexture(this.bgTex);
     this.bgTex = null;
     this.hasTex = false;
+    if (this.screenTex) gl.deleteTexture(this.screenTex);
+    this.screenTex = null;
+    this.hasScreenTex = false;
     if (this.quadBuf) gl.deleteBuffer(this.quadBuf);
     this.quadBuf = null;
     if (this.blitP) gl.deleteProgram(this.blitP);

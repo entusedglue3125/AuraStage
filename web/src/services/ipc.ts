@@ -53,6 +53,7 @@ export type SpectrumCallback = (spectrum: AudioSpectrum) => void;
 export type SettingsCallback = (settings: AuraStageMotionSettings) => void;
 export type PowerStateCallback = (power: PowerState) => void;
 export type BackdropCallback = (version: number) => void;
+export type WindowPosCallback = (pos: { x: number; y: number }) => void;
 
 class AuraStageIPCService {
   private currentTrack: TrackState = { ...DEMO_TRACK, playing: false };
@@ -66,7 +67,11 @@ class AuraStageIPCService {
   private settingsListeners: Set<SettingsCallback> = new Set();
   private powerListeners: Set<PowerStateCallback> = new Set();
   private backdropListeners: Set<BackdropCallback> = new Set();
+  private screenBackdropListeners: Set<BackdropCallback> = new Set();
+  private windowPosListeners: Set<WindowPosCallback> = new Set();
   private currentBackdropVersion = 0;
+  private currentScreenBackdropVersion = 0;
+  private currentWindowPos: { x: number; y: number } | null = null;
   private tickRafId: number | null = null;
   private pollTimerId: number | null = null;
   private lastTime = performance.now();
@@ -102,6 +107,12 @@ class AuraStageIPCService {
           screenLocked: next.screenLocked ?? this.currentPowerState.screenLocked,
           awakeInhibited: next.awakeInhibited ?? this.currentPowerState.awakeInhibited,
         });
+      };
+      (window as any).__verseWindowPos = (x: number, y: number) => {
+        if (typeof x === 'number' && typeof y === 'number') {
+          this.currentWindowPos = { x, y };
+          this.windowPosListeners.forEach(cb => cb(this.currentWindowPos!));
+        }
       };
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', this.onVisibilityChange);
@@ -296,6 +307,10 @@ class AuraStageIPCService {
             this.currentBackdropVersion = data.backdropVersion;
             this.backdropListeners.forEach(cb => cb(this.currentBackdropVersion));
           }
+          if (typeof data.screenBackdropVersion === 'number' && data.screenBackdropVersion !== this.currentScreenBackdropVersion) {
+            this.currentScreenBackdropVersion = data.screenBackdropVersion;
+            this.screenBackdropListeners.forEach(cb => cb(this.currentScreenBackdropVersion));
+          }
         }
       }
     } catch {
@@ -439,6 +454,28 @@ class AuraStageIPCService {
     this.backdropListeners.add(cb);
     cb(this.currentBackdropVersion);
     return () => this.backdropListeners.delete(cb);
+  }
+
+  public onScreenBackdropChange(cb: BackdropCallback): () => void {
+    this.screenBackdropListeners.add(cb);
+    cb(this.currentScreenBackdropVersion);
+    return () => this.screenBackdropListeners.delete(cb);
+  }
+
+  public onWindowPosChange(cb: WindowPosCallback): () => void {
+    this.windowPosListeners.add(cb);
+    if (this.currentWindowPos) {
+      cb(this.currentWindowPos);
+    }
+    return () => this.windowPosListeners.delete(cb);
+  }
+
+  public setCurrentWindowPos(x: number, y: number): void {
+    this.currentWindowPos = { x, y };
+  }
+
+  public getCurrentWindowPos(): { x: number; y: number } | null {
+    return this.currentWindowPos;
   }
 
   public async getDisplays(): Promise<DisplayInfo[]> {
@@ -873,6 +910,8 @@ class AuraStageIPCService {
     this.settingsListeners.clear();
     this.powerListeners.clear();
     this.backdropListeners.clear();
+    this.screenBackdropListeners.clear();
+    this.windowPosListeners.clear();
   }
 }
 

@@ -218,6 +218,34 @@ def update_wayland_layer_shell_geometry(
         return False
 
 
+class _XWinAttrs(ctypes.Structure):
+    _fields_ = [
+        ("x", ctypes.c_int),
+        ("y", ctypes.c_int),
+        ("width", ctypes.c_int),
+        ("height", ctypes.c_int),
+        ("border_width", ctypes.c_int),
+        ("depth", ctypes.c_int),
+        ("visual", ctypes.c_void_p),
+        ("root", ctypes.c_ulong),
+        ("c_class", ctypes.c_int),
+        ("bit_gravity", ctypes.c_int),
+        ("win_gravity", ctypes.c_int),
+        ("backing_store", ctypes.c_int),
+        ("backing_planes", ctypes.c_ulong),
+        ("backing_pixel", ctypes.c_ulong),
+        ("save_under", ctypes.c_int),
+        ("colormap", ctypes.c_ulong),
+        ("map_installed", ctypes.c_int),
+        ("map_state", ctypes.c_int),
+        ("all_event_masks", ctypes.c_long),
+        ("your_event_mask", ctypes.c_long),
+        ("do_not_propagate_mask", ctypes.c_long),
+        ("override_redirect", ctypes.c_int),
+        ("screen", ctypes.c_void_p),
+    ]
+
+
 class _XSetWinAttrsOverride(ctypes.Structure):
     _fields_ = [
         ("background_pixmap", ctypes.c_ulong),
@@ -292,6 +320,15 @@ def ensure_x11_signatures(x11: Any) -> None:
     x11.XInternAtom.restype = ctypes.c_ulong
     x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
     x11.XFlush.argtypes = [ctypes.c_void_p]
+    if hasattr(x11, "XSync"):
+        x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    if hasattr(x11, "XGetWindowAttributes"):
+        x11.XGetWindowAttributes.restype = ctypes.c_int
+        x11.XGetWindowAttributes.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_ulong,
+            ctypes.POINTER(_XWinAttrs),
+        ]
     x11.XMoveWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int]
     x11.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
     x11.XMoveResizeWindow.argtypes = [
@@ -335,6 +372,20 @@ def ensure_x11_signatures(x11: Any) -> None:
             ctypes.POINTER(ctypes.c_ulong),
         ]
     x11._aurastage_sig_bound = True
+
+
+def wait_for_x11_unmapped(x11: Any, disp: Any, xid: int, timeout_s: float = 0.08) -> bool:
+    """Wait briefly until X11 reports `map_state == IsUnmapped` (0) before mutating override_redirect."""
+    if not (x11 and disp and xid) or not hasattr(x11, "XGetWindowAttributes"):
+        return False
+    ensure_x11_signatures(x11)
+    attrs = _XWinAttrs()
+    deadline = time.monotonic() + max(0.0, float(timeout_s))
+    while time.monotonic() < deadline:
+        if x11.XGetWindowAttributes(disp, ctypes.c_ulong(xid), ctypes.byref(attrs)) and attrs.map_state == 0:
+            return True
+        time.sleep(0.004)
+    return bool(x11.XGetWindowAttributes(disp, ctypes.c_ulong(xid), ctypes.byref(attrs)) and attrs.map_state == 0)
 
 
 def configure_x11_overlay_window(

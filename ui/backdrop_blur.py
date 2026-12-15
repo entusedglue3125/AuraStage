@@ -183,6 +183,12 @@ class DesktopBackdropCapturer:
         self._cached_raw_image: Optional[Image.Image] = None
         self._version: int = 0
 
+        self._screen_hash: Optional[bytes] = None
+        self._screen_rect: Optional[Tuple[int, int, int, int]] = None
+        self._screen_jpeg: Optional[bytes] = None
+        self._screen_version: int = 0
+        self._last_win_pos: Tuple[int, int] = (0, 0)
+
     def _init_x11(self) -> None:
         try:
             x11 = ctypes.CDLL("libX11.so.6")
@@ -371,6 +377,84 @@ class DesktopBackdropCapturer:
             except Exception:
                 pass
 
+    def _composite_region(
+        self,
+        rx: int,
+        ry: int,
+        rw: int,
+        rh: int,
+        monitors: Sequence[Dict[str, Any]],
+        exclude_xids: Iterable[int] = (),
+        island_xid: Optional[int] = None,
+    ) -> Image.Image:
+        """Composite visible windows and wallpaper over `(rx, ry, rw, rh)` top-to-bottom with opaque early exit."""
+        excluded = {int(xid) for xid in exclude_xids if xid}
+        if island_xid:
+            excluded.add(int(island_xid))
+
+        layers: List[Tuple[Image.Image, int, int]] = []
+        fully_covered = False
+
+        if self._disp and self._x11 and self._root:
+            stack = self._get_atom_list_prop(self._root, self._atom_stacking)
+            if island_xid and int(island_xid) in stack:
+                stack = stack[: stack.index(int(island_xid))]
+
+            for wid in reversed(stack):
+                if wid in excluded:
+                    continue
+                win_types = self._get_atom_list_prop(wid, self._atom_win_type)
+                if self._atom_desktop_type and self._atom_desktop_type in win_types:
+                    continue
+                win_states = self._get_atom_list_prop(wid, self._atom_state)
+                if self._atom_hidden_state and self._atom_hidden_state in win_states:
+                    continue
+
+                attrs = _XWinAttrs()
+                if not self._x11.XGetWindowAttributes(self._disp, ctypes.c_ulong(wid), ctypes.byref(attrs)):
+                    continue
+                if attrs.map_state != 2 or attrs.width <= 0 or attrs.height <= 0:
+                    continue
+
+                wx_c = ctypes.c_int()
+                wy_c = ctypes.c_int()
+                child = ctypes.c_ulong()
+                if not self._x11.XTranslateCoordinates(
+                    self._disp, ctypes.c_ulong(wid), self._root, 0, 0,
+                    ctypes.byref(wx_c), ctypes.byref(wy_c), ctypes.byref(child),
+                ):
+                    continue
+                wx, wy = wx_c.value, wy_c.value
+
+                ix0 = max(rx, wx)
+                iy0 = max(ry, wy)
+                ix1 = min(rx + rw, wx + attrs.width)
+                iy1 = min(ry + rh, wy + attrs.height)
+                if ix1 <= ix0 or iy1 <= iy0:
+                    continue
+
+                patch = self._capture_x11_window_patch(wid, ix0 - wx, iy0 - wy, ix1 - ix0, iy1 - iy0)
+                if patch is None:
+                    continue
+
+                layers.append((patch, ix0 - rx, iy0 - ry))
+                if ix0 <= rx and iy0 <= ry and ix1 >= rx + rw and iy1 >= ry + rh:
+                    if attrs.depth == 24 or patch.getextrema()[3][0] == 255:
+                        fully_covered = True
+                        break
+
+        if fully_covered and layers:
+            top_patch, px, py = layers.pop()
+            canvas = top_patch if (px == 0 and py == 0 and top_patch.size == (rw, rh)) else Image.new("RGBA", (rw, rh), (18, 22, 30, 255))
+            if canvas is not top_patch:
+                canvas.paste(top_patch, (px, py))
+        else:
+            canvas = self._get_wallpaper_crop(rx, ry, rw, rh, monitors)
+
+        for patch, dx, dy in reversed(layers):
+            canvas.alpha_composite(patch, dest=(dx, dy))
+        return canvas
+
     def capture_and_blur(
         self,
         x: int,
@@ -389,52 +473,8 @@ class DesktopBackdropCapturer:
         ry = int(y)
 
         with self._lock:
-            canvas = self._get_wallpaper_crop(rx, ry, rw, rh, monitors)
-            excluded = {int(xid) for xid in exclude_xids if xid}
-            if island_xid:
-                excluded.add(int(island_xid))
-
-            if self._disp and self._x11 and self._root:
-                stack = self._get_atom_list_prop(self._root, self._atom_stacking)
-                if island_xid and int(island_xid) in stack:
-                    stack = stack[: stack.index(int(island_xid))]
-
-                for wid in stack:
-                    if wid in excluded:
-                        continue
-                    win_types = self._get_atom_list_prop(wid, self._atom_win_type)
-                    if self._atom_desktop_type and self._atom_desktop_type in win_types:
-                        continue
-                    win_states = self._get_atom_list_prop(wid, self._atom_state)
-                    if self._atom_hidden_state and self._atom_hidden_state in win_states:
-                        continue
-
-                    attrs = _XWinAttrs()
-                    if not self._x11.XGetWindowAttributes(self._disp, ctypes.c_ulong(wid), ctypes.byref(attrs)):
-                        continue
-                    if attrs.map_state != 2 or attrs.width <= 0 or attrs.height <= 0:
-                        continue
-
-                    wx_c = ctypes.c_int()
-                    wy_c = ctypes.c_int()
-                    child = ctypes.c_ulong()
-                    if not self._x11.XTranslateCoordinates(
-                        self._disp, ctypes.c_ulong(wid), self._root, 0, 0,
-                        ctypes.byref(wx_c), ctypes.byref(wy_c), ctypes.byref(child),
-                    ):
-                        continue
-                    wx, wy = wx_c.value, wy_c.value
-
-                    ix0 = max(rx, wx)
-                    iy0 = max(ry, wy)
-                    ix1 = min(rx + rw, wx + attrs.width)
-                    iy1 = min(ry + rh, wy + attrs.height)
-                    if ix1 <= ix0 or iy1 <= iy0:
-                        continue
-
-                    patch = self._capture_x11_window_patch(wid, ix0 - wx, iy0 - wy, ix1 - ix0, iy1 - iy0)
-                    if patch is not None:
-                        canvas.alpha_composite(patch, dest=(ix0 - rx, iy0 - ry))
+            self._last_win_pos = (rx, ry)
+            canvas = self._composite_region(rx, ry, rw, rh, monitors, exclude_xids, island_xid)
 
             # Fast perceptual hash on a 24x8 thumbnail to avoid re-encoding identical frames
             thumb = canvas.convert("RGB").resize((24, 8), Image.Resampling.BILINEAR)
@@ -465,6 +505,84 @@ class DesktopBackdropCapturer:
             blurred.save(buf, format="JPEG", quality=88)
             self._cached_jpeg = buf.getvalue()
             return self._cached_jpeg, self._version
+
+    def capture_screen_snapshot(
+        self,
+        win_x: int,
+        win_y: int,
+        win_w: int,
+        win_h: int,
+        monitors: Sequence[Dict[str, Any]],
+        exclude_xids: Iterable[int] = (),
+        island_xid: Optional[int] = None,
+    ) -> Tuple[Optional[bytes], Dict[str, int]]:
+        """Capture and cache the active monitor backdrop once so GPU drag shaders can crop at 120Hz."""
+        cx = int(win_x) + max(1, int(win_w)) // 2
+        cy = int(win_y) + max(1, int(win_h)) // 2
+        mon_list = list(monitors or []) or [{"x": 0, "y": 0, "w": 1920, "h": 1080}]
+        mon = mon_list[0]
+        for m in mon_list:
+            mx, my = int(m.get("x", 0)), int(m.get("y", 0))
+            mw, mh = int(m.get("w", 1920)), int(m.get("h", 1080))
+            if mx <= cx < mx + mw and my <= cy < my + mh:
+                mon = m
+                break
+        rx, ry = int(mon.get("x", 0)), int(mon.get("y", 0))
+        rw, rh = max(1, int(mon.get("w", 1920))), max(1, int(mon.get("h", 1080)))
+
+        with self._lock:
+            self._last_win_pos = (int(win_x), int(win_y))
+            canvas = self._composite_region(rx, ry, rw, rh, mon_list, exclude_xids, island_xid)
+            thumb = canvas.convert("RGB").resize((24, 14), Image.Resampling.BILINEAR)
+            digest = hashlib.blake2b(thumb.tobytes(), digest_size=16).digest()
+            rect = (rx, ry, rw, rh)
+            if digest == self._screen_hash and rect == self._screen_rect and self._screen_jpeg is not None:
+                return self._screen_jpeg, {
+                    "screenX": rx,
+                    "screenY": ry,
+                    "screenW": rw,
+                    "screenH": rh,
+                    "winX": int(win_x),
+                    "winY": int(win_y),
+                    "version": self._screen_version,
+                }
+
+            raw_rgb = canvas.convert("RGB")
+            if rw > 1920 or rh > 1080:
+                scale = min(1920 / rw, 1080 / rh)
+                raw_rgb = raw_rgb.resize(
+                    (max(1, int(round(rw * scale))), max(1, int(round(rh * scale)))),
+                    Image.Resampling.BILINEAR,
+                )
+            buf = io.BytesIO()
+            raw_rgb.save(buf, format="JPEG", quality=82)
+            self._screen_jpeg = buf.getvalue()
+            self._screen_hash = digest
+            self._screen_rect = rect
+            self._screen_version += 1
+            return self._screen_jpeg, {
+                "screenX": rx,
+                "screenY": ry,
+                "screenW": rw,
+                "screenH": rh,
+                "winX": int(win_x),
+                "winY": int(win_y),
+                "version": self._screen_version,
+            }
+
+    def get_screen_cached(self) -> Tuple[Optional[bytes], Dict[str, int]]:
+        with self._lock:
+            rx, ry, rw, rh = self._screen_rect or (0, 0, 1920, 1080)
+            wx, wy = self._last_win_pos
+            return self._screen_jpeg, {
+                "screenX": rx,
+                "screenY": ry,
+                "screenW": rw,
+                "screenH": rh,
+                "winX": wx,
+                "winY": wy,
+                "version": self._screen_version,
+            }
 
     def get_cached(self, raw: bool = False) -> Tuple[Optional[bytes], int]:
         with self._lock:

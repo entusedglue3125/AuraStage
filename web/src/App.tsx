@@ -394,7 +394,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const isLinuxStandaloneIsland = !isWindowsOverlay && !isElectronHost && widgetStyle === 'top_island';
-    if (viewMode !== 'island' || (!isWindowsOverlay && !isLinuxStandaloneIsland)) return;
+    if (viewMode !== 'island' || islandMode === 'settings' || (!isWindowsOverlay && !isLinuxStandaloneIsland)) return;
     const container = islandMainRef.current;
     if (!container) return;
 
@@ -527,6 +527,7 @@ export const App: React.FC = () => {
           onExited={handleSettingsExited}
           lyricsEditMode={lyricsEditMode}
           onToggleLyricsEditMode={() => handleSetLyricsEditMode(!lyricsEditMode)}
+          isStandaloneWindow={true}
         />
       </main>
     );

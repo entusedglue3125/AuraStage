@@ -23,6 +23,18 @@ test('computeCropUvTransform maps centered pill inside standalone window to exac
   assert.ok(Math.abs(tr.offsetY - (1 - 83 / 116)) < 1e-6);
 });
 
+test('computeCropUvTransform maps moving window rect inside screen-space backdrop accurately', () => {
+  // 500x590 settings card at client (20,25) inside window at (400,150) on a 1920x1080 monitor
+  const tr = computeCropUvTransform(
+    { left: 420, top: 175, width: 500, height: 590 },
+    { width: 1920, height: 1080 },
+  );
+  assert.ok(Math.abs(tr.scaleX - 500 / 1920) < 1e-6);
+  assert.ok(Math.abs(tr.scaleY - 590 / 1080) < 1e-6);
+  assert.ok(Math.abs(tr.offsetX - 420 / 1920) < 1e-6);
+  assert.ok(Math.abs(tr.offsetY - (1 - (175 + 590) / 1080)) < 1e-6);
+});
+
 test('WebGL Liquid Glass GLSL shaders define required refraction, blur, chromatic aberration, and lighting passes', () => {
   assert.equal(BLUR_PASSES, 3);
   assert.match(VS_QUAD, /gl_Position/);

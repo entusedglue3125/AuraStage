@@ -17,6 +17,8 @@ export interface LiquidGlassSurfaceProps {
   overLight?: boolean;
   /** Optional inner translucent tint so foreground text remains legible */
   tintColor?: string;
+  tintStrength?: number;
+  backdropBrightness?: number;
   className?: string;
   style?: React.CSSProperties;
   contentClassName?: string;
@@ -64,6 +66,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   elasticity = 0.06,
   overLight = false,
   tintColor,
+  tintStrength = 0.08,
+  backdropBrightness = 0.0,
   className = '',
   style,
   contentClassName = 'w-full h-full',
@@ -105,16 +109,35 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const isStandaloneGlass = enabled && variant === 'standalone' && !tintColor && !isWindowsHost && !isElectronHost;
   const useWebGLGlass = enabled && !isReducedMotionPreferred() && !isWindowsIslandWindow && (!tintColor);
   const [backdropVersion, setBackdropVersion] = useState(0);
+  const [screenBackdropVersion, setScreenBackdropVersion] = useState(0);
   const [postDragSeq, setPostDragSeq] = useState(0);
   const wasDraggingRef = useRef(false);
+  const isDraggingRef = useRef(isDragging);
+  isDraggingRef.current = isDragging;
+  const preferScreenRef = useRef(false);
+  const screenRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const windowPosRef = useRef<{ x: number; y: number } | null>(ipcService.getCurrentWindowPos());
   const [displayedBackdropUrl, setDisplayedBackdropUrl] = useState<string | undefined>(undefined);
   const [webglHasBackdrop, setWebglHasBackdrop] = useState(false);
+  const [webglHasScreenBackdrop, setWebglHasScreenBackdrop] = useState(false);
   const [webglReady, setWebglReady] = useState(false);
   const [backdropRect, setBackdropRect] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
 
   useEffect(() => {
     if (!isStandaloneGlass) return;
-    return ipcService.onBackdropChange(v => setBackdropVersion(v));
+    const unsubBackdrop = ipcService.onBackdropChange(v => setBackdropVersion(v));
+    const unsubScreen = ipcService.onScreenBackdropChange(v => setScreenBackdropVersion(v));
+    const unsubPos = ipcService.onWindowPosChange(pos => {
+      windowPosRef.current = pos;
+      if (isDraggingRef.current || preferScreenRef.current) {
+        glRenderFnRef.current?.();
+      }
+    });
+    return () => {
+      unsubBackdrop();
+      unsubScreen();
+      unsubPos();
+    };
   }, [isStandaloneGlass]);
 
   const bridgeOrigin =
@@ -125,59 +148,84 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       : 'http://127.0.0.1:8765';
   const rawParam = useWebGLGlass ? 'mode=raw&' : '';
 
-  // Sequential rAF-paced backdrop loader during drag: zero aborted decodes, no React re-renders per frame
+  const loadScreenSnapshot = (signal?: AbortSignal) => {
+    const url = `${bridgeOrigin}/api/backdrop?mode=screen&v=${screenBackdropVersion}`;
+    fetch(url, { signal })
+      .then(async res => {
+        if (!res.ok) return;
+        const metaHeader = res.headers.get('X-Backdrop-Meta');
+        if (metaHeader) {
+          try {
+            const meta = JSON.parse(metaHeader);
+            if (typeof meta.screenX === 'number' && typeof meta.screenW === 'number') {
+              screenRectRef.current = {
+                x: meta.screenX,
+                y: meta.screenY,
+                w: meta.screenW,
+                h: meta.screenH,
+              };
+            }
+            if (!windowPosRef.current && typeof meta.winX === 'number' && typeof meta.winY === 'number') {
+              windowPosRef.current = { x: meta.winX, y: meta.winY };
+            }
+          } catch {}
+        }
+        const blob = await res.blob();
+        if (signal?.aborted) return;
+        const objUrl = URL.createObjectURL(blob);
+        const loader = new window.Image();
+        loader.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          if (signal?.aborted) return;
+          const renderer = glRendererRef.current;
+          if (renderer && renderer.isReady() && renderer.uploadScreenImage(loader)) {
+            setWebglHasScreenBackdrop(true);
+            glRenderFnRef.current?.();
+          }
+        };
+        loader.onerror = () => URL.revokeObjectURL(objUrl);
+        loader.src = objUrl;
+      })
+      .catch(() => {});
+  };
+
+  // Preload monitor-wide backdrop whenever screenBackdropVersion advances (0ms ready when drag begins)
+  useEffect(() => {
+    if (!isStandaloneGlass || !useWebGLGlass) return;
+    const ctrl = new AbortController();
+    loadScreenSnapshot(ctrl.signal);
+    return () => ctrl.abort();
+  }, [isStandaloneGlass, useWebGLGlass, screenBackdropVersion, bridgeOrigin]);
+
+  // Zero-HTTP-roundtrip GPU screen-crop during drag: only refreshes once on drag start if needed, then renders at 120Hz from __verseWindowPos
   useEffect(() => {
     if (!isStandaloneGlass) {
       wasDraggingRef.current = false;
+      preferScreenRef.current = false;
       return;
     }
     if (!isDragging) {
       if (wasDraggingRef.current) {
         wasDraggingRef.current = false;
         setPostDragSeq(s => s + 1);
-        const settleId = window.setTimeout(() => setPostDragSeq(s => s + 1), 45);
+        const settleId = window.setTimeout(() => setPostDragSeq(s => s + 1), 65);
         return () => window.clearTimeout(settleId);
       }
       return;
     }
 
     wasDraggingRef.current = true;
-    let cancelled = false;
-    let rafId: number | null = null;
-    let frameSeq = 0;
+    preferScreenRef.current = true;
+    glRenderFnRef.current?.();
 
-    const loadNextFrame = () => {
-      if (cancelled) return;
-      const url = `${bridgeOrigin}/api/backdrop?${rawParam}drag=${Date.now()}_${++frameSeq}`;
-      const loader = new window.Image();
-      loader.crossOrigin = 'anonymous';
-      const scheduleNext = () => {
-        if (cancelled) return;
-        rafId = window.requestAnimationFrame(loadNextFrame);
-      };
-      loader.onload = () => {
-        if (cancelled) return;
-        const renderer = glRendererRef.current;
-        if (renderer && renderer.isReady()) {
-          if (renderer.uploadBackdropImage(loader)) {
-            setWebglHasBackdrop(true);
-            glRenderFnRef.current?.();
-          }
-        } else {
-          setDisplayedBackdropUrl(url);
-        }
-        scheduleNext();
-      };
-      loader.onerror = scheduleNext;
-      loader.src = url;
-    };
-
-    loadNextFrame();
-    return () => {
-      cancelled = true;
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-    };
-  }, [isStandaloneGlass, isDragging, bridgeOrigin, rawParam]);
+    const renderer = glRendererRef.current;
+    if (renderer && renderer.hasScreenBackdrop()) {
+      return;
+    }
+    const ctrl = new AbortController();
+    loadScreenSnapshot(ctrl.signal);
+    return () => ctrl.abort();
+  }, [isStandaloneGlass, isDragging, bridgeOrigin]);
 
   const targetBackdropUrl =
     isStandaloneGlass && !isDragging
@@ -202,6 +250,9 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       if (renderer && renderer.isReady()) {
         if (renderer.uploadBackdropImage(loader)) {
           setWebglHasBackdrop(true);
+          if (!isDraggingRef.current) {
+            preferScreenRef.current = false;
+          }
           glRenderFnRef.current?.();
         }
       }
@@ -248,8 +299,18 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       const minHalf = Math.min(r.width, r.height) * 0.5;
       const effectiveRadius = Math.min(cornerRadius, minHalf);
       const isElectronPill = isElectronHost && variant === 'standalone';
+      const rendererInstance = glRendererRef.current;
+      const sr = screenRectRef.current;
+      const wp = windowPosRef.current;
+      const useScreen = Boolean(
+        isStandaloneGlass &&
+          preferScreenRef.current &&
+          rendererInstance.hasScreenBackdrop() &&
+          sr &&
+          wp,
+      );
 
-      glRendererRef.current.render({
+      rendererInstance.render({
         width: r.width,
         height: r.height,
         dpr: typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1,
@@ -261,18 +322,23 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         specular: isElectronPill ? 0.48 : 0.34,
         fresnel: isElectronPill ? 0.84 : 0.68,
         saturation: Math.max(0.20, (saturation - 100) / 100),
-        brightness: 0.0,
-        tintStrength: 0.08,
+        brightness: backdropBrightness,
+        tintStrength,
         zRadius: Math.min(11, Math.max(5, effectiveRadius * 0.62)),
         pointerX: ps.x,
         pointerY: ps.y,
         hoverBoost: ps.hover,
         hasBackdrop: isStandaloneGlass,
-        panelRect: { left: r.left, top: r.top, width: r.width, height: r.height },
-        viewportSize: {
-          width: typeof window !== 'undefined' ? window.innerWidth || r.width : r.width,
-          height: typeof window !== 'undefined' ? window.innerHeight || r.height : r.height,
-        },
+        preferScreenBackdrop: useScreen,
+        panelRect: useScreen && sr && wp
+          ? { left: wp.x + r.left - sr.x, top: wp.y + r.top - sr.y, width: r.width, height: r.height }
+          : { left: r.left, top: r.top, width: r.width, height: r.height },
+        viewportSize: useScreen && sr
+          ? { width: sr.w, height: sr.h }
+          : {
+              width: typeof window !== 'undefined' ? window.innerWidth || r.width : r.width,
+              height: typeof window !== 'undefined' ? window.innerHeight || r.height : r.height,
+            },
       });
 
       const settled =
@@ -304,8 +370,9 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       renderer.destroy();
       glRendererRef.current = null;
       setWebglReady(false);
+      setWebglHasScreenBackdrop(false);
     };
-  }, [useWebGLGlass, cornerRadius, blurAmount, saturation, isStandaloneGlass]);
+  }, [useWebGLGlass, cornerRadius, blurAmount, saturation, isStandaloneGlass, tintStrength, backdropBrightness]);
 
   useLayoutEffect(() => {
     if (!isStandaloneGlass) return;
@@ -508,7 +575,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       )}
 
       {/* CSS backdrop fallback while WebGL backdrop texture initializes or when WebGL is unavailable */}
-      {backdropUrl && !(webglReady && webglHasBackdrop) && (
+      {backdropUrl && !(webglReady && (webglHasBackdrop || webglHasScreenBackdrop)) && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -525,7 +592,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       )}
 
       {/* Optical glass backdrop & translucent body fill (clipped to corner radius) */}
-      {!(webglReady && webglHasBackdrop) && (
+      {!(webglReady && (webglHasBackdrop || webglHasScreenBackdrop)) && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"

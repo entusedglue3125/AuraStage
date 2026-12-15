@@ -48,6 +48,7 @@ interface ControlBarProps {
   onExited?: () => void;
   lyricsEditMode?: boolean;
   onToggleLyricsEditMode?: () => void;
+  isStandaloneWindow?: boolean;
 }
 
 export const ControlBar: React.FC<ControlBarProps> = ({
@@ -59,12 +60,15 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onExited,
   lyricsEditMode = false,
   onToggleLyricsEditMode,
+  isStandaloneWindow = false,
 }) => {
   const [localSettings, setLocalSettings] = useState<AuraStageMotionSettings>({ ...settings });
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [isRendered, setIsRendered] = useState(isOpen);
   const [isVisible, setIsVisible] = useState(isOpen);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const throttleTimer = useRef<number | null>(null);
   const exitTimer = useRef<number | null>(null);
   const pendingUpdateRef = useRef<AuraStageMotionSettings | null>(null);
@@ -93,6 +97,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
   useEffect(() => {
     return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
       if (throttleTimer.current !== null) {
         window.clearTimeout(throttleTimer.current);
         throttleTimer.current = null;
@@ -103,6 +109,42 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       }
     };
   }, []);
+
+  const handleHeaderMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isStandaloneWindow || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, input, a, [role="button"]')) return;
+
+    dragCleanupRef.current?.();
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    let hasStartedDrag = false;
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const dist = Math.hypot(moveEvent.clientX - startClientX, moveEvent.clientY - startClientY);
+      if (!hasStartedDrag && dist > 2) {
+        hasStartedDrag = true;
+        setIsDragging(true);
+        ipcService.startWindowDrag(startClientX, startClientY);
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('blur', handleMouseUp);
+      dragCleanupRef.current = null;
+    };
+
+    const handleMouseUp = () => {
+      cleanup();
+      setIsDragging(false);
+    };
+
+    dragCleanupRef.current = cleanup;
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('blur', handleMouseUp);
+  };
 
   // Sync incoming external settings to local state (skip during active slider drag)
   useEffect(() => {
@@ -125,6 +167,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         setIsVisible(true);
       });
     } else {
+      dragCleanupRef.current?.();
+      setIsDragging(false);
       setIsVisible(false);
       exitTimer.current = window.setTimeout(() => {
         exitTimer.current = null;
@@ -256,30 +300,38 @@ export const ControlBar: React.FC<ControlBarProps> = ({
     >
       <LiquidGlassSurface
         enabled={useLiquidGlass}
+        variant={isStandaloneWindow ? 'standalone' : 'stage'}
         cornerRadius={24}
         displacementScale={48}
-        blurAmount={0.14}
-        saturation={142}
+        blurAmount={0.16}
+        saturation={146}
         aberrationIntensity={1.6}
         elasticity={0.03}
         mode="prominent"
-        tintColor="rgba(16, 16, 22, 0.72)"
+        tintStrength={0.22}
+        backdropBrightness={-0.22}
+        isDragging={isDragging}
         onClick={e => e.stopPropagation()}
         className={`relative w-full max-w-[500px] h-[590px] max-h-[calc(100vh-20px)] rounded-3xl ${
-          useLiquidGlass ? 'border border-white/15' : 'bg-[#121218] border border-white/15'
+          useLiquidGlass ? 'border border-white/20' : 'bg-[#121218] border border-white/15'
         } shadow-2xl text-white overflow-hidden transform transition-[opacity,transform] duration-[300ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isVisible
             ? 'opacity-100 scale-100 translate-y-0'
             : 'opacity-0 scale-[0.92] translate-y-3'
         }`}
-        contentClassName="w-full h-full flex flex-col"
+        contentClassName={`w-full h-full flex flex-col ${useLiquidGlass ? 'bg-[#0a0c12]/35' : ''}`}
         style={{
-          boxShadow: `0 25px 60px rgba(0,0,0,0.9), 0 0 30px ${palette.accent}22`,
+          boxShadow: `0 25px 60px rgba(0,0,0,0.85), 0 0 30px ${palette.accent}22`,
           willChange: isVisible ? 'auto' : 'opacity, transform',
         }}
       >
-        {/* Header - Pinned at top */}
-        <div className={`flex items-center justify-between px-5 py-3.5 border-b border-white/10 shrink-0 ${useLiquidGlass ? 'bg-white/[0.04]' : 'bg-[#121218]'}`}>
+        {/* Header - Pinned at top (drag handle in standalone mode) */}
+        <div
+          onMouseDown={handleHeaderMouseDown}
+          className={`flex items-center justify-between px-5 py-3.5 border-b border-white/10 shrink-0 ${
+            useLiquidGlass ? 'bg-white/[0.04]' : 'bg-[#121218]'
+          } ${isStandaloneWindow ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : ''}`}
+        >
           <div className="flex items-center space-x-2">
             <Sliders className="w-4 h-4" style={{ color: palette.accent }} />
             <h2 className="text-sm font-bold tracking-tight">Verse Settings & Styles</h2>

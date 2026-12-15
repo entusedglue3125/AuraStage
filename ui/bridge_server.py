@@ -857,7 +857,14 @@ class X11DisplayManager:
             except Exception:
                 pass
 
-    def start_server_drag_loop(self, xid: int, click_x: Optional[int] = None, click_y: Optional[int] = None):
+    def start_server_drag_loop(
+        self,
+        xid: int,
+        click_x: Optional[int] = None,
+        click_y: Optional[int] = None,
+        on_step: Optional[Callable[[int, int], None]] = None,
+        on_done: Optional[Callable[[int, int], None]] = None,
+    ):
         """
         High-precision hardware pointer drag tracking engine running on a dedicated X11 display.
         Uses pure root window pointer coordinates from XQueryPointer to eliminate all WebKitGTK
@@ -869,6 +876,9 @@ class X11DisplayManager:
 
         def _drag_worker():
             drag_disp = None
+            last_x = -9999
+            last_y = -9999
+            last_reported = (-9999, -9999)
             try:
                 if not self._x11 or not xid:
                     return
@@ -885,6 +895,8 @@ class X11DisplayManager:
                 rx, ry = ctypes.c_int(), ctypes.c_int()
                 wx, wy = ctypes.c_int(), ctypes.c_int()
                 mask = ctypes.c_uint()
+                tx, ty = ctypes.c_int(), ctypes.c_int()
+                tchild = ctypes.c_ulong()
 
                 # Initial query to obtain current hardware pointer position
                 self._x11.XQueryPointer(
@@ -906,9 +918,6 @@ class X11DisplayManager:
                     off_x = 50
                 if off_y < 0 or off_y > 1600:
                     off_y = 20
-
-                last_x = -9999
-                last_y = -9999
 
                 ev = XEvent()
                 ev.type = 33
@@ -957,15 +966,31 @@ class X11DisplayManager:
                         self._x11.XSendEvent(drag_disp, root, False, (1 << 19) | (1 << 20), ctypes.byref(ev))
                         self._x11.XFlush(drag_disp)
                         last_x, last_y = target_x, target_y
-                        with _pos_lock:
-                            _island_pos["x"] = target_x
-                            _island_pos["y"] = target_y
-                        schedule_drag_backdrop_refresh(target_x, target_y)
+
+                    # Query authoritative WM-placed root position (accounts for GNOME panel clamping)
+                    if self._x11.XTranslateCoordinates(
+                        drag_disp, ctypes.c_ulong(xid), root, 0, 0,
+                        ctypes.byref(tx), ctypes.byref(ty), ctypes.byref(tchild),
+                    ):
+                        actual = (int(tx.value), int(ty.value))
+                        if actual != last_reported:
+                            last_reported = actual
+                            with _pos_lock:
+                                _island_pos["x"] = actual[0]
+                                _island_pos["y"] = actual[1]
+                            if on_step:
+                                on_step(actual[0], actual[1])
+                            else:
+                                schedule_drag_backdrop_refresh(actual[0], actual[1])
 
                 # Final backdrop sync and persistence on pointer release
-                if last_x != -9999 and last_y != -9999:
-                    schedule_drag_backdrop_refresh(last_x, last_y)
-                    save_island_pos({"x": last_x, "y": last_y})
+                final_x, final_y = last_reported if last_reported[0] != -9999 else (last_x, last_y)
+                if final_x != -9999 and final_y != -9999:
+                    if on_done:
+                        on_done(final_x, final_y)
+                    else:
+                        schedule_drag_backdrop_refresh(final_x, final_y)
+                        save_island_pos({"x": final_x, "y": final_y})
             except Exception:
                 pass
             finally:
@@ -981,8 +1006,15 @@ class X11DisplayManager:
     def stop_server_drag(self):
         self._is_dragging = False
 
-    def start_window_drag(self, xid: int, root_x: int, root_y: int):
-        self.start_server_drag_loop(xid, root_x, root_y)
+    def start_window_drag(
+        self,
+        xid: int,
+        root_x: int,
+        root_y: int,
+        on_step: Optional[Callable[[int, int], None]] = None,
+        on_done: Optional[Callable[[int, int], None]] = None,
+    ):
+        self.start_server_drag_loop(xid, root_x, root_y, on_step=on_step, on_done=on_done)
 
     def start_override_drag_loop(
         self,
@@ -1310,6 +1342,7 @@ _island_xid: Optional[int] = None
 _island_size: Tuple[int, int] = WIDGET_GEOMETRIES["top_island"]
 _island_pos = load_island_pos()
 _island_override_redirect: bool = False
+_island_mode: str = "widget"
 _backdrop_capturer: Optional[DesktopBackdropCapturer] = None
 _backdrop_lock = threading.Lock()
 _drag_backdrop_lock = threading.Lock()
@@ -1403,6 +1436,44 @@ def get_backdrop_jpeg(raw: bool = False) -> Optional[bytes]:
         refresh_island_backdrop(raw_only=raw)
         data, _ = _get_backdrop_capturer().get_cached(raw=raw)
     return data
+
+
+def refresh_screen_backdrop(
+    x: Optional[int] = None,
+    y: Optional[int] = None,
+) -> Dict[str, int]:
+    with _pos_lock:
+        xid = _island_xid
+        ww, wh = _island_size
+        if x is None and y is None and xid and _x11_mgr and not getattr(_x11_mgr, "_is_dragging", False):
+            live = _x11_mgr.get_window_root_pos(xid)
+            if live and live[0] >= 0 and live[1] >= 0:
+                _island_pos["x"], _island_pos["y"] = live
+        wx = int(x if x is not None else _island_pos.get("x", 0))
+        wy = int(y if y is not None else _island_pos.get("y", 0))
+    with _backdrop_lock:
+        excl = list(_backdrop_exclude_xids)
+    monitors = get_displays()
+    _, meta = _get_backdrop_capturer().capture_screen_snapshot(
+        wx, wy, ww, wh, monitors=monitors, exclude_xids=excl, island_xid=xid
+    )
+    return meta
+
+
+def get_screen_backdrop_version() -> int:
+    with _backdrop_lock:
+        if _backdrop_capturer is None:
+            return 0
+    _, meta = _backdrop_capturer.get_screen_cached()
+    return int(meta.get("version", 0))
+
+
+def get_screen_backdrop_jpeg() -> Tuple[Optional[bytes], Dict[str, int]]:
+    data, meta = _get_backdrop_capturer().get_screen_cached()
+    if data is None:
+        meta = refresh_screen_backdrop()
+        data, meta = _get_backdrop_capturer().get_screen_cached()
+    return data, meta
 _callbacks_lock = threading.RLock()
 _resize_callbacks: List[Callable[[int, int], None]] = []
 _eval_callbacks: List[Callable[[str], None]] = []
@@ -1451,12 +1522,29 @@ def register_eval_callback(cb: Callable[[str], None]):
 
 
 _island_clip_callbacks: List[Callable[[int, int, int, int, int], None]] = []
+_island_pos_callbacks: List[Callable[[int, int], None]] = []
 
 
 def register_island_clip_callback(cb: Callable[[int, int, int, int, int], None]):
     with _callbacks_lock:
         if cb not in _island_clip_callbacks:
             _island_clip_callbacks.append(cb)
+
+
+def register_island_pos_callback(cb: Callable[[int, int], None]):
+    with _callbacks_lock:
+        if cb not in _island_pos_callbacks:
+            _island_pos_callbacks.append(cb)
+
+
+def notify_island_pos(x: int, y: int) -> None:
+    with _callbacks_lock:
+        cbs = list(_island_pos_callbacks)
+    for cb in cbs:
+        try:
+            cb(int(x), int(y))
+        except Exception:
+            pass
 
 
 def apply_island_clip(x: int, y: int, width: int, height: int, radius: int):
@@ -1549,6 +1637,12 @@ def set_island_override_redirect(enabled: bool):
         _island_override_redirect = bool(enabled)
 
 
+def set_island_mode_state(mode: str):
+    global _island_mode
+    with _pos_lock:
+        _island_mode = str(mode or "widget")
+
+
 def get_island_xid():
     with _pos_lock:
         return _island_xid
@@ -1565,33 +1659,52 @@ def get_island_pos():
 
 
 def start_island_window_drag(screen_x: int, screen_y: int):
-    global _island_xid, _x11_mgr, _pos_lock, _island_override_redirect
+    global _island_xid, _x11_mgr, _pos_lock, _island_override_redirect, _island_mode
     with _pos_lock:
         xid = _island_xid
         is_override = _island_override_redirect
+        is_settings = (_island_mode == "settings")
         cur_w, cur_h = _island_size
         orig_x = int(_island_pos.get("x", 0))
         orig_y = int(_island_pos.get("y", 0))
     if xid and _x11_mgr and _x11_mgr._disp:
+        # Ensure a screen-space backdrop exists for instant GPU cropping during drag
+        if str(load_motion_settings().get("islandLook", "glass")) == "glass":
+            try:
+                if get_screen_backdrop_version() == 0:
+                    threading.Thread(
+                        target=lambda: refresh_screen_backdrop(orig_x, orig_y),
+                        daemon=True,
+                        name="AuraStageDragScreenInit",
+                    ).start()
+            except Exception:
+                pass
+
+        def _on_step(nx: int, ny: int) -> None:
+            with _pos_lock:
+                _island_pos["x"] = nx
+                _island_pos["y"] = ny
+            notify_island_pos(nx, ny)
+
+        def _on_done(fx: int, fy: int) -> None:
+            with _pos_lock:
+                _island_pos["x"] = fx
+                _island_pos["y"] = fy
+            notify_island_pos(fx, fy)
+            if str(load_motion_settings().get("islandLook", "glass")) == "glass":
+                schedule_drag_backdrop_refresh(fx, fy)
+            if not is_settings:
+                save_island_pos({"x": fx, "y": fy})
+
         if is_override:
             live = _x11_mgr.get_window_root_pos(xid)
             if live:
                 orig_x, orig_y = live
-
-            def _on_step(nx: int, ny: int) -> None:
-                with _pos_lock:
-                    _island_pos["x"] = nx
-                    _island_pos["y"] = ny
-                schedule_drag_backdrop_refresh(nx, ny)
-
-            def _on_done(fx: int, fy: int) -> None:
-                save_island_pos({"x": fx, "y": fy})
-
             _x11_mgr.start_override_drag_loop(
                 xid, orig_x, orig_y, cur_w, cur_h, on_step=_on_step, on_done=_on_done
             )
             return
-        _x11_mgr.start_window_drag(xid, int(screen_x), int(screen_y))
+        _x11_mgr.start_window_drag(xid, int(screen_x), int(screen_y), on_step=_on_step, on_done=_on_done)
         return
     with _callbacks_lock:
         cbs = list(_island_drag_callbacks)
@@ -1614,10 +1727,12 @@ def set_island_pos(x: int, y: int):
 
     if xid and _x11_mgr and _x11_mgr._disp:
         _x11_worker.post(("move", xid, target_x, target_y))
-    try:
-        refresh_island_backdrop(target_x, target_y)
-    except Exception:
-        pass
+    notify_island_pos(target_x, target_y)
+    if str(load_motion_settings().get("islandLook", "glass")) == "glass":
+        try:
+            schedule_drag_backdrop_refresh(target_x, target_y)
+        except Exception:
+            pass
     with _callbacks_lock:
         cbs = list(_island_move_callbacks)
     for cb in cbs:
@@ -1639,10 +1754,12 @@ def move_island_window_delta(dx: int, dy: int):
 
     if xid and _x11_mgr and _x11_mgr._disp:
         _x11_worker.post(("move", xid, target_x, target_y))
-    try:
-        refresh_island_backdrop(target_x, target_y)
-    except Exception:
-        pass
+    notify_island_pos(target_x, target_y)
+    if str(load_motion_settings().get("islandLook", "glass")) == "glass":
+        try:
+            schedule_drag_backdrop_refresh(target_x, target_y)
+        except Exception:
+            pass
     with _callbacks_lock:
         cbs = list(_island_move_callbacks)
     for cb in cbs:
@@ -2206,6 +2323,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Aura-Token, Authorization")
+        self.send_header("Access-Control-Expose-Headers", "X-Backdrop-Meta")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
         self.send_header("Connection", "close")
@@ -2328,12 +2446,26 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 "settings": load_motion_settings(),
                 "powerState": get_power_state(),
                 "backdropVersion": get_backdrop_version(),
+                "screenBackdropVersion": get_screen_backdrop_version(),
             })
             return
 
         if parsed.path == "/api/backdrop":
             qs = urllib.parse.parse_qs(parsed.query)
-            want_raw = qs.get("mode", [""])[0] == "raw"
+            mode_arg = qs.get("mode", [""])[0]
+            if mode_arg == "screen":
+                data, meta = get_screen_backdrop_jpeg()
+                if not data:
+                    self.send_error(404, "Backdrop unavailable")
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("X-Backdrop-Meta", json.dumps(meta))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            want_raw = mode_arg == "raw"
             data = get_backdrop_jpeg(raw=want_raw)
             if not data:
                 self.send_error(404, "Backdrop unavailable")
@@ -2574,7 +2706,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 elif action == "set_island_pos" and payload is not None:
                     set_island_pos(payload.get("x", 2650), payload.get("y", 14))
                 elif action == "save_island_pos":
-                    save_island_pos()
+                    with _pos_lock:
+                        is_settings_mode = (_island_mode == "settings")
+                    if not is_settings_mode:
+                        save_island_pos()
                 elif action == "resize_island" and payload is not None:
                     resize_island_window(int(payload.get("width", 440)), int(payload.get("height", 290)))
                 elif action == "set_island_clip" and payload is not None:

@@ -120,6 +120,33 @@ class Phase4TypographyChromeTests(unittest.TestCase):
         finally:
             cap.close()
 
+    def test_capture_screen_snapshot_and_get_screen_cached(self):
+        import io
+        from PIL import Image
+        import backdrop_blur  # noqa: E402
+
+        cap = backdrop_blur.DesktopBackdropCapturer()
+        try:
+            cap._disp = None
+            cap._wp_source = Image.new("RGB", (800, 600), (20, 40, 80))
+            cap._wp_checked_ts = 1e12
+            mons = [{"name": "eDP-1", "x": 0, "y": 0, "w": 800, "h": 600, "primary": True}]
+            jpeg_bytes, meta = cap.capture_screen_snapshot(120, 80, 540, 640, monitors=mons)
+            self.assertIsNotNone(jpeg_bytes)
+            self.assertEqual(meta["screenW"], 800)
+            self.assertEqual(meta["screenH"], 600)
+            self.assertEqual(meta["winX"], 120)
+            self.assertEqual(meta["winY"], 80)
+            self.assertEqual(meta["version"], 1)
+            img = Image.open(io.BytesIO(jpeg_bytes))
+            self.assertEqual(img.size, (800, 600))
+
+            cached_bytes, cached_meta = cap.get_screen_cached()
+            self.assertEqual(cached_bytes, jpeg_bytes)
+            self.assertEqual(cached_meta["version"], 1)
+        finally:
+            cap.close()
+
 
 if __name__ == "__main__":
     unittest.main()

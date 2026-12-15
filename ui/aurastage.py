@@ -44,8 +44,10 @@ from ui.bridge_server import (
     load_motion_settings,
     load_widget_pos,
     refresh_island_backdrop,
+    refresh_screen_backdrop,
     register_eval_callback,
     register_island_clip_callback,
+    register_island_pos_callback,
     register_lyrics_edit_callback,
     register_lyrics_geometry_callback,
     register_open_preview_callback,
@@ -57,6 +59,7 @@ from ui.bridge_server import (
     save_motion_settings,
     set_backdrop_exclude_xids,
     set_displays,
+    set_island_mode_state,
     set_island_override_redirect,
     set_island_pos,
     set_island_xid,
@@ -84,6 +87,7 @@ from ui.compositor import (
     should_render_overlay,
     try_init_wayland_layer_shell,
     update_wayland_layer_shell_geometry,
+    wait_for_x11_unmapped,
 )
 from ui.ipc_client import AuraStageIpcClient
 from ui.lumn_edge import create_lumn_edge_overlay
@@ -847,7 +851,11 @@ def run_webkit_gtk_stage() -> None:
             if x11 and xfixes and disp and isl_xid:
                 clear_x11_input_shape(x11, xfixes, disp, isl_xid)
 
-        def _sync_island_override(want_override: bool) -> None:
+        def _sync_island_override(
+            want_override: bool,
+            target_w: Optional[int] = None,
+            target_h: Optional[int] = None,
+        ) -> None:
             if not (x11 and disp and isl_xid):
                 return
             if island_ui_state["override_redirect"] == want_override:
@@ -855,18 +863,33 @@ def run_webkit_gtk_stage() -> None:
             was_visible = island_window.get_visible()
             if was_visible:
                 island_window.set_visible(False)
+                if gdk_disp:
+                    gdk_disp.sync()
+                wait_for_x11_unmapped(x11, disp, isl_xid, timeout_s=0.08)
             try:
                 CWOverrideRedirect = 1 << 9
                 attrs = _XSetWinAttrsOverride()
                 attrs.override_redirect = 1 if want_override else 0
                 x11.XChangeWindowAttributes(disp, isl_xid, CWOverrideRedirect, ctypes.byref(attrs))
+                if hasattr(x11, "XSync"):
+                    x11.XSync(disp, False)
                 island_ui_state["override_redirect"] = want_override
                 set_island_override_redirect(want_override)
             except Exception:
                 pass
+            if target_w and target_h:
+                island_window.set_size_request(int(target_w), int(target_h))
+                island_window.set_default_size(int(target_w), int(target_h))
+                isl_web_view.set_size_request(int(target_w), int(target_h))
+                island_window.queue_resize()
             if was_visible:
+                island_window.set_visible(True)
                 island_window.present()
+                if gdk_disp:
+                    gdk_disp.sync()
                 apply_ewmh_skip_taskbar(x11, disp, root, isl_xid, below=False)
+                if target_w and target_h:
+                    x11.XResizeWindow(disp, isl_xid, int(target_w), int(target_h))
                 x11.XRaiseWindow(disp, isl_xid)
                 x11.XFlush(disp)
 
@@ -942,9 +965,12 @@ def run_webkit_gtk_stage() -> None:
                 was_widget = island_ui_state["mode"] == "widget"
 
                 if cur_widget == "top_island" and not is_settings:
+                    prev_mode = island_ui_state["mode"]
+                    prev_widget = island_ui_state["anchor_widget"] or island_ui_state["widget_style"]
                     island_ui_state["mode"] = "expanded" if is_expanded else "widget"
                     island_ui_state["widget_style"] = cur_widget
-                    _sync_island_override(True)
+                    set_island_mode_state(island_ui_state["mode"])
+                    _sync_island_override(True, 480, 350)
                     if not island_window.get_visible():
                         island_window.set_visible(True)
                         island_window.present()
@@ -956,15 +982,20 @@ def run_webkit_gtk_stage() -> None:
                         if isl_xid and disp and x11:
                             x11.XResizeWindow(disp, isl_xid, 480, 350)
                             x11.XFlush(disp)
-                        if island_ui_state["anchor_pos"] is not None:
-                            ax, ay = island_ui_state["anchor_pos"]
-                            island_ui_state["anchor_pos"] = None
-                            cx, cy = _clamp_widget_pos(ax, ay, 480, 350, cur_widget)
-                            set_island_pos(cx, cy)
+                    anchor_pos = island_ui_state["anchor_pos"]
+                    if anchor_pos is not None or prev_mode == "settings" or prev_widget != cur_widget:
+                        island_ui_state["anchor_pos"] = None
+                        island_ui_state["anchor_widget"] = None
+                        if prev_widget != cur_widget or anchor_pos is None:
+                            target = load_widget_pos(cur_widget)
+                            cx, cy = _sanitize_saved_widget_pos(target, 480, 350, cur_widget)
+                        else:
+                            cx, cy = _clamp_widget_pos(anchor_pos[0], anchor_pos[1], 480, 350, cur_widget)
+                        set_island_pos(cx, cy)
                     if is_expanded:
                         island_ui_state["last_clip"] = (0, 0, 480, 344)
                         _set_island_input_rect(0, 0, 480, 344)
-                    elif island_ui_state["last_clip"] is None:
+                    else:
                         island_ui_state["last_clip"] = (72, 0, 336, 48)
                         _set_island_input_rect(72, 0, 336, 48)
                     if isl_xid and disp and x11:
@@ -986,14 +1017,25 @@ def run_webkit_gtk_stage() -> None:
                             island_ui_state["anchor_pos"] = (wp["x"], wp["y"])
                         island_ui_state["anchor_widget"] = island_ui_state["widget_style"]
                     island_ui_state["mode"] = "settings" if is_settings else "expanded"
+                    set_island_mode_state(island_ui_state["mode"])
                     if is_settings:
-                        _sync_island_override(False)
+                        island_ui_state["native_hover"] = False
+                        # Keep override_redirect=True when top_island opens Settings to avoid Mutter
+                        # unmap/reparent races that can leave GTK4 surfaces stuck unallocated at 0x0.
+                        _sync_island_override(cur_widget == "top_island", w, h)
                         _clear_island_input_rect()
+                        if str(load_motion_settings().get("islandLook", "glass")) == "glass":
+                            threading.Thread(
+                                target=lambda: (refresh_island_backdrop(raw_only=True), refresh_screen_backdrop()),
+                                daemon=True,
+                                name="AuraStageSettingsBackdropInit",
+                            ).start()
                 else:
                     was_modal = island_ui_state["mode"] != "widget"
                     prev_widget = island_ui_state["widget_style"]
                     island_ui_state["mode"] = "widget"
-                    _sync_island_override(False)
+                    set_island_mode_state("widget")
+                    _sync_island_override(False, w, h)
                     _clear_island_input_rect()
 
                     if cur_widget == "none":
@@ -1039,6 +1081,19 @@ def run_webkit_gtk_stage() -> None:
                         set_island_pos(clamped_x, clamped_y)
                         x11.XRaiseWindow(disp, isl_xid)
                         x11.XFlush(disp)
+                    elif is_settings and cur_widget == "top_island" and island_ui_state["anchor_pos"] is not None:
+                        ax, ay = island_ui_state["anchor_pos"]
+                        centered_x = ax - (w - 480) // 2
+                        mon_y = primary_mon["y"]
+                        for m in monitors:
+                            if m["x"] <= ax < m["x"] + m["w"]:
+                                mon_y = m["y"] + (34 if m.get("primary") else 12)
+                                break
+                        target_y = max(mon_y, ay)
+                        clamped_x, clamped_y = _clamp_widget_pos(centered_x, target_y, w, h, cur_widget)
+                        set_island_pos(clamped_x, clamped_y)
+                        x11.XRaiseWindow(disp, isl_xid)
+                        x11.XFlush(disp)
                     elif was_widget and island_ui_state["anchor_pos"] is not None:
                         base_w, _base_h = get_widget_size(cur_widget)
                         ax, ay = island_ui_state["anchor_pos"]
@@ -1066,6 +1121,35 @@ def run_webkit_gtk_stage() -> None:
             GLib.idle_add(_do_eval)
 
         register_eval_callback(on_eval_js_gtk)
+
+        _pos_push_lock = threading.Lock()
+        _pos_push_pending = [False]
+        _pos_push_latest = [0, 0]
+
+        def on_island_pos_gtk(px: int, py: int):
+            with _pos_push_lock:
+                _pos_push_latest[0] = int(px)
+                _pos_push_latest[1] = int(py)
+                if _pos_push_pending[0]:
+                    return
+                _pos_push_pending[0] = True
+
+            def _do_pos():
+                with _pos_push_lock:
+                    _pos_push_pending[0] = False
+                    tx, ty = _pos_push_latest[0], _pos_push_latest[1]
+                try:
+                    isl_web_view.evaluate_javascript(
+                        f"window.__verseWindowPos && window.__verseWindowPos({tx}, {ty});",
+                        -1, None, None, None, None, None,
+                    )
+                except Exception:
+                    pass
+                return False
+
+            GLib.idle_add(_do_pos, priority=GLib.PRIORITY_HIGH_IDLE)
+
+        register_island_pos_callback(on_island_pos_gtk)
 
         if isl_xid and disp and x11:
             set_island_xid(isl_xid)
@@ -1185,7 +1269,7 @@ def run_webkit_gtk_stage() -> None:
                     if not island_window.get_visible() or style_changed:
                         w, h = (480, 350) if cur_widget == "top_island" else get_widget_size(cur_widget)
                         pos = load_widget_pos(cur_widget)
-                        _sync_island_override(cur_widget == "top_island")
+                        _sync_island_override(cur_widget == "top_island", w, h)
                         if cur_widget == "top_island":
                             _set_island_input_rect(72, 0, 336, 48)
                         else:
@@ -1203,7 +1287,7 @@ def run_webkit_gtk_stage() -> None:
                         island_ui_state["widget_style"] = cur_widget
 
             if disp and x11:
-                if isl_xid and island_window.get_visible():
+                if isl_xid and island_window.get_visible() and island_ui_state["mode"] != "settings":
                     x11.XRaiseWindow(disp, isl_xid)
                 x11.XFlush(disp)
 
@@ -1364,6 +1448,7 @@ def run_webkit_gtk_stage() -> None:
             last_state_ts = 0.0
             last_fs_ts = 0.0
             last_backdrop_ts = 0.0
+            last_screen_ts = 0.0
             cached_playing = False
             cached_fs: Dict[str, bool] = {}
             is_wayland = detect_session_type() == "wayland"
@@ -1461,8 +1546,7 @@ def run_webkit_gtk_stage() -> None:
                     now - last_backdrop_ts >= 0.45
                     and not (m_obj and getattr(m_obj, "_is_dragging", False))
                     and str(settings.get("islandLook", "glass")) == "glass"
-                    and str(settings.get("nowPlayingWidget", "top_island")) != "none"
-                    and island_ui_state["mode"] != "settings"
+                    and (str(settings.get("nowPlayingWidget", "top_island")) != "none" or island_ui_state["mode"] == "settings")
                     and island_window.get_visible()
                 ):
                     last_backdrop_ts = now
@@ -1471,6 +1555,9 @@ def run_webkit_gtk_stage() -> None:
                         excl.extend(int(s["xid"]) for s in edge_controller.strips if s.get("xid"))
                         set_backdrop_exclude_xids(excl)
                         refresh_island_backdrop(raw_only=True)
+                        if now - last_screen_ts >= 1.2:
+                            last_screen_ts = now
+                            refresh_screen_backdrop()
                     except Exception:
                         pass
 
@@ -1499,7 +1586,7 @@ def run_webkit_gtk_stage() -> None:
                         if entry.get("xid"):
                             x11.XRaiseWindow(disp, entry["xid"])
                 edge_controller.raise_strips()
-                if isl_xid and island_window.get_visible():
+                if isl_xid and island_window.get_visible() and island_ui_state["mode"] != "settings":
                     x11.XRaiseWindow(disp, isl_xid)
                 x11.XFlush(disp)
             if isl_xid and startup_settled[0] and island_ui_state["mode"] == "widget" and island_window.get_visible():
