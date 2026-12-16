@@ -222,3 +222,32 @@ test('Electron bridge dispatches quit command and closes keep-alive connections 
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Electron bridge falls back to next free port when preferred port is busy', async () => {
+  const http = require('node:http');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aurastage-port-fallback-'));
+  const distDir = path.join(tmpDir, 'dist');
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.writeFileSync(path.join(distDir, 'index.html'), '<html><head></head><body>OK</body></html>', 'utf8');
+
+  const blocker = http.createServer((_req, res) => res.end('busy'));
+  await new Promise(resolve => blocker.listen(0, '127.0.0.1', resolve));
+  const busyPort = blocker.address().port;
+
+  const server = new BridgeServer({
+    port: busyPort,
+    distDir,
+    configDir: tmpDir,
+  });
+  try {
+    await server.start();
+    assert.notEqual(server.port, busyPort);
+    assert.equal(server.port, server.server.address().port);
+    const res = await fetch(`http://127.0.0.1:${server.port}/index.html`);
+    assert.equal(res.status, 200);
+  } finally {
+    await server.stop();
+    await new Promise(resolve => blocker.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

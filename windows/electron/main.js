@@ -122,7 +122,8 @@ function shouldRenderOverlay(enabled, playing, locked, editMode = false) {
 }
 
 function buildViewUrl(view, monName = null) {
-  const base = `http://127.0.0.1:${PORT}/index.html?view=${encodeURIComponent(String(view))}`;
+  const activePort = bridge && bridge.port ? bridge.port : PORT;
+  const base = `http://127.0.0.1:${activePort}/index.html?view=${encodeURIComponent(String(view))}`;
   return monName ? `${base}&mon=${encodeURIComponent(String(monName))}` : base;
 }
 
@@ -915,7 +916,7 @@ app.whenReady().then(async () => {
     bridge.setDisplays(displays);
     bridge.initLyricsOverlays(displays);
     await bridge.start();
-    logLine('INFO', `Bridge server listening on http://127.0.0.1:${PORT}`);
+    logLine('INFO', `Bridge server listening on http://127.0.0.1:${bridge.port}`);
 
     const refreshDisplays = () => {
       const cur = collectDisplays();

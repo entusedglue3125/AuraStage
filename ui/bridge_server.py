@@ -9,6 +9,7 @@ deque-based FIFO head-coalescing and atomic motion settings persistence.
 import atexit
 import collections
 import ctypes
+import errno
 import hashlib
 import hmac
 import http.server
@@ -2856,19 +2857,56 @@ class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
 _server_lock = threading.Lock()
 _server_instance: Optional[ThreadedTCPServer] = None
+_active_bridge_port: int = PORT
 
 
-def start_bridge_server(port: int = PORT) -> ThreadedTCPServer:
-    global _server_instance
+def get_bridge_port() -> int:
+    """Return the active bound bridge port, or the configured default before startup."""
+    srv = _server_instance
+    if srv is not None:
+        try:
+            return int(srv.server_address[1])
+        except Exception:
+            pass
+    return _active_bridge_port
+
+
+def _is_addr_in_use_error(exc: OSError) -> bool:
+    return getattr(exc, "errno", None) in (errno.EADDRINUSE, 48, 98, 10048) or getattr(exc, "winerror", None) == 10048
+
+
+def _candidate_bridge_ports(port: int, allow_fallback: bool = True) -> List[int]:
+    if port <= 0 or not allow_fallback:
+        return [max(0, int(port))]
+    candidates = [p for p in range(int(port), min(65536, int(port) + 20))]
+    candidates.append(0)
+    return candidates
+
+
+def start_bridge_server(port: int = PORT, allow_fallback: bool = True) -> ThreadedTCPServer:
+    global _server_instance, _active_bridge_port
     with _server_lock:
         if _server_instance is not None:
             return _server_instance
         _write_bridge_token()
-        server = ThreadedTCPServer(("127.0.0.1", port), AuraStageBridgeHandler)
+        server: Optional[ThreadedTCPServer] = None
+        candidates = _candidate_bridge_ports(port, allow_fallback=allow_fallback)
+        for idx, candidate in enumerate(candidates):
+            try:
+                server = ThreadedTCPServer(("127.0.0.1", candidate), AuraStageBridgeHandler)
+                break
+            except OSError as exc:
+                if not _is_addr_in_use_error(exc) or idx == len(candidates) - 1:
+                    raise
+        assert server is not None
+        bound_port = int(server.server_address[1])
+        _active_bridge_port = bound_port
+        if port > 0 and bound_port != port:
+            print(f"[AuraStage] Port {port} busy; bound bridge server on http://127.0.0.1:{bound_port}")
         thread = threading.Thread(target=server.serve_forever, daemon=True, name="AuraStageBridgeServer")
         thread.start()
         _server_instance = server
-        if port != 0 and os.environ.get("AURASTAGE_DISABLE_AUTO_UPDATE") != "1":
+        if bound_port != 0 and os.environ.get("AURASTAGE_DISABLE_AUTO_UPDATE") != "1":
             def _auto_check():
                 try:
                     if load_motion_settings().get("autoCheckUpdates", True):
@@ -2882,8 +2920,9 @@ def start_bridge_server(port: int = PORT) -> ThreadedTCPServer:
 
 
 if __name__ == "__main__":
-    print(f"Starting Verse Bridge Server on http://127.0.0.1:{PORT} (Serving {DIST_DIR})")
     srv = start_bridge_server(PORT)
+    active_port = int(srv.server_address[1])
+    print(f"Starting Verse Bridge Server on http://127.0.0.1:{active_port} (Serving {DIST_DIR})")
     try:
         while True:
             time.sleep(1)

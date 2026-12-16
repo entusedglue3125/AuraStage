@@ -343,6 +343,29 @@ class WindowsPortTests(unittest.TestCase):
                 'window.setIslandMode && window.setIslandMode("compact\');alert(1)//");',
             )
 
+    def test_start_bridge_server_falls_back_when_port_is_busy(self) -> None:
+        import socketserver
+
+        blocker = socketserver.TCPServer(("127.0.0.1", 0), socketserver.BaseRequestHandler)
+        busy_port = int(blocker.server_address[1])
+        orig_instance = bridge_server._server_instance
+        orig_active_port = bridge_server._active_bridge_port
+        srv = None
+        try:
+            bridge_server._server_instance = None
+            with patch.dict(os.environ, {"AURASTAGE_DISABLE_AUTO_UPDATE": "1"}):
+                srv = bridge_server.start_bridge_server(busy_port)
+            bound_port = int(srv.server_address[1])
+            self.assertNotEqual(bound_port, busy_port)
+            self.assertEqual(bridge_server.get_bridge_port(), bound_port)
+        finally:
+            if srv is not None:
+                srv.shutdown()
+                srv.server_close()
+            blocker.server_close()
+            bridge_server._server_instance = orig_instance
+            bridge_server._active_bridge_port = orig_active_port
+
     def test_win32_edge_glow_geometry_colors_and_bgra_strips(self) -> None:
         from ui.win32_edge_glow import (
             compute_edge_rim_size,

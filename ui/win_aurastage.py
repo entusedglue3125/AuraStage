@@ -409,8 +409,9 @@ def run_windows_stage() -> None:
         enable_dpi_awareness_win32()
         daemon_proc = _ensure_daemon_running(logger)
 
-        start_bridge_server(PORT)
-        logger.info("Bridge server listening on http://127.0.0.1:%s", PORT)
+        srv = start_bridge_server(PORT)
+        active_port = int(srv.server_address[1])
+        logger.info("Bridge server listening on http://127.0.0.1:%s", active_port)
 
         monitors = enum_monitors_win32()
         if not monitors:
@@ -453,7 +454,7 @@ def run_windows_stage() -> None:
         # always present visible UI cleanly (unless started with --background).
         preview_win = webview.create_window(
             "Verse Studio & Live Preview",
-            build_view_url(PORT, "preview"),
+            build_view_url(active_port, "preview"),
             width=1060,
             height=700,
             resizable=True,
@@ -469,7 +470,7 @@ def run_windows_stage() -> None:
         # (avoids WinForms transparent=False DirectComposition blackouts AND backdropFilter white washout).
         island_win = webview.create_window(
             "Verse Now Playing",
-            build_view_url(PORT, "island"),
+            build_view_url(active_port, "island"),
             x=_to_logical(isl_x, primary_scale),
             y=_to_logical(isl_y, primary_scale),
             width=int(w_w),
@@ -576,7 +577,7 @@ def run_windows_stage() -> None:
             logger.info("Creating lazy overlay %s for %s (%sx%s+%s+%s)", kind, mname, ww, wh, wx, wy)
             win = webview.create_window(
                 title,
-                build_view_url(PORT, kind, mname),
+                build_view_url(active_port, kind, mname),
                 x=_to_logical(wx, mscale),
                 y=_to_logical(wy, mscale),
                 width=_to_logical(ww, mscale),

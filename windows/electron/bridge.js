@@ -429,6 +429,7 @@ function atomicWriteJson(filePath, obj) {
 class BridgeServer {
   constructor(opts = {}) {
     this.port = opts.port !== undefined && opts.port !== null ? Number(opts.port) : PORT;
+    this.allowFallback = opts.allowFallback !== false;
     this.distDir = opts.distDir;
     this.configDir = opts.configDir || defaultConfigDir();
     this.ipc = opts.ipc || new AuraStageIpcClient({ configDir: this.configDir });
@@ -1293,8 +1294,37 @@ class BridgeServer {
         }
       });
 
-      this.server.once('error', reject);
-      this.server.listen(this.port, '127.0.0.1', () => resolve());
+      const basePort = this.port;
+      const candidates =
+        basePort > 0 && this.allowFallback
+          ? [...Array.from({ length: 20 }, (_, i) => basePort + i).filter(p => p < 65536), 0]
+          : [Math.max(0, basePort)];
+
+      let idx = 0;
+      const tryListen = () => {
+        const candidate = candidates[idx];
+        const onError = err => {
+          this.server.removeListener('listening', onListening);
+          if (err && err.code === 'EADDRINUSE' && idx + 1 < candidates.length) {
+            idx += 1;
+            tryListen();
+            return;
+          }
+          reject(err);
+        };
+        const onListening = () => {
+          this.server.removeListener('error', onError);
+          const addr = this.server.address();
+          if (addr && typeof addr === 'object' && typeof addr.port === 'number') {
+            this.port = addr.port;
+          }
+          resolve();
+        };
+        this.server.once('error', onError);
+        this.server.once('listening', onListening);
+        this.server.listen(candidate, '127.0.0.1');
+      };
+      tryListen();
     });
   }
 

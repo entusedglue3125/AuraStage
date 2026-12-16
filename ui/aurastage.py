@@ -31,6 +31,7 @@ if PROJECT_ROOT not in sys.path:
 from ui.bridge_server import (
     PORT,
     clamp_lyrics_geometry,
+    get_bridge_port,
     get_current_palette,
     get_default_widget_pos,
     get_displays,
@@ -153,11 +154,11 @@ def _ensure_single_instance(port: int) -> None:
             except Exception:
                 pass
 
-    for _ in range(15):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            if s.connect_ex(("127.0.0.1", port)) != 0:
-                break
-        time.sleep(0.1)
+        for _ in range(15):
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                if s.connect_ex(("127.0.0.1", port)) != 0:
+                    break
+            time.sleep(0.1)
 
     try:
         with open(pid_file, "w", encoding="utf-8") as f:
@@ -347,13 +348,14 @@ def run_webkit_gtk_stage() -> None:
     except Exception:
         pass
 
-    start_bridge_server(PORT)
+    srv = start_bridge_server(PORT)
+    active_port = int(srv.server_address[1])
     launch_tag = int(time.time())
-    lyrics_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=lyrics&v={launch_tag}"
-    stage_bg_url = f"http://127.0.0.1:{PORT}/index.html?view=stage&v={launch_tag}"
-    standby_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=standby&v={launch_tag}"
-    island_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=island&v={launch_tag}"
-    preview_stage_url = f"http://127.0.0.1:{PORT}/index.html?view=preview&v={launch_tag}"
+    lyrics_stage_url = f"http://127.0.0.1:{active_port}/index.html?view=lyrics&v={launch_tag}"
+    stage_bg_url = f"http://127.0.0.1:{active_port}/index.html?view=stage&v={launch_tag}"
+    standby_stage_url = f"http://127.0.0.1:{active_port}/index.html?view=standby&v={launch_tag}"
+    island_stage_url = f"http://127.0.0.1:{active_port}/index.html?view=island&v={launch_tag}"
+    preview_stage_url = f"http://127.0.0.1:{active_port}/index.html?view=preview&v={launch_tag}"
 
     app = Gtk.Application(
         application_id="com.aurastage.desktop",
@@ -1685,8 +1687,9 @@ def run_webkit_gtk_stage() -> None:
 def run_browser_fallback() -> None:
     import webbrowser
 
-    start_bridge_server(PORT)
-    stage_url = f"http://127.0.0.1:{PORT}/index.html"
+    srv = start_bridge_server(PORT)
+    active_port = int(srv.server_address[1])
+    stage_url = f"http://127.0.0.1:{active_port}/index.html"
     print(f"Launching AuraStage in desktop browser at {stage_url}")
     webbrowser.open(stage_url)
 
@@ -1700,7 +1703,7 @@ if __name__ == "__main__":
         except Exception as e:
             print(f"Windows WebView2 launch failed ({e})")
             try:
-                with socket.create_connection(("127.0.0.1", PORT), timeout=0.25):
+                with socket.create_connection(("127.0.0.1", get_bridge_port()), timeout=0.25):
                     bridge_busy = True
             except OSError:
                 bridge_busy = False
