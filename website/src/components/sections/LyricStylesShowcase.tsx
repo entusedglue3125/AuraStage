@@ -39,37 +39,37 @@ interface VerseStyleItem {
 
 const VERSE_STYLES: VerseStyleItem[] = [
   {
-    id: 'branches',
-    label: 'Branches',
-    shortcut: '8',
-    screenshot: './assets/screenshots/lyrics_branches.jpg',
-    stageMode: 'split_drift',
-    summary: 'Spline timeline path with branching word nodes and live Expanded Dynamic Island.',
-    reelSeekSec: 0.2,
-    songLabel: 'Woman · Doja Cat',
-    icon: GitBranch,
-  },
-  {
     id: 'ship',
     label: 'Ship',
     shortcut: '6',
     screenshot: './assets/screenshots/lyrics_ship.jpg',
     stageMode: 'split_drift',
-    summary: 'Floating horizon trajectory with high-contrast pill cards and beat tilt.',
-    reelSeekSec: 7.2,
-    songLabel: 'Confident',
+    summary: '3D perspective drifting word wall with spring-morphed cutout highlight gliding word to word.',
+    reelSeekSec: 0.2,
+    songLabel: 'Nicole Kidman',
     icon: Compass,
   },
   {
-    id: 'web',
-    label: 'Web',
-    shortcut: '9',
-    screenshot: './assets/screenshots/island_hero.png',
+    id: 'visual',
+    label: 'Visual',
+    shortcut: '7',
+    screenshot: './assets/screenshots/lyrics_visual.jpg',
     stageMode: 'strobe_word',
-    summary: 'Geometric spiderweb constellation synced to word timing and Lumn rim glow.',
-    reelSeekSec: 11.5,
-    songLabel: 'El Tigreso',
-    icon: Network,
+    summary: 'Spring-morphed highlight card paired with word-matched Lucide icons and album tint.',
+    reelSeekSec: 9.5,
+    songLabel: 'Earned It',
+    icon: Layers,
+  },
+  {
+    id: 'big_words',
+    label: 'Big Words',
+    shortcut: '1',
+    screenshot: './assets/screenshots/lyrics_big_words.jpg',
+    stageMode: 'strobe_word',
+    summary: 'Full-viewport kinetic word emphasis synchronized to LRC syllable timing and beat glow.',
+    reelSeekSec: 21.0,
+    songLabel: 'HUMBLE. · Embrace It',
+    icon: Type,
   },
   {
     id: 'messages',
@@ -78,18 +78,20 @@ const VERSE_STYLES: VerseStyleItem[] = [
     screenshot: './assets/screenshots/lyrics_bubble.jpg',
     stageMode: 'pulse_line',
     summary: 'Conversational glass bubbles stepping upward as each synced phrase arrives.',
-    reelSeekSec: 17.0,
-    songLabel: 'Earrings · Malcolm Todd',
+    reelSeekSec: 36.0,
+    songLabel: 'Toosie Slide',
     icon: MessageSquare,
   },
   {
-    id: 'big_words',
-    label: 'Big Words',
-    shortcut: '1',
-    screenshot: './assets/screenshots/lyrics_big_words.jpg',
-    stageMode: 'strobe_word',
-    summary: 'Full-viewport kinetic word emphasis synchronized to LRC syllable timing and beat onset.',
-    icon: Type,
+    id: 'branches',
+    label: 'Branches',
+    shortcut: '8',
+    screenshot: './assets/screenshots/lyrics_branches.jpg',
+    stageMode: 'split_drift',
+    summary: 'Spline timeline path with glowing diamond word nodes and live word-by-word trace.',
+    reelSeekSec: 50.4,
+    songLabel: 'how deep?',
+    icon: GitBranch,
   },
   {
     id: 'codestyle',
@@ -98,7 +100,18 @@ const VERSE_STYLES: VerseStyleItem[] = [
     screenshot: './assets/screenshots/lyrics_terminal.jpg',
     stageMode: 'pulse_line',
     summary: 'Monospace terminal stream rendering active lyrics as annotated console output.',
+    reelSeekSec: 64.2,
+    songLabel: 'Espresso',
     icon: Code2,
+  },
+  {
+    id: 'web',
+    label: 'Web',
+    shortcut: '9',
+    screenshot: './assets/screenshots/island_hero.png',
+    stageMode: 'strobe_word',
+    summary: 'Geometric spiderweb constellation synced to word timing and Lumn rim glow.',
+    icon: Network,
   },
   {
     id: 'fisheye',
@@ -128,15 +141,6 @@ const VERSE_STYLES: VerseStyleItem[] = [
     icon: AlignJustify,
   },
   {
-    id: 'visual',
-    label: 'Visual',
-    shortcut: '7',
-    screenshot: './assets/screenshots/studio_preview.png',
-    stageMode: 'strobe_word',
-    summary: 'Verse Studio live canvas pairing typography controls with instant style pinning.',
-    icon: Layers,
-  },
-  {
     id: 'cosmos',
     label: 'Cosmos',
     shortcut: '-',
@@ -159,7 +163,7 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
   const flipStateRef = useRef<ReturnType<typeof Flip.getState> | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [viewMode, setViewMode] = useState<'reel' | 'still'>('reel');
-  const [activeId, setActiveId] = useState<string>('branches');
+  const [activeId, setActiveId] = useState<string>('ship');
   const activeStyle = VERSE_STYLES.find((s) => s.id === activeId) ?? VERSE_STYLES[0];
 
   const handleViewModeSwitch = (nextMode: 'reel' | 'still') => {
@@ -282,7 +286,7 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
           </h2>
         </div>
         <p className="max-w-md text-sm text-muted-foreground">
-          Watch Verse cycle live across 5 songs and lyric designs in the recorded studio reel, or inspect any of the 11 modes directly.
+          Watch Verse cycle live across 6 songs and kinetic lyric engines in the recorded studio reel, or inspect any of the 11 modes directly.
         </p>
       </div>
 
@@ -371,7 +375,7 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
           <video
             ref={videoRef}
             src="./assets/verse-lyrics-reel.mp4"
-            poster="./assets/screenshots/studio_preview.png"
+            poster="./assets/screenshots/lyrics_ship.jpg"
             preload="metadata"
             loop
             muted
