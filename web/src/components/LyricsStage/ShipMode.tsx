@@ -82,10 +82,7 @@ export const ShipMode: React.FC<ShipModeProps> = ({
   const activeTargets = computeWordTransitionTargets('active', wordProgress, 0);
   const activeScale = activeTargets.scale + (spectrum.bass || 0) * 0.016;
   const activeTilt = -1.6;
-  // Every word layer remains strictly in front of pillZ (>= 18 > 14) so the opaque
-  // pill can never occlude past, active, or incoming words mid-transition in preserve-3d.
-  const activeZ = 44;
-  const pillZ = 14;
+  const pillZ = 0;
 
   useMorphingPillRef(pillRef, targetPillRect, {
     tiltDeg: activeTilt,
@@ -127,7 +124,6 @@ export const ShipMode: React.FC<ShipModeProps> = ({
         className="relative flex flex-col items-center justify-center gap-2.5"
         style={{
           transform: `translate3d(${driftX.toFixed(3)}px, ${driftY.toFixed(3)}px, 0) rotateY(${rotY.toFixed(3)}deg) rotateX(${rotX.toFixed(3)}deg) rotateZ(${rotZ.toFixed(3)}deg)`,
-          transformStyle: 'preserve-3d',
           willChange: 'transform',
         }}
       >
@@ -158,9 +154,7 @@ export const ShipMode: React.FC<ShipModeProps> = ({
           const role = isCurrent ? 'active' : isFuture ? 'future' : 'past';
           const targets = computeWordTransitionTargets(role, wordProgress, dist);
 
-          // Distinct 3D depth parallax planes always strictly ahead of pillZ (14px)
           const indentPx = ((globalIdx % 3) - 1) * 26;
-          const zDepth = isCurrent ? activeZ : isFuture ? 18 : Math.max(18, 28 - dist * 3);
           const parallaxY = isFuture ? 10 : isCurrent ? 0 : -dist * 3;
           const tiltDeg = isCurrent ? activeTilt : ((globalIdx % 2 === 0 ? -1.4 : 1.4));
           const slotScale = isCurrent
@@ -174,11 +168,10 @@ export const ShipMode: React.FC<ShipModeProps> = ({
               key={`${lineIdx}-w-${globalIdx}`}
               className="flex items-center justify-center"
               style={{
+                position: 'relative',
                 zIndex: isCurrent ? 20 : 10 - dist,
-                transformStyle: 'preserve-3d',
-                transform: `translate3d(${indentPx}px, ${parallaxY}px, ${zDepth}px) rotate(${tiltDeg}deg) scale(${slotScale.toFixed(3)})`,
+                transform: `translate3d(${indentPx}px, ${parallaxY}px, 0) rotate(${tiltDeg}deg) scale(${slotScale.toFixed(3)})`,
                 opacity: isCurrent ? 1 : isFuture ? 0.5 : Math.max(0.56, targets.opacity + 0.16),
-                filter: targets.blurPx > 0.25 ? `blur(${targets.blurPx.toFixed(1)}px)` : 'none',
                 transition: isCurrent
                   ? 'transform 125ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out'
                   : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',

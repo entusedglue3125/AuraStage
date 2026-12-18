@@ -102,7 +102,7 @@ test('PlaybackClock slews moderate positive drift gently and never jumps backwar
     playing: true,
   });
   const afterPosReconcile = posClock.getPositionMs();
-  assert.ok(afterPosReconcile > 10000 && afterPosReconcile <= 10030, `Expected gentle nudge <= 30ms, got ${afterPosReconcile}`);
+  assert.ok(afterPosReconcile > 10000 && afterPosReconcile <= 10080, `Expected smooth blend <= 80ms, got ${afterPosReconcile}`);
 
   // Simulate 120 frames at 16ms: local advances 1920ms + catches up ~200ms
   for (let i = 0; i < 120; i++) {

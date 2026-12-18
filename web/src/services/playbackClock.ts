@@ -81,7 +81,7 @@ export class PlaybackClock {
     const clampedDt = Math.min(MAX_TICK_DELTA_MS, deltaMs);
     let stepMs = clampedDt;
     if (Math.abs(this.pendingDriftMs) > 0.5) {
-      const maxSlew = clampedDt * 0.12;
+      const maxSlew = clampedDt * 0.45;
       const correction =
         this.pendingDriftMs > 0
           ? Math.min(this.pendingDriftMs, maxSlew)
@@ -148,9 +148,9 @@ export class PlaybackClock {
       return false;
     }
 
-    // Moderate positive drift (80ms < delta <= 600ms): gentle nudge + smooth rate slew
+    // Moderate positive drift (80ms < delta <= 600ms): responsive blend + smooth rate slew
     if (delta > 0) {
-      const immediate = delta * 0.08;
+      const immediate = delta * 0.35;
       let adjusted = this.positionMs + immediate;
       if (nextDuration > 0) {
         adjusted = Math.max(0, Math.min(nextDuration, adjusted));

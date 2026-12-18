@@ -7,7 +7,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
-import { useCameraSpringRef } from '../../services/motionRuntime';
+import { lerp, strokeReveal, travelFraction, wordActivation } from '../../services/wordMotion';
 import { computeBranchCameraOffset } from '../../services/viewportBounds';
 
 interface BranchesModeProps {
@@ -58,10 +58,8 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
   lines,
   currentTimeMs,
   palette,
-  spectrum,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const cameraRef = useRef<HTMLDivElement | null>(null);
   const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 1060, h: 520 });
 
   useEffect(() => {
@@ -132,31 +130,29 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
     return { spinePoints, fullPath };
   }, [lineIdx, phrase?.windowIndex, cleanWords]);
 
-  const cameraTarget = useMemo(() => {
-    if (!branchGeom || !phrase) return { cameraX: 0, cameraY: 0, safeScale: 1 };
+
+  // Camera offset for every node; the live camera glides between consecutive nodes
+  // in lock-step with the vocals (no spring lag).
+  const cameras = useMemo(() => {
+    if (!branchGeom || !phrase) return [];
     const pts = branchGeom.spinePoints.map((pt, i) => ({
       x: pt.tipX,
       y: pt.tipY,
       label: phrase.windowWords[i]?.text || '',
     }));
-    return computeBranchCameraOffset({
-      points: pts,
-      activeIdx: phrase.localActiveIdx,
-      logicalWidth: 1000,
-      logicalHeight: 520,
-      containerWidth: boxSize.w,
-      containerHeight: boxSize.h,
-    });
-  }, [branchGeom, phrase?.windowIndex, phrase?.localActiveIdx, cleanWords, boxSize.w, boxSize.h]);
+    return pts.map((_, idx) =>
+      computeBranchCameraOffset({
+        points: pts,
+        activeIdx: idx,
+        logicalWidth: 1000,
+        logicalHeight: 520,
+        containerWidth: boxSize.w,
+        containerHeight: boxSize.h,
+      }),
+    );
+  }, [branchGeom, phrase?.windowIndex, cleanWords, boxSize.w, boxSize.h]);
 
-  useCameraSpringRef(
-    cameraRef,
-    cameraTarget.cameraX,
-    cameraTarget.cameraY,
-    cameraTarget.safeScale,
-  );
-
-  if (!activeInfo || !phrase || !branchGeom) {
+  if (!activeInfo || !phrase || !branchGeom || cameras.length === 0) {
     return (
       <div ref={hostRef} className="absolute inset-0 flex items-center justify-center pointer-events-none">
         <span className="text-white/40 text-sm tracking-[0.3em] uppercase font-mono">♪</span>
@@ -170,11 +166,19 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
   const branchAccent = palette.accent || '#74C883';
   const branchSub = palette.secondary || '#9BE5A8';
 
-  // Smooth continuous branch drawing across nodes using fractional wordProgress
-  const continuousNodePos = localActiveIdx + wordProgress * 0.85;
-  const drawProgress = n <= 1 ? 0.85 : 0.08 + (continuousNodePos / Math.max(1, n - 0.35)) * 0.84;
+  // Continuous timeline position: node i is reached exactly when word i starts
+  const g = localActiveIdx + wordProgress;
+  const drawProgress = n <= 1 ? 0.85 : 0.08 + (Math.min(g, n - 1) / Math.max(1, n - 0.35)) * 0.84;
   const trunkOffset = Math.max(0, 1 - Math.min(1, drawProgress));
-  const bassGlow = 1 + (spectrum.bass || 0) * 0.02;
+
+  const curWord = words[localActiveIdx];
+  const wordDur = curWord ? Math.max(120, curWord.end_ms - curWord.start_ms) : 300;
+  const camT = localActiveIdx < n - 1 ? travelFraction(wordProgress, wordDur, 320) : 0;
+  const camA = cameras[Math.min(localActiveIdx, cameras.length - 1)];
+  const camB = cameras[Math.min(localActiveIdx + 1, cameras.length - 1)];
+  const camX = lerp(camA.cameraX, camB.cameraX, camT);
+  const camY = lerp(camA.cameraY, camB.cameraY, camT);
+  const camScale = lerp(camA.safeScale, camB.safeScale, camT);
 
   return (
     <div
@@ -183,29 +187,25 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
       style={{ zIndex: 10 }}
     >
       <div
-        ref={cameraRef}
         className="relative w-full max-w-[1060px] aspect-[1000/520] max-h-[82vh]"
         style={{
+          transform: `translate3d(${camX.toFixed(2)}px, ${camY.toFixed(2)}px, 0) scale(${camScale.toFixed(4)})`,
           transformOrigin: 'center center',
           willChange: 'transform',
         }}
       >
-        <svg
-          viewBox="0 0 1000 520"
-          className="w-full h-full"
-          style={{ overflow: 'visible' }}
-          aria-hidden="true"
-        >
-          {/* Subtle guide stem */}
-          <path
-            d={branchGeom.fullPath}
-            fill="none"
-            stroke="rgba(255,255,255,0.16)"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
+        <svg viewBox="0 0 1000 520" className="w-full h-full" style={{ overflow: 'visible' }} aria-hidden="true">
+          <defs>
+            <radialGradient id="branch-node-glow">
+              <stop offset="0%" stopColor={branchAccent} stopOpacity="0.6" />
+              <stop offset="100%" stopColor={branchAccent} stopOpacity="0" />
+            </radialGradient>
+          </defs>
 
-          {/* Soft glow under-stroke (avoids expensive per-frame SVG drop-shadow filter) */}
+          {/* Subtle guide stem */}
+          <path d={branchGeom.fullPath} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="1.8" strokeLinecap="round" />
+
+          {/* Soft glow under-stroke (no per-frame SVG filter) */}
           <path
             d={branchGeom.fullPath}
             fill="none"
@@ -218,7 +218,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
             strokeDashoffset={trunkOffset}
           />
 
-          {/* Smooth continuously self-drawing vine trunk */}
+          {/* Continuously self-drawing vine trunk */}
           <path
             d={branchGeom.fullPath}
             fill="none"
@@ -230,45 +230,33 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
             strokeDashoffset={trunkOffset}
           />
 
-          {/* Curving botanical twigs & glowing word nodes */}
+          {/* Twigs finish growing exactly as their word starts */}
           {branchGeom.spinePoints.map((pt, i) => {
-            const reached = i <= localActiveIdx;
-            const isActive = i === localActiveIdx;
+            const a = wordActivation(g - i);
+            const reveal = strokeReveal(g, i);
+            const reached = g >= i;
             const twigPath = `M ${pt.x.toFixed(1)} ${pt.y.toFixed(1)} Q ${pt.bendX.toFixed(1)} ${pt.bendY.toFixed(1)}, ${pt.tipX.toFixed(1)} ${pt.tipY.toFixed(1)}`;
-            const twigReveal = i < localActiveIdx ? 1 : isActive ? Math.min(1, 0.25 + wordProgress * 0.85) : 0;
-
             return (
               <g key={i}>
                 <path
                   d={twigPath}
                   fill="none"
-                  stroke={isActive ? palette.text : reached ? branchSub : 'rgba(255,255,255,0.16)'}
-                  strokeWidth={isActive ? 2.4 : 1.6}
+                  stroke={a > 0.5 ? palette.text : reached ? branchSub : 'rgba(255,255,255,0.16)'}
+                  strokeWidth={lerp(1.6, 2.4, a)}
                   strokeLinecap="round"
                   pathLength={1}
                   strokeDasharray="1"
-                  strokeDashoffset={Math.max(0, 1 - twigReveal)}
-                  style={{
-                    transition: 'stroke 240ms ease',
-                  }}
+                  strokeDashoffset={1 - reveal}
                 />
-                <circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={isActive ? 4.5 : 3}
-                  fill={reached ? branchAccent : 'rgba(255,255,255,0.28)'}
-                />
+                <circle cx={pt.x} cy={pt.y} r={lerp(3, 4.5, a)} fill={reached ? branchAccent : 'rgba(255,255,255,0.28)'} />
+                {a > 0.02 && <circle cx={pt.tipX} cy={pt.tipY} r={26} fill="url(#branch-node-glow)" fillOpacity={a} />}
                 <circle
                   cx={pt.tipX}
                   cy={pt.tipY}
-                  r={isActive ? 7.5 : reached ? 4.8 : 3.2}
-                  fill={isActive ? palette.text : reached ? branchAccent : 'rgba(255,255,255,0.28)'}
-                  stroke={isActive ? branchAccent : 'none'}
-                  strokeWidth={isActive ? 3 : 0}
-                  style={{
-                    filter: isActive ? `drop-shadow(0 0 12px ${branchAccent})` : undefined,
-                    transition: 'r 200ms ease-out, fill 220ms ease',
-                  }}
+                  r={lerp(reached ? 4.8 : 3.2, 7.5, a)}
+                  fill={a > 0.5 ? palette.text : reached ? branchAccent : 'rgba(255,255,255,0.28)'}
+                  stroke={branchAccent}
+                  strokeWidth={3 * a}
                 />
               </g>
             );
@@ -278,12 +266,14 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
         {words.map((w, i) => {
           const pt = branchGeom.spinePoints[i];
           if (!pt) return null;
-          const isActive = i === localActiveIdx;
-          const isPast = i < localActiveIdx;
+          const d = g - i;
+          const a = wordActivation(d);
+          const isPast = d >= 1;
           const labelYOffset = pt.above ? '-140%' : '38%';
           // Keep edge labels anchored safely inward so long words never clip horizontally
           const edgeAnchorPct = pt.tipX < 260 ? '-28%' : pt.tipX > 740 ? '-72%' : '-50%';
-          const baseScale = isActive ? 1.05 : isPast ? 0.58 : 0.54;
+          const scale = lerp(isPast ? 0.58 : 0.54, 1.05, a);
+          const opacity = lerp(isPast ? 0.88 : 0.54, 1, a);
 
           return (
             <div
@@ -292,29 +282,17 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
                 position: 'absolute',
                 left: `${(pt.tipX / 1000) * 100}%`,
                 top: `${(pt.tipY / 520) * 100}%`,
-                transform: `translate(${edgeAnchorPct}, ${labelYOffset}) scale(${baseScale.toFixed(3)})`,
+                transform: `translate(${edgeAnchorPct}, ${labelYOffset}) scale(${scale.toFixed(4)})`,
                 fontSize: 'clamp(1.55rem, 2.8vw, 2.35rem)',
                 fontWeight: 800,
-                opacity: isActive ? 1 : isPast ? 0.88 : 0.54,
-                filter: isActive || isPast ? 'none' : 'blur(0.6px)',
-                color: isActive ? palette.text : isPast ? branchSub : 'rgba(255,255,255,0.68)',
-                textShadow: isActive
-                  ? `0 0 24px ${branchAccent}, 0 2px 14px rgba(0,0,0,0.85)`
-                  : '0 2px 12px rgba(0,0,0,0.75)',
+                opacity,
+                color: a > 0.5 ? palette.text : isPast ? branchSub : 'rgba(255,255,255,0.68)',
+                textShadow: `0 0 18px ${branchAccent}88, 0 2px 12px rgba(0,0,0,0.8)`,
                 whiteSpace: 'nowrap',
-                transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, opacity 220ms ease',
                 willChange: 'transform, opacity',
               }}
             >
-              <span
-                className="inline-block"
-                style={{
-                  transform: `scale(${(isActive ? bassGlow : 1).toFixed(4)}) translateZ(0)`,
-                  willChange: isActive ? 'transform' : undefined,
-                }}
-              >
-                {w.text}
-              </span>
+              {w.text}
             </div>
           );
         })}

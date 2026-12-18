@@ -1,14 +1,15 @@
 /**
- * ConstellationMode — Verci-inspired "Constellation" celestial star map.
+ * ConstellationMode — "Cosmos" celestial star map.
  *
  * "Each line traced as a constellation, star by star."
- * Chunks long lines cleanly (max 6 stars per constellation), uses varied asymmetrical
- * celestial geometries (arcs, Dippers, Orion-like crowns — NEVER a uniform M /\/\ zigzag),
- * draws each star edge continuously via `wordProgress`, and enforces high contrast.
+ * Edge `i` finishes tracing exactly when star `i+1`'s word starts; star size / glow /
+ * label emphasis are continuous functions of the timeline position
+ * `g = localActiveIdx + wordProgress` (no CSS transitions, no SVG filters).
  */
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
+import { lerp, strokeReveal, wordActivation } from '../../services/wordMotion';
 
 interface ConstellationModeProps {
   lines: LyricLine[];
@@ -105,11 +106,30 @@ function sparklePath(r: number): string {
 
 const UNIT_SPARKLE_PATH = sparklePath(14);
 
+const ConstellationGuides = React.memo<{ stars: StarPos[] }>(({ stars }) => (
+  <g>
+    {stars.slice(0, -1).map((p, i) => {
+      const q = stars[i + 1];
+      return (
+        <line
+          key={i}
+          x1={p.x}
+          y1={p.y}
+          x2={q.x}
+          y2={q.y}
+          stroke="rgba(255,255,255,0.22)"
+          strokeWidth="1"
+          strokeDasharray="4 6"
+        />
+      );
+    })}
+  </g>
+));
+
 export const ConstellationMode: React.FC<ConstellationModeProps> = ({
   lines,
   currentTimeMs,
   palette,
-  spectrum,
 }) => {
   const activeInfo = useMemo(
     () => resolveActiveLine(lines, currentTimeMs),
@@ -143,42 +163,33 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
   const { windowWords: words, localActiveIdx } = phrase;
   const accent = palette.accent || '#A594F9';
   const secondary = palette.secondary || '#D4CBFF';
-  const bassBoost = 1 + (spectrum.bass || 0) * 0.02;
+  const g = localActiveIdx + wordProgress;
 
   return (
     <div
       className="absolute inset-0 flex items-center justify-center pointer-events-none select-none px-6"
       style={{ zIndex: 10 }}
     >
-      <div className="relative w-full max-w-[1060px] aspect-[1000/560] max-h-[82vh] animate-node-enter">
-        <svg
-          viewBox="0 0 1000 560"
-          className="w-full h-full"
-          style={{ overflow: 'visible' }}
-          aria-hidden="true"
-        >
-          {/* Constellation edges traced progressively star by star */}
+      <div className="relative w-full max-w-[1060px] aspect-[1000/560] max-h-[82vh]">
+        <svg viewBox="0 0 1000 560" className="w-full h-full" style={{ overflow: 'visible' }} aria-hidden="true">
+          <defs>
+            <radialGradient id="cosmos-glow">
+              <stop offset="0%" stopColor={accent} stopOpacity="0.55" />
+              <stop offset="100%" stopColor={accent} stopOpacity="0" />
+            </radialGradient>
+          </defs>
+
+          <ConstellationGuides stars={stars} />
+
+          {/* Constellation edges traced continuously, finishing as each next word starts */}
           {stars.slice(0, -1).map((p, i) => {
             const q = stars[i + 1];
-            const traced = i < localActiveIdx;
-            const tracingNow = i === localActiveIdx - 1;
-            const reveal = i < localActiveIdx - 1 ? 1 : tracingNow ? Math.min(1, 0.25 + wordProgress * 0.85) : 0;
-            const dashOffset = Math.max(0, 1 - reveal);
-
+            const reveal = strokeReveal(g, i + 1);
+            if (reveal <= 0) return null;
+            const tracing = reveal < 1 ? 1 : wordActivation(g - (i + 1));
             return (
               <g key={i}>
-                {/* Guide dashed trajectory */}
-                <line
-                  x1={p.x}
-                  y1={p.y}
-                  x2={q.x}
-                  y2={q.y}
-                  stroke="rgba(255,255,255,0.22)"
-                  strokeWidth="1"
-                  strokeDasharray="4 6"
-                />
-                {/* Soft under-stroke glow for active tracing edge */}
-                {traced && tracingNow && (
+                {tracing > 0.02 && (
                   <line
                     x1={p.x}
                     y1={p.y}
@@ -186,49 +197,40 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
                     y2={q.y}
                     stroke={accent}
                     strokeWidth={7}
-                    strokeOpacity={0.26}
+                    strokeOpacity={0.24 * tracing}
                     pathLength={1}
                     strokeDasharray="1"
-                    strokeDashoffset={dashOffset}
+                    strokeDashoffset={1 - reveal}
                   />
                 )}
-                {/* Lit traced constellation line */}
-                {traced && (
-                  <line
-                    x1={p.x}
-                    y1={p.y}
-                    x2={q.x}
-                    y2={q.y}
-                    stroke={tracingNow ? secondary : accent}
-                    strokeWidth={tracingNow ? 2.4 : 1.7}
-                    strokeOpacity={tracingNow ? 0.96 : 0.72}
-                    pathLength={1}
-                    strokeDasharray="1"
-                    strokeDashoffset={dashOffset}
-                  />
-                )}
+                <line
+                  x1={p.x}
+                  y1={p.y}
+                  x2={q.x}
+                  y2={q.y}
+                  stroke={tracing > 0.5 ? secondary : accent}
+                  strokeWidth={lerp(1.7, 2.4, tracing)}
+                  strokeOpacity={lerp(0.72, 0.96, tracing)}
+                  pathLength={1}
+                  strokeDasharray="1"
+                  strokeDashoffset={1 - reveal}
+                />
               </g>
             );
           })}
 
           {stars.map((pos, i) => {
-            const isActive = i === localActiveIdx;
-            const isPast = i < localActiveIdx;
-            const r = isActive ? 14 + (spectrum.bass || 0) * 2.5 : isPast ? 8.5 : 5.5;
-            const starScale = r / 14;
+            const d = g - i;
+            const a = wordActivation(d);
+            const isPast = d >= 1;
+            const r = lerp(isPast ? 8.5 : 5.5, 14, a);
             return (
               <g key={i} transform={`translate(${pos.x}, ${pos.y})`}>
-                {isActive && (
-                  <circle r={24} fill={accent} fillOpacity={0.28} style={{ filter: 'blur(7px)' }} />
-                )}
+                {a > 0.02 && <circle r={34} fill="url(#cosmos-glow)" fillOpacity={a} />}
                 <path
                   d={UNIT_SPARKLE_PATH}
-                  transform={`scale(${starScale.toFixed(4)})`}
-                  fill={isActive ? '#FFFFFF' : isPast ? accent : 'rgba(255,255,255,0.52)'}
-                  style={{
-                    filter: isActive ? `drop-shadow(0 0 12px ${accent})` : undefined,
-                    transition: 'fill 240ms ease',
-                  }}
+                  transform={`scale(${(r / 14).toFixed(4)})`}
+                  fill={a > 0.5 ? '#FFFFFF' : isPast ? accent : 'rgba(255,255,255,0.52)'}
                 />
               </g>
             );
@@ -238,9 +240,11 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
         {words.map((w, i) => {
           const pos = stars[i];
           if (!pos) return null;
-          const isActive = i === localActiveIdx;
-          const isPast = i < localActiveIdx;
-          const baseScale = isActive ? 1.06 : isPast ? 0.56 : 0.52;
+          const d = g - i;
+          const a = wordActivation(d);
+          const isPast = d >= 1;
+          const scale = lerp(isPast ? 0.56 : 0.52, 1.06, a);
+          const opacity = lerp(isPast ? 0.88 : 0.52, 1, a);
           return (
             <div
               key={`${phrase.windowIndex}-${i}`}
@@ -248,27 +252,17 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
                 position: 'absolute',
                 left: `${(pos.x / 1000) * 100}%`,
                 top: `${(pos.y / 560) * 100}%`,
-                transform: `translate(-50%, 17px) scale(${baseScale.toFixed(3)})`,
+                transform: `translate(-50%, 17px) scale(${scale.toFixed(4)})`,
                 fontSize: 'clamp(1.45rem, 2.7vw, 2.25rem)',
                 fontWeight: 800,
-                opacity: isActive ? 1 : isPast ? 0.88 : 0.52,
-                filter: isActive || isPast ? 'none' : 'blur(0.6px)',
-                color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
-                textShadow: isActive ? `0 0 24px ${accent}, 0 2px 14px rgba(0,0,0,0.9)` : '0 2px 12px rgba(0,0,0,0.8)',
+                opacity,
+                color: a > 0.5 ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
+                textShadow: `0 0 18px ${accent}88, 0 2px 12px rgba(0,0,0,0.8)`,
                 whiteSpace: 'nowrap',
-                transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, opacity 220ms ease',
                 willChange: 'transform, opacity',
               }}
             >
-              <span
-                className="inline-block"
-                style={{
-                  transform: `scale(${(isActive ? bassBoost : 1).toFixed(4)}) translateZ(0)`,
-                  willChange: isActive ? 'transform' : undefined,
-                }}
-              >
-                {w.text}
-              </span>
+              {w.text}
             </div>
           );
         })}

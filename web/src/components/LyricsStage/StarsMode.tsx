@@ -38,7 +38,7 @@ export const StarsMode: React.FC<StarsModeProps> = ({
   // Initialize 3D star particles
   useEffect(() => {
     const stars: Star[] = [];
-    const count = 240;
+    const count = 170;
     for (let i = 0; i < count; i++) {
       stars.push({
         x: (Math.random() - 0.5) * 2000,
@@ -69,8 +69,8 @@ export const StarsMode: React.FC<StarsModeProps> = ({
       const curPalette = paletteRef.current;
       const isIdle = curSpectrum.energy <= 0.001 && !curSpectrum.beat;
 
-      const targetW = Math.max(1, Math.floor(window.innerWidth * 0.65));
-      const targetH = Math.max(1, Math.floor(window.innerHeight * 0.65));
+      const targetW = Math.max(1, Math.floor(window.innerWidth * 0.5));
+      const targetH = Math.max(1, Math.floor(window.innerHeight * 0.5));
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
@@ -105,20 +105,27 @@ export const StarsMode: React.FC<StarsModeProps> = ({
           const alpha = Math.min(1, (1500 - s.z) / 1000);
           const radius = Math.max(0.8, s.size * k);
 
-          ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.8})`;
-          ctx.beginPath();
-          ctx.arc(px, py, radius, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.globalAlpha = alpha * 0.8;
+          ctx.fillStyle = '#FFFFFF';
+          if (radius < 1.8) {
+            ctx.fillRect(px - radius, py - radius, radius * 2, radius * 2);
+          } else {
+            ctx.beginPath();
+            ctx.arc(px, py, radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
 
           // Accent color aura on close stars during beat
           if (curSpectrum.beat && s.z < 400) {
-            ctx.fillStyle = `${curPalette.accent}55`;
+            ctx.globalAlpha = 0.33;
+            ctx.fillStyle = curPalette.accent;
             ctx.beginPath();
             ctx.arc(px, py, radius * 3, 0, Math.PI * 2);
             ctx.fill();
           }
         }
       }
+      ctx.globalAlpha = 1;
     };
 
     drawFrame(0);
@@ -195,12 +202,8 @@ export const StarsMode: React.FC<StarsModeProps> = ({
           style={{
             fontSize: 'clamp(4rem, 11vw, 10rem)',
             color: palette.text,
-            textShadow: `
-              0 0 20px ${palette.accent},
-              0 0 50px ${palette.dominant},
-              0 0 90px rgba(255,255,255,0.8)
-            `,
-            transform: `scale(${(1.0 + spectrum.bass * 0.08).toFixed(4)}) translateZ(0)`,
+            textShadow: `0 0 22px ${palette.accent}, 0 0 52px ${palette.dominant}99`,
+            transform: `scale(${(1.0 + Math.round(spectrum.bass * 8) * 0.01).toFixed(2)}) translateZ(0)`,
             willChange: 'transform',
           }}
         >
@@ -219,8 +222,8 @@ export const StarsMode: React.FC<StarsModeProps> = ({
                 style={{
                   color: isCurrent ? palette.accent : isPast ? 'rgba(255,255,255,0.62)' : 'rgba(255,255,255,0.4)',
                   transform: `scale(${isCurrent ? 1.14 : 1}) translateZ(0)`,
-                  textShadow: isCurrent ? `0 0 15px ${palette.accent}` : 'none',
-                  transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease',
+                  textShadow: isCurrent ? `0 0 12px ${palette.accent}` : 'none',
+                  transition: 'transform 90ms ease-out, color 70ms linear',
                   willChange: 'transform',
                 }}
               >

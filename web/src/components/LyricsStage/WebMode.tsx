@@ -1,14 +1,15 @@
 /**
- * WebMode — Verci-inspired "Web" organic catenary silk spider-web.
+ * WebMode — organic catenary silk spider-web.
  *
- * "Each line spun into a spider’s web, a strand for every word."
- * Uses curved catenary silk arcs between radial spokes instead of flat polygons,
- * spins active strands smoothly outward using `wordProgress`, and limits phrase
- * windows so words remain spaced clearly around the web.
+ * "Each line spun into a spider's web, a strand for every word."
+ * All strand reveals / node sizes / label emphasis are pure functions of the continuous
+ * timeline position `g = localActiveIdx + wordProgress`: strand `i` finishes drawing exactly
+ * when word `i` starts. No CSS transitions or SVG filters, so nothing lags the vocals.
  */
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
+import { lerp, strokeReveal, wordActivation } from '../../services/wordMotion';
 
 interface WebModeProps {
   lines: LyricLine[];
@@ -17,12 +18,32 @@ interface WebModeProps {
   spectrum: AudioSpectrum;
 }
 
-export const WebMode: React.FC<WebModeProps> = ({
-  lines,
-  currentTimeMs,
-  palette,
-  spectrum,
-}) => {
+const CX = 500;
+const CY = 290;
+const MAX_R = 225;
+
+const WebFrame = React.memo<{ catenaryPaths: { key: string; d: string }[]; spokeAngles: number[] }>(
+  ({ catenaryPaths, spokeAngles }) => (
+    <g>
+      {catenaryPaths.map(arc => (
+        <path key={arc.key} d={arc.d} fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
+      ))}
+      {spokeAngles.map((a, sIdx) => (
+        <line
+          key={sIdx}
+          x1={CX}
+          y1={CY}
+          x2={CX + Math.cos(a) * MAX_R}
+          y2={CY + Math.sin(a) * MAX_R}
+          stroke="rgba(255,255,255,0.13)"
+          strokeWidth="1"
+        />
+      ))}
+    </g>
+  ),
+);
+
+export const WebMode: React.FC<WebModeProps> = ({ lines, currentTimeMs, palette }) => {
   const activeInfo = useMemo(
     () => resolveActiveLine(lines, currentTimeMs),
     [lines, currentTimeMs]
@@ -37,10 +58,6 @@ export const WebMode: React.FC<WebModeProps> = ({
     return getPhraseWindow(cleanWords, cleanActiveIdx, 8);
   }, [cleanWords, cleanActiveIdx]);
 
-  const cx = 500;
-  const cy = 290;
-  const maxR = 225;
-
   const webGeom = useMemo(() => {
     if (!phrase) return null;
     const words = phrase.windowWords;
@@ -54,16 +71,16 @@ export const WebMode: React.FC<WebModeProps> = ({
 
     const catenaryPaths: { key: string; d: string }[] = [];
     for (let rIdx = 0; rIdx < rings.length; rIdx++) {
-      const r = maxR * rings[rIdx];
+      const r = MAX_R * rings[rIdx];
       for (let sIdx = 0; sIdx < spokeAngles.length; sIdx++) {
         const a0 = spokeAngles[sIdx];
         const a1 = spokeAngles[(sIdx + 1) % spokeAngles.length];
-        const x0 = cx + Math.cos(a0) * r;
-        const y0 = cy + Math.sin(a0) * r;
-        const x1 = cx + Math.cos(a1) * r;
-        const y1 = cy + Math.sin(a1) * r;
-        const midX = ((x0 + x1) * 0.5) * 0.94 + cx * 0.06;
-        const midY = ((y0 + y1) * 0.5) * 0.94 + cy * 0.06;
+        const x0 = CX + Math.cos(a0) * r;
+        const y0 = CY + Math.sin(a0) * r;
+        const x1 = CX + Math.cos(a1) * r;
+        const y1 = CY + Math.sin(a1) * r;
+        const midX = ((x0 + x1) * 0.5) * 0.94 + CX * 0.06;
+        const midY = ((y0 + y1) * 0.5) * 0.94 + CY * 0.06;
         catenaryPaths.push({
           key: `${rIdx}-${sIdx}`,
           d: `M ${x0.toFixed(1)} ${y0.toFixed(1)} Q ${midX.toFixed(1)} ${midY.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`,
@@ -74,17 +91,25 @@ export const WebMode: React.FC<WebModeProps> = ({
     const wordNodes = words.map((w, i) => {
       const angle = (i / Math.max(1, count)) * Math.PI * 2 - Math.PI / 2;
       const radius = 152 + (i % 2 === 0 ? 48 : 8);
+      const x = CX + Math.cos(angle) * radius;
+      const y = CY + Math.sin(angle) * radius;
       return {
         word: w,
         idx: i,
-        x: cx + Math.cos(angle) * radius,
-        y: cy + Math.sin(angle) * radius,
-        outerX: cx + Math.cos(angle) * (radius + 32),
-        outerY: cy + Math.sin(angle) * (radius + 26),
+        x,
+        y,
+        outerX: CX + Math.cos(angle) * (radius + 32),
+        outerY: CY + Math.sin(angle) * (radius + 26),
       };
     });
 
-    return { spokeAngles, catenaryPaths, wordNodes };
+    const threads = wordNodes.map((n, i) => {
+      if (i === 0) return '';
+      const p = wordNodes[i - 1];
+      return `M ${p.x.toFixed(1)} ${p.y.toFixed(1)} Q ${(((p.x + n.x) * 0.5) * 0.9 + CX * 0.1).toFixed(1)} ${(((p.y + n.y) * 0.5) * 0.9 + CY * 0.1).toFixed(1)}, ${n.x.toFixed(1)} ${n.y.toFixed(1)}`;
+    });
+
+    return { spokeAngles, catenaryPaths, wordNodes, threads };
   }, [lineIdx, phrase?.windowIndex, cleanWords]);
 
   if (!activeInfo || !phrase || !webGeom) {
@@ -97,10 +122,10 @@ export const WebMode: React.FC<WebModeProps> = ({
 
   const { wordProgress } = activeInfo;
   const { localActiveIdx } = phrase;
-  const { spokeAngles, catenaryPaths, wordNodes } = webGeom;
+  const { spokeAngles, catenaryPaths, wordNodes, threads } = webGeom;
   const accent = palette.accent || '#E99E55';
   const secondary = palette.secondary || '#FFD59E';
-  const bassBoost = 1 + (spectrum.bass || 0) * 0.02;
+  const g = localActiveIdx + wordProgress;
 
   return (
     <div
@@ -108,110 +133,74 @@ export const WebMode: React.FC<WebModeProps> = ({
       style={{ zIndex: 10 }}
     >
       <div className="relative w-full max-w-[980px] aspect-[1000/580] max-h-[82vh] flex items-center justify-center">
-        <svg
-          viewBox="0 0 1000 580"
-          className="w-full h-full"
-          style={{ overflow: 'visible' }}
-          aria-hidden="true"
-        >
-          {/* Curved catenary spider-web spiral arcs (authentic sagging web silk) */}
-          {catenaryPaths.map(arc => (
-            <path
-              key={arc.key}
-              d={arc.d}
-              fill="none"
-              stroke="rgba(255,255,255,0.18)"
-              strokeWidth="1"
-            />
-          ))}
+        <svg viewBox="0 0 1000 580" className="w-full h-full" style={{ overflow: 'visible' }} aria-hidden="true">
+          <WebFrame catenaryPaths={catenaryPaths} spokeAngles={spokeAngles} />
 
-          {/* Base radial web frame spokes */}
-          {spokeAngles.map((a, sIdx) => (
-            <line
-              key={sIdx}
-              x1={cx}
-              y1={cy}
-              x2={cx + Math.cos(a) * maxR}
-              y2={cy + Math.sin(a) * maxR}
-              stroke="rgba(255,255,255,0.13)"
-              strokeWidth="1"
-            />
-          ))}
-
-          {/* Spun word strands radiating & curving as sung */}
           {wordNodes.map((n, i) => {
-            const reached = i <= localActiveIdx;
-            const isActive = i === localActiveIdx;
-            const prevNode = i > 0 ? wordNodes[i - 1] : null;
-            const reveal = i < localActiveIdx ? 1 : isActive ? Math.min(1, 0.28 + wordProgress * 0.8) : 0;
-            const dashOffset = reached ? Math.max(0, 1 - reveal) : 1;
-
+            const a = wordActivation(g - i);
+            const reveal = strokeReveal(g, i);
+            const dashOffset = 1 - reveal;
             return (
               <g key={i}>
-                {/* Soft under-stroke glow for active strand (no SVG drop-shadow filter churn) */}
-                {isActive && (
+                {a > 0.02 && (
                   <line
-                    x1={cx}
-                    y1={cy}
+                    x1={CX}
+                    y1={CY}
                     x2={n.x}
                     y2={n.y}
                     stroke={accent}
                     strokeWidth={7}
-                    strokeOpacity={0.26}
+                    strokeOpacity={0.26 * a}
                     pathLength={1}
                     strokeDasharray="1"
                     strokeDashoffset={dashOffset}
                   />
                 )}
-                {/* Radial strand extending smoothly out to vertex */}
                 <line
-                  x1={cx}
-                  y1={cy}
+                  x1={CX}
+                  y1={CY}
                   x2={n.x}
                   y2={n.y}
-                  stroke={isActive ? accent : secondary}
-                  strokeWidth={isActive ? 2.4 : 1.3}
-                  strokeOpacity={isActive ? 0.96 : 0.58}
+                  stroke={a > 0.5 ? accent : secondary}
+                  strokeWidth={lerp(1.3, 2.4, a)}
+                  strokeOpacity={lerp(0.58, 0.96, a)}
                   pathLength={1}
                   strokeDasharray="1"
                   strokeDashoffset={dashOffset}
-                  style={{
-                    transition: 'stroke-opacity 220ms ease',
-                  }}
                 />
-                {/* Catenary silk thread connecting consecutive spun vertices */}
-                {prevNode && reached && (
+                {i > 0 && reveal > 0 && (
                   <path
-                    d={`M ${prevNode.x.toFixed(1)} ${prevNode.y.toFixed(1)} Q ${(((prevNode.x + n.x) * 0.5) * 0.9 + cx * 0.1).toFixed(1)} ${(((prevNode.y + n.y) * 0.5) * 0.9 + cy * 0.1).toFixed(1)}, ${n.x.toFixed(1)} ${n.y.toFixed(1)}`}
+                    d={threads[i]}
                     fill="none"
                     stroke={accent}
-                    strokeWidth={isActive ? 1.8 : 1.1}
-                    strokeOpacity={isActive ? 0.88 : 0.45}
+                    strokeWidth={lerp(1.1, 1.8, a)}
+                    strokeOpacity={lerp(0.45, 0.88, a)}
                     pathLength={1}
                     strokeDasharray="1"
-                    strokeDashoffset={Math.max(0, 1 - reveal)}
+                    strokeDashoffset={dashOffset}
                   />
                 )}
                 <circle
                   cx={n.x}
                   cy={n.y}
-                  r={isActive ? 6 : reached ? 3.8 : 2.5}
-                  fill={isActive ? '#FFFFFF' : reached ? accent : 'rgba(255,255,255,0.34)'}
-                  stroke={isActive ? accent : 'none'}
-                  strokeWidth={isActive ? 2.5 : 0}
-                  style={{ transition: 'r 200ms ease-out, fill 220ms ease' }}
+                  r={lerp(2.5 + 1.3 * reveal, 6, a)}
+                  fill={a > 0.5 ? '#FFFFFF' : reveal >= 1 ? accent : 'rgba(255,255,255,0.34)'}
+                  stroke={accent}
+                  strokeWidth={2.5 * a}
                 />
               </g>
             );
           })}
 
-          <circle cx={cx} cy={cy} r={4.5} fill={accent} fillOpacity={0.9} />
+          <circle cx={CX} cy={CY} r={4.5} fill={accent} fillOpacity={0.9} />
         </svg>
 
         {wordNodes.map(n => {
-          const isActive = n.idx === localActiveIdx;
-          const isPast = n.idx < localActiveIdx;
-          const baseScale = isActive ? 1.06 : isPast ? 0.56 : 0.52;
+          const d = g - n.idx;
+          const a = wordActivation(d);
+          const isPast = d >= 1;
+          const scale = lerp(isPast ? 0.56 : 0.52, 1.06, a);
+          const opacity = lerp(isPast ? 0.88 : 0.52, 1, a);
           return (
             <div
               key={`${phrase.windowIndex}-${n.idx}`}
@@ -219,27 +208,17 @@ export const WebMode: React.FC<WebModeProps> = ({
                 position: 'absolute',
                 left: `${(n.outerX / 1000) * 100}%`,
                 top: `${(n.outerY / 580) * 100}%`,
-                transform: `translate(-50%, -50%) scale(${baseScale.toFixed(3)})`,
+                transform: `translate(-50%, -50%) scale(${scale.toFixed(4)})`,
                 fontSize: 'clamp(1.55rem, 2.9vw, 2.4rem)',
                 fontWeight: 800,
-                opacity: isActive ? 1 : isPast ? 0.88 : 0.52,
-                filter: isActive || isPast ? 'none' : 'blur(0.6px)',
-                color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
-                textShadow: isActive ? `0 0 22px ${accent}, 0 2px 14px rgba(0,0,0,0.85)` : '0 2px 10px rgba(0,0,0,0.75)',
+                opacity,
+                color: a > 0.5 ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
+                textShadow: `0 0 18px ${accent}88, 0 2px 12px rgba(0,0,0,0.8)`,
                 whiteSpace: 'nowrap',
-                transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, opacity 220ms ease',
                 willChange: 'transform, opacity',
               }}
             >
-              <span
-                className="inline-block"
-                style={{
-                  transform: `scale(${(isActive ? bassBoost : 1).toFixed(4)}) translateZ(0)`,
-                  willChange: isActive ? 'transform' : undefined,
-                }}
-              >
-                {n.word.text}
-              </span>
+              {n.word.text}
             </div>
           );
         })}
