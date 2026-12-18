@@ -46,7 +46,7 @@ import {
 } from 'lucide-react';
 import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { resolveActiveLine } from '../../services/lyricMatch';
-import { useMorphingRect } from '../../services/motionRuntime';
+import { useMorphingPillRef } from '../../services/motionRuntime';
 import { computeWordTransitionTargets, type RectBounds } from '../../services/springEngine';
 
 interface VisualModeProps {
@@ -124,6 +124,7 @@ export const VisualMode: React.FC<VisualModeProps> = ({
   );
 
   const stackRef = useRef<HTMLDivElement | null>(null);
+  const pillRef = useRef<HTMLDivElement | null>(null);
   const activeWordRef = useRef<HTMLSpanElement | null>(null);
   const [targetPillRect, setTargetPillRect] = useState<RectBounds | null>(null);
 
@@ -163,7 +164,22 @@ export const VisualMode: React.FC<VisualModeProps> = ({
     return () => ro.disconnect();
   }, [activeLineIdx, activeWordIdx, activeWordText]);
 
-  const morphedPill = useMorphingRect(targetPillRect);
+  const { cleanWords, cleanActiveIdx, lineIdx, wordProgress } = activeInfo ?? {
+    cleanWords: [],
+    cleanActiveIdx: 0,
+    lineIdx: -1,
+    wordProgress: 0,
+  };
+  const accent = palette.accent || '#FF6B2B';
+  const secondary = palette.secondary || '#FFD0B0';
+  const activeTargets = computeWordTransitionTargets('active', wordProgress, 0);
+  const popScale = activeTargets.scale + (spectrum.bass || 0) * 0.015;
+  const activeTilt = -1.4;
+
+  useMorphingPillRef(pillRef, targetPillRect, {
+    tiltDeg: activeTilt,
+    liveScale: popScale,
+  });
 
   if (!activeInfo) {
     return (
@@ -173,16 +189,9 @@ export const VisualMode: React.FC<VisualModeProps> = ({
     );
   }
 
-  const { cleanWords, cleanActiveIdx, lineIdx, wordProgress } = activeInfo;
   const startIdx = Math.max(0, cleanActiveIdx - 2);
   const endIdx = Math.min(cleanWords.length - 1, cleanActiveIdx + 1);
   const visibleWords = cleanWords.slice(startIdx, endIdx + 1);
-
-  const accent = palette.accent || '#FF6B2B';
-  const secondary = palette.secondary || '#FFD0B0';
-  const activeTargets = computeWordTransitionTargets('active', wordProgress, 0);
-  const popScale = activeTargets.scale + (spectrum.bass || 0) * 0.015;
-  const activeTilt = -1.4;
 
   return (
     <div
@@ -190,26 +199,24 @@ export const VisualMode: React.FC<VisualModeProps> = ({
       style={{ zIndex: 10 }}
     >
       <div ref={stackRef} className="relative flex flex-col items-center justify-center gap-2">
-        {/* Morphing tilted highlight pill gliding across stacked words */}
-        {morphedPill && (
-          <div
-            aria-hidden="true"
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              width: `${morphedPill.width.toFixed(1)}px`,
-              height: `${morphedPill.height.toFixed(1)}px`,
-              transform: `translate3d(${morphedPill.x.toFixed(1)}px, ${morphedPill.y.toFixed(1)}px, 0) rotate(${activeTilt}deg) scale(${popScale.toFixed(3)})`,
-              backgroundColor: accent,
-              borderRadius: '6px',
-              boxShadow: `0 18px 40px -8px ${accent}88, 0 2px 16px rgba(0,0,0,0.45)`,
-              pointerEvents: 'none',
-              zIndex: 0,
-              willChange: 'transform, width, height',
-            }}
-          />
-        )}
+        {/* Morphing tilted highlight pill gliding across stacked words (GPU FLIP) */}
+        <div
+          ref={pillRef}
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            opacity: 0,
+            transformOrigin: 'center center',
+            backgroundColor: accent,
+            borderRadius: '6px',
+            boxShadow: `0 18px 40px -8px ${accent}88, 0 2px 16px rgba(0,0,0,0.45)`,
+            pointerEvents: 'none',
+            zIndex: 0,
+            willChange: 'transform',
+          }}
+        />
 
         {visibleWords.map((word, offset) => {
           const idx = startIdx + offset;
@@ -220,55 +227,62 @@ export const VisualMode: React.FC<VisualModeProps> = ({
           const targets = computeWordTransitionTargets(role, wordProgress, dist);
 
           const tiltDeg = isCurrent ? activeTilt : idx % 2 === 0 ? -0.9 : 0.8;
-          const scale = isCurrent
-            ? popScale
+          const slotScale = isCurrent
+            ? 1
             : isFuture
             ? 0.72
             : dist === 1
             ? 0.88
             : 0.72;
-          const iconSize = isCurrent ? 50 : dist === 1 ? 40 : 34;
+          const iconSize = 44;
           const iconColor = isCurrent ? '#FFFFFF' : secondary;
           const icon = getWordIcon(word.text, iconColor, iconSize);
 
           return (
             <div
               key={`${lineIdx}-w-${idx}`}
-              className="flex items-center justify-center gap-4"
               style={{
                 zIndex: 10,
-                transform: `translate3d(0, ${isFuture ? 10 : 0}px, 0) rotate(${tiltDeg}deg) scale(${scale.toFixed(3)})`,
+                transform: `translate3d(0, ${isFuture ? 10 : 0}px, 0) rotate(${tiltDeg}deg) scale(${slotScale.toFixed(3)})`,
                 opacity: isCurrent ? 1 : isFuture ? 0.48 : dist === 1 ? 0.9 : 0.72,
                 filter: targets.blurPx > 0.3 ? `blur(${(targets.blurPx * 0.7).toFixed(1)}px)` : 'none',
-                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out, filter 240ms ease-out',
+                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
                 willChange: 'transform, opacity',
               }}
             >
-              <span
-                ref={isCurrent ? activeWordRef : undefined}
-                className="inline-block font-extrabold tracking-[-0.03em] leading-[1.02] px-5 py-1.5"
+              <div
+                className="flex items-center justify-center gap-4"
                 style={{
-                  fontSize: 'clamp(3.0rem, 6.8vw, 5.8rem)',
-                  color: isCurrent ? '#FFFFFF' : isFuture ? 'rgba(255,255,255,0.68)' : secondary,
-                  textShadow: isCurrent ? 'none' : '0 4px 20px rgba(0,0,0,0.6)',
-                  transition: 'color 200ms ease-out',
+                  transform: `scale(${(isCurrent ? popScale : 1).toFixed(4)}) translateZ(0)`,
+                  willChange: isCurrent ? 'transform' : undefined,
                 }}
               >
-                {word.text}
-              </span>
-
-              {icon && (
-                <div
-                  className="flex items-center justify-center"
+                <span
+                  ref={isCurrent ? activeWordRef : undefined}
+                  className="inline-block font-extrabold tracking-[-0.03em] leading-[1.02] px-5 py-1.5"
                   style={{
-                    transform: `rotate(${isCurrent ? 6 : -5}deg)`,
-                    filter: `drop-shadow(0 4px 16px ${accent}66)`,
-                    transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    fontSize: 'clamp(3.0rem, 6.8vw, 5.8rem)',
+                    color: isCurrent ? '#FFFFFF' : isFuture ? 'rgba(255,255,255,0.68)' : secondary,
+                    textShadow: isCurrent ? 'none' : '0 4px 20px rgba(0,0,0,0.6)',
+                    transition: 'color 200ms ease-out',
                   }}
                 >
-                  {icon}
-                </div>
-              )}
+                  {word.text}
+                </span>
+
+                {icon && (
+                  <div
+                    className="flex items-center justify-center"
+                    style={{
+                      transform: `rotate(${isCurrent ? 6 : -5}deg)`,
+                      filter: `drop-shadow(0 4px 16px ${accent}66)`,
+                      transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    }}
+                  >
+                    {icon}
+                  </div>
+                )}
+              </div>
             </div>
           );
         })}

@@ -162,9 +162,14 @@ class AuraStageIPCService {
   private lastTrackKey = '';
   private lastLrcText = '';
   private lastWordsyncCount = 0;
+  private lastLyricsSig = '';
   private lastSettingsJson = '';
   private lyricsOverlayActive = true;
   private islandLyricsWanted = false;
+  private smoothedBass = 0;
+  private smoothedMid = 0;
+  private smoothedTreble = 0;
+  private smoothedEnergy = 0;
 
   public setLyricsOverlayActive(active: boolean): void {
     this.lyricsOverlayActive = active;
@@ -206,10 +211,14 @@ class AuraStageIPCService {
       const origin = getBridgeOrigin();
       const url = fetchLite
         ? `${origin}/api/state?lite=1`
+        : this.lastLyricsSig
+        ? `${origin}/api/state?lyrics_sig=${encodeURIComponent(this.lastLyricsSig)}`
         : `${origin}/api/state`;
+      const reqStart = performance.now();
       const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(1000) });
       if (res.ok) {
         const data = await res.json();
+        const rttMs = Math.max(0, performance.now() - reqStart);
         const isIdlePlaceholder =
           data.track?.source === 'mpris' &&
           (data.track?.title === 'Verse' || data.track?.title === 'AuraStage') &&
@@ -221,8 +230,10 @@ class AuraStageIPCService {
         ) {
           this.isSimulation = false;
 
-          const remotePos = Number(data.track.position) || 0;
           const remotePlaying = Boolean(data.track.playing);
+          const remotePosMs =
+            (Number(data.track.position) || 0) * 1000 +
+            (remotePlaying ? Math.min(250, rttMs * 0.5) : 0);
           const nextTitle = data.track.title || this.currentTrack.title;
           const nextArtist = data.track.artist || this.currentTrack.artist;
           const nextDuration = Number(data.track.duration) || this.currentTrack.duration;
@@ -251,11 +262,11 @@ class AuraStageIPCService {
           this.currentTrack.playing = remotePlaying;
 
           // Monotonic VSync clock reconciliation:
-          // Ignores D-Bus jitter <= 80ms, soft-pulls > 80ms, snaps immediately on seek/track change/pause.
+          // Ignores D-Bus jitter <= 80ms, soft-slews > 80ms, snaps immediately on seek/track change/pause.
           this.playbackClock.setLoop(false);
           const posAdjusted = this.playbackClock.reconcileRemote({
             trackKey: `${nextTitle}::${nextArtist}`,
-            positionMs: remotePos * 1000,
+            positionMs: remotePosMs,
             durationMs: nextDuration * 1000,
             playing: remotePlaying,
           });
@@ -266,18 +277,23 @@ class AuraStageIPCService {
           }
 
           if (!this.isIslandView || this.islandLyricsWanted) {
-            const trackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
-            const wordsyncLines = Array.isArray(data.wordsync_lines) && data.wordsync_lines.length > 0
-              ? data.wordsync_lines
-              : undefined;
-            const wordsyncCount = wordsyncLines ? wordsyncLines.length : 0;
-            const rawLrc = data.lrc || '';
+            if (typeof data.lyrics_sig === 'string') {
+              this.lastLyricsSig = data.lyrics_sig;
+            }
+            if (data.lyrics_unchanged !== true) {
+              const trackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
+              const wordsyncLines = Array.isArray(data.wordsync_lines) && data.wordsync_lines.length > 0
+                ? data.wordsync_lines
+                : undefined;
+              const wordsyncCount = wordsyncLines ? wordsyncLines.length : 0;
+              const rawLrc = data.lrc || '';
 
-            if (trackKey !== this.lastTrackKey || rawLrc !== this.lastLrcText || wordsyncCount !== this.lastWordsyncCount) {
-              this.lastTrackKey = trackKey;
-              this.lastLrcText = rawLrc;
-              this.lastWordsyncCount = wordsyncCount;
-              this.updateLyrics(rawLrc, wordsyncLines);
+              if (trackKey !== this.lastTrackKey || rawLrc !== this.lastLrcText || wordsyncCount !== this.lastWordsyncCount) {
+                this.lastTrackKey = trackKey;
+                this.lastLrcText = rawLrc;
+                this.lastWordsyncCount = wordsyncCount;
+                this.updateLyrics(rawLrc, wordsyncLines);
+              }
             }
           }
 
@@ -365,6 +381,10 @@ class AuraStageIPCService {
         this.tickRafId = null;
       }
       this.playbackClock.setPlaying(false);
+      this.smoothedBass = 0;
+      this.smoothedMid = 0;
+      this.smoothedTreble = 0;
+      this.smoothedEnergy = 0;
       this.spectrumListeners.forEach(cb =>
         cb({ bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: new Array(16).fill(0.0) })
       );
@@ -380,7 +400,13 @@ class AuraStageIPCService {
 
     this.lastTime = performance.now();
     this.lastSpectrumTime = 0;
-    const spectrumIntervalMs = this.isIslandView ? 80 : 33;
+    const islandSpectrumIntervalMs = 80;
+
+    const smoothChannel = (cur: number, target: number, dtMs: number): number => {
+      const tau = target > cur ? 45 : 120;
+      const alpha = 1 - Math.exp(-dtMs / tau);
+      return cur + (target - cur) * alpha;
+    };
 
     const tick = (now: number) => {
       const deltaMs = Math.max(0, now - this.lastTime);
@@ -407,34 +433,59 @@ class AuraStageIPCService {
       const snapshot = { ...this.currentTrack };
       this.trackListeners.forEach(cb => cb(snapshot));
 
-      if (now - this.lastSpectrumTime >= spectrumIntervalMs) {
-        this.lastSpectrumTime = now;
-        if (!this.isIslandView && !this.isSimulation && !this.beatFetchInFlight && now - this.lastBeatFetchTime >= 66) {
-          this.lastBeatFetchTime = now;
-          this.beatFetchInFlight = true;
-          fetch(`${getBridgeOrigin()}/api/beat`, { method: 'GET', signal: AbortSignal.timeout(400) })
-            .then(r => (r.ok ? r.json() : null))
-            .then(res => {
-              if (res && res.beat && typeof res.beat === 'object') {
-                this.liveBeatFrame = res.beat;
-              }
-            })
-            .catch(() => {})
-            .finally(() => {
-              this.beatFetchInFlight = false;
-            });
-        }
+      if (!this.isIslandView && !this.isSimulation && !this.beatFetchInFlight && now - this.lastBeatFetchTime >= 66) {
+        this.lastBeatFetchTime = now;
+        this.beatFetchInFlight = true;
+        fetch(`${getBridgeOrigin()}/api/beat`, { method: 'GET', signal: AbortSignal.timeout(400) })
+          .then(r => (r.ok ? r.json() : null))
+          .then(res => {
+            if (res && res.beat && typeof res.beat === 'object') {
+              this.liveBeatFrame = res.beat;
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            this.beatFetchInFlight = false;
+          });
+      }
 
+      if (!this.isIslandView || now - this.lastSpectrumTime >= islandSpectrumIntervalMs) {
+        this.lastSpectrumTime = now;
         const spectrum = generateSyntheticSpectrum(this.currentTrack.position);
         const lb = this.liveBeatFrame;
+        let targetBass = spectrum.bass;
+        let targetMid = spectrum.mid;
+        let targetTreble = spectrum.treble;
+        let targetEnergy = spectrum.energy;
+        let isBeat = spectrum.beat;
+
         if (lb && lb.active_capture) {
-          const bassVal = Math.max(lb.beat_env || 0, lb.bass || 0);
-          spectrum.bass = bassVal;
-          spectrum.mid = lb.mid || spectrum.mid;
-          spectrum.treble = lb.treble || spectrum.treble;
-          spectrum.energy = lb.amplitude || bassVal;
-          spectrum.beat = (lb.beat_env || 0) > 0.45;
+          targetBass = Math.max(lb.beat_env || 0, lb.bass || 0);
+          targetMid = lb.mid || spectrum.mid;
+          targetTreble = lb.treble || spectrum.treble;
+          targetEnergy = lb.amplitude || targetBass;
+          isBeat = (lb.beat_env || 0) > 0.45;
         }
+
+        if (!this.isIslandView) {
+          const dtSmooth = Math.min(100, Math.max(1, deltaMs));
+          this.smoothedBass = smoothChannel(this.smoothedBass, targetBass, dtSmooth);
+          this.smoothedMid = smoothChannel(this.smoothedMid, targetMid, dtSmooth);
+          this.smoothedTreble = smoothChannel(this.smoothedTreble, targetTreble, dtSmooth);
+          this.smoothedEnergy = smoothChannel(this.smoothedEnergy, targetEnergy, dtSmooth);
+          spectrum.bass = this.smoothedBass;
+          spectrum.mid = this.smoothedMid;
+          spectrum.treble = this.smoothedTreble;
+          spectrum.energy = this.smoothedEnergy;
+          spectrum.beat = isBeat;
+        } else if (lb && lb.active_capture) {
+          spectrum.bass = targetBass;
+          spectrum.mid = targetMid;
+          spectrum.treble = targetTreble;
+          spectrum.energy = targetEnergy;
+          spectrum.beat = isBeat;
+        }
+
         this.spectrumListeners.forEach(cb => cb(spectrum));
       }
 

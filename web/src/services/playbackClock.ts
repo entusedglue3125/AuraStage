@@ -31,6 +31,7 @@ export class PlaybackClock {
   private durationMs: number;
   private playing: boolean;
   private loop: boolean;
+  private pendingDriftMs = 0;
 
   constructor(opts: PlaybackClockOptions = {}) {
     this.trackKey = opts.trackKey ?? '';
@@ -42,6 +43,9 @@ export class PlaybackClock {
 
   public setPlaying(playing: boolean): void {
     this.playing = Boolean(playing);
+    if (!this.playing) {
+      this.pendingDriftMs = 0;
+    }
   }
 
   public setLoop(loop: boolean): void {
@@ -63,6 +67,7 @@ export class PlaybackClock {
   public seek(targetMs: number): void {
     const raw = Math.max(0, Number(targetMs) || 0);
     this.positionMs = this.durationMs > 0 ? Math.min(this.durationMs, raw) : raw;
+    this.pendingDriftMs = 0;
   }
 
   /**
@@ -74,7 +79,21 @@ export class PlaybackClock {
       return this.positionMs;
     }
     const clampedDt = Math.min(MAX_TICK_DELTA_MS, deltaMs);
-    let next = this.positionMs + clampedDt;
+    let stepMs = clampedDt;
+    if (Math.abs(this.pendingDriftMs) > 0.5) {
+      const maxSlew = clampedDt * 0.12;
+      const correction =
+        this.pendingDriftMs > 0
+          ? Math.min(this.pendingDriftMs, maxSlew)
+          : Math.max(this.pendingDriftMs, -maxSlew);
+      stepMs = Math.max(0, clampedDt + correction);
+      this.pendingDriftMs -= correction;
+      if (Math.abs(this.pendingDriftMs) <= 0.5) {
+        this.pendingDriftMs = 0;
+      }
+    }
+
+    let next = this.positionMs + stepMs;
 
     if (this.durationMs > 0) {
       if (this.loop) {
@@ -104,6 +123,7 @@ export class PlaybackClock {
     if (trackChanged) {
       this.trackKey = nextKey;
       this.positionMs = nextDuration > 0 ? Math.min(nextDuration, remotePos) : remotePos;
+      this.pendingDriftMs = 0;
       return true;
     }
     if (!this.trackKey && nextKey) {
@@ -118,21 +138,31 @@ export class PlaybackClock {
       const snapped = nextDuration > 0 ? Math.min(nextDuration, remotePos) : remotePos;
       const changed = Math.abs(snapped - this.positionMs) > 0.5;
       this.positionMs = snapped;
+      this.pendingDriftMs = 0;
       return changed;
     }
 
     // Deadband <= 80ms: trust local VSync monotonic clock cleanly (zero D-Bus jitter)
     if (absDrift <= DEFAULT_DRIFT_DEADBAND_MS) {
+      this.pendingDriftMs = 0;
       return false;
     }
 
-    // Moderate drift (80ms < |delta| <= 600ms): soft-pull toward remote clock
-    const blendFactor = 0.35;
-    let adjusted = this.positionMs + delta * blendFactor;
-    if (nextDuration > 0) {
-      adjusted = Math.max(0, Math.min(nextDuration, adjusted));
+    // Moderate positive drift (80ms < delta <= 600ms): gentle nudge + smooth rate slew
+    if (delta > 0) {
+      const immediate = delta * 0.08;
+      let adjusted = this.positionMs + immediate;
+      if (nextDuration > 0) {
+        adjusted = Math.max(0, Math.min(nextDuration, adjusted));
+      }
+      this.pendingDriftMs = delta - (adjusted - this.positionMs);
+      this.positionMs = adjusted;
+      return true;
     }
-    this.positionMs = adjusted;
-    return true;
+
+    // Moderate negative drift (-600ms <= delta < -80ms): never jump backwards across a word boundary;
+    // softly decelerate via tick() until synchronized.
+    this.pendingDriftMs = delta;
+    return false;
   }
 }

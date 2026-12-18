@@ -13,12 +13,20 @@ export interface ActiveLyricState {
   cleanActiveIdx: number;
 }
 
+const syllableMergeCache = new WeakMap<
+  LyricWord[],
+  { merged: LyricWord[]; indexMap: number[] }
+>();
+
 /**
  * Merge syllable-split tokens (e.g. "Hawaii-" + "i-" or "ri-" + "ide") so kinetic
  * word displays show clean whole words without isolated floating fragments like "i-".
  */
 function mergeSyllableWords(words: LyricWord[]): { merged: LyricWord[]; indexMap: number[] } {
   if (!words || words.length === 0) return { merged: [], indexMap: [] };
+  const cached = syllableMergeCache.get(words);
+  if (cached) return cached;
+
   const merged: LyricWord[] = [];
   const indexMap: number[] = [];
 
@@ -55,7 +63,9 @@ function mergeSyllableWords(words: LyricWord[]): { merged: LyricWord[]; indexMap
     }
   }
 
-  return { merged, indexMap };
+  const result = { merged, indexMap };
+  syllableMergeCache.set(words, result);
+  return result;
 }
 
 /**

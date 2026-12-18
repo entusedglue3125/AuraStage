@@ -24,7 +24,7 @@ interface LyricsStageProps {
   fitToContainer?: boolean;
 }
 
-export const LyricsStage: React.FC<LyricsStageProps> = ({
+export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
   lines,
   currentTimeMs,
   track,
@@ -214,4 +214,4 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
       </div>
     </div>
   );
-};
+});

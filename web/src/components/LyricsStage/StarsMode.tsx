@@ -50,23 +50,24 @@ export const StarsMode: React.FC<StarsModeProps> = ({
     starsRef.current = stars;
   }, []);
 
-  // Throttled ~25fps Starfield render loop; skips work when hidden or idle
+  const isAnimating = spectrum.energy > 0.001 || spectrum.beat;
+
+  // VSync rAF Starfield render loop with delta-time integration; halts cleanly when hidden or idle
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let drawnIdle = false;
+    let rafId: number | null = null;
+    let lastTs = performance.now();
 
-    const render = () => {
+    const drawFrame = (dtSec: number) => {
       if (typeof document !== 'undefined' && document.hidden) return;
 
       const curSpectrum = spectrumRef.current;
       const curPalette = paletteRef.current;
       const isIdle = curSpectrum.energy <= 0.001 && !curSpectrum.beat;
-      if (isIdle && drawnIdle) return;
-      drawnIdle = isIdle;
 
       const targetW = Math.max(1, Math.floor(window.innerWidth * 0.65));
       const targetH = Math.max(1, Math.floor(window.innerHeight * 0.65));
@@ -82,10 +83,10 @@ export const StarsMode: React.FC<StarsModeProps> = ({
       const cx = w / 2;
       const cy = h / 2;
       const fov = 260;
-      const speed = isIdle ? 0 : 2.5 + curSpectrum.bass * 8.0;
+      const stepFactor = dtSec * 25;
+      const speed = isIdle ? 0 : (2.5 + curSpectrum.bass * 8.0) * stepFactor;
 
       const stars = starsRef.current;
-      ctx.fillStyle = '#FFFFFF';
 
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
@@ -120,10 +121,39 @@ export const StarsMode: React.FC<StarsModeProps> = ({
       }
     };
 
-    render();
-    const timer = window.setInterval(render, 40);
-    return () => window.clearInterval(timer);
-  }, []);
+    drawFrame(0);
+    if (!isAnimating) {
+      return;
+    }
+
+    const step = (now: number) => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        rafId = null;
+        return;
+      }
+      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      drawFrame(dtSec);
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    const onVisibility = () => {
+      if (!document.hidden && rafId === null) {
+        lastTs = performance.now();
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    };
+  }, [isAnimating]);
 
   // Find active line & words with subtle visual lead-in
   const visualTimeMs = Math.max(0, currentTimeMs) + VISUAL_LEAD_IN_MS;
@@ -170,8 +200,7 @@ export const StarsMode: React.FC<StarsModeProps> = ({
               0 0 50px ${palette.dominant},
               0 0 90px rgba(255,255,255,0.8)
             `,
-            transform: `scale(${(1.0 + spectrum.bass * 0.08).toFixed(3)}) translateZ(0)`,
-            transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transform: `scale(${(1.0 + spectrum.bass * 0.08).toFixed(4)}) translateZ(0)`,
             willChange: 'transform',
           }}
         >

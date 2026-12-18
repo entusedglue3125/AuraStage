@@ -62,3 +62,25 @@ test('resolveActiveLine applies subtle ~70ms visual lead-in and continuous clamp
   assert.equal(midState.cleanActiveIdx, 1);
   assert.ok(midState.wordProgress > 0.45 && midState.wordProgress <= 1.0);
 });
+
+test('resolveActiveLine preserves cleanWords reference identity across frames on the same line', () => {
+  const lines = [
+    {
+      text: 'Ri- ide into the night',
+      timestamp_ms: 1000,
+      words: [
+        { text: 'Ri-', start_ms: 1000, end_ms: 1300 },
+        { text: 'ide', start_ms: 1300, end_ms: 1600 },
+        { text: 'into', start_ms: 1600, end_ms: 1950 },
+        { text: 'the', start_ms: 1950, end_ms: 2150 },
+        { text: 'night', start_ms: 2150, end_ms: 2700 },
+      ],
+    },
+  ];
+
+  const first = resolveActiveLine(lines, 1100);
+  const second = resolveActiveLine(lines, 1750);
+  assert.ok(first !== null && second !== null);
+  assert.equal(first.cleanWords[0].text, 'Riide');
+  assert.strictEqual(first.cleanWords, second.cleanWords);
+});

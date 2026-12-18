@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import http.server
 import json
+import math
 import os
 import re
 import secrets
@@ -2403,15 +2404,18 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == "/api/state":
             qs = urllib.parse.parse_qs(parsed.query)
             is_lite = qs.get("lite", ["0"])[0] == "1"
+            client_lyrics_sig = qs.get("lyrics_sig", [""])[0]
             ipc = AuraStageIpcClient()
-            state = ipc.get_state()
 
             raw_lrc = ""
             wordsync_lines: List[Dict[str, Any]] = []
             if not is_lite:
+                # Fetch lyrics BEFORE sampling state so slow remote LRC lookups never make track.position stale.
                 lyrics_data = ipc.get_lyrics()
                 raw_lrc = lyrics_data.get("raw_lrc", "")
                 wordsync_lines = _parse_wordsync_cached(lyrics_data.get("lyricsfile"))
+
+            state = ipc.get_state()
 
             track_dict = {
                 "title": "Verse",
@@ -2426,29 +2430,62 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
 
             if state and "track" in state and state["track"]:
                 t = state["track"]
+                dur = float(t.get("duration") or 240)
+                pos = max(0.0, float(t.get("position") or 0))
+                playing = bool(t.get("playing", False))
+                captured_at = t.get("captured_at")
+                if (
+                    playing
+                    and isinstance(captured_at, (int, float))
+                    and not isinstance(captured_at, bool)
+                    and math.isfinite(captured_at)
+                    and captured_at > 0
+                ):
+                    elapsed = max(0.0, time.time() - float(captured_at))
+                    if elapsed < 300.0:
+                        pos = min(dur, pos + elapsed) if dur > 0 else pos + elapsed
                 track_dict = {
                     "title": t.get("title") or "Unknown Track",
                     "artist": t.get("artist") or "Unknown Artist",
                     "album": t.get("album") or "",
-                    "duration": float(t.get("duration") or 240),
-                    "position": float(t.get("position") or 0),
-                    "playing": bool(t.get("playing", False)),
+                    "duration": dur,
+                    "position": pos,
+                    "playing": playing,
                     "artwork_url": _register_artwork_url(t.get("artwork_url") or ""),
                     "volume": float(t.get("volume", 1.0)),
                     "source": "spotify_mpris",
                 }
 
-            # Return state WITH the full persisted motion settings and power state
-            self._send_json(200, {
+            lyrics_sig = ""
+            lyrics_unchanged = False
+            if not is_lite:
+                sig_src = (
+                    f"{track_dict['title']}::{track_dict['artist']}::"
+                    f"{len(raw_lrc)}::{len(wordsync_lines)}::"
+                    f"{raw_lrc[:64]}::{raw_lrc[-64:]}"
+                )
+                lyrics_sig = hashlib.md5(sig_src.encode("utf-8", errors="ignore")).hexdigest()[:12]
+                if client_lyrics_sig and client_lyrics_sig == lyrics_sig:
+                    lyrics_unchanged = True
+                    raw_lrc = ""
+                    wordsync_lines = []
+
+            payload: Dict[str, Any] = {
                 "status": "ok",
                 "track": track_dict,
                 "lrc": raw_lrc,
                 "wordsync_lines": wordsync_lines,
+                "lyrics_sig": lyrics_sig,
                 "settings": load_motion_settings(),
                 "powerState": get_power_state(),
                 "backdropVersion": get_backdrop_version(),
                 "screenBackdropVersion": get_screen_backdrop_version(),
-            })
+            }
+            if lyrics_unchanged:
+                payload["lyrics_unchanged"] = True
+
+            # Return state WITH the full persisted motion settings and power state
+            self._send_json(200, payload)
             return
 
         if parsed.path == "/api/backdrop":

@@ -33,7 +33,6 @@
 
 /* ── GPU Layer Promotion ─────────────────────────────────────────────────── */
 .aura-word,
-.aura-line,
 .aura-bg {
   will-change: transform, opacity;
   transform: translateZ(0);

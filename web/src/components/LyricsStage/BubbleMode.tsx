@@ -93,9 +93,7 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
           return (
             <div
               key={lIdx}
-              className={`relative flex w-full ${isCurrent ? 'animate-bubble-enter' : ''} ${
-                outgoing ? 'justify-end' : 'justify-start'
-              }`}
+              className={`relative flex w-full ${outgoing ? 'justify-end' : 'justify-start'}`}
               style={{
                 marginTop: prevSame ? '4px' : '12px',
                 opacity: isCurrent ? 1 : 0.88,
@@ -105,7 +103,7 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
               }}
             >
               <div
-                className="relative max-w-[78%] px-[18px] py-[10px] rounded-[20px] leading-[1.34] font-normal tracking-[-0.01em]"
+                className="animate-bubble-enter relative max-w-[78%] px-[18px] py-[10px] rounded-[20px] leading-[1.34] font-medium tracking-[-0.01em]"
                 style={{
                   fontSize: 'clamp(1.1rem, 1.85vw, 1.4rem)',
                   backgroundColor: bubbleBg,
@@ -129,7 +127,6 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
                           : outgoing
                           ? 'rgba(255, 255, 255, 0.64)'
                           : 'rgba(255, 255, 255, 0.56)',
-                        fontWeight: isCurrent && wIdx === activeWordIdx ? 600 : 400,
                         transition: 'color 150ms ease-out',
                       }}
                     >

@@ -7,7 +7,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
-import { useSpringValue } from '../../services/motionRuntime';
+import { useCameraSpringRef } from '../../services/motionRuntime';
 import { computeBranchCameraOffset } from '../../services/viewportBounds';
 
 interface BranchesModeProps {
@@ -61,6 +61,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
   spectrum,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const cameraRef = useRef<HTMLDivElement | null>(null);
   const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 1060, h: 520 });
 
   useEffect(() => {
@@ -84,16 +85,20 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
     [lines, currentTimeMs]
   );
 
+  const cleanWords = activeInfo?.cleanWords;
+  const cleanActiveIdx = activeInfo?.cleanActiveIdx ?? 0;
+  const lineIdx = activeInfo?.lineIdx ?? -1;
+
   const phrase = useMemo(() => {
-    if (!activeInfo) return null;
-    return getPhraseWindow(activeInfo.cleanWords, activeInfo.cleanActiveIdx, 6);
-  }, [activeInfo]);
+    if (!cleanWords) return null;
+    return getPhraseWindow(cleanWords, cleanActiveIdx, 6);
+  }, [cleanWords, cleanActiveIdx]);
 
   const branchGeom = useMemo(() => {
-    if (!activeInfo || !phrase) return null;
+    if (lineIdx < 0 || !phrase) return null;
     const words = phrase.windowWords;
     const n = words.length;
-    const seedKey = `${activeInfo.lineIdx}-${phrase.windowIndex}-${words.map(w => w.text).join(' ')}`;
+    const seedKey = `${lineIdx}-${phrase.windowIndex}-${words.map(w => w.text).join(' ')}`;
     const seed = { v: hashSeed(seedKey) };
 
     // Keep botanical spine cleanly inset inside logical SVG coordinates
@@ -125,7 +130,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
     ]);
 
     return { spinePoints, fullPath };
-  }, [activeInfo?.lineIdx, phrase?.windowIndex, phrase?.windowWords.map(w => w.text).join(' ')]);
+  }, [lineIdx, phrase?.windowIndex, cleanWords]);
 
   const cameraTarget = useMemo(() => {
     if (!branchGeom || !phrase) return { cameraX: 0, cameraY: 0, safeScale: 1 };
@@ -142,10 +147,14 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
       containerWidth: boxSize.w,
       containerHeight: boxSize.h,
     });
-  }, [branchGeom, phrase, boxSize.w, boxSize.h]);
+  }, [branchGeom, phrase?.windowIndex, phrase?.localActiveIdx, cleanWords, boxSize.w, boxSize.h]);
 
-  const springCamX = useSpringValue(cameraTarget.cameraX, { stiffness: 185, damping: 26, precision: 0.25 });
-  const springCamY = useSpringValue(cameraTarget.cameraY, { stiffness: 185, damping: 26, precision: 0.25 });
+  useCameraSpringRef(
+    cameraRef,
+    cameraTarget.cameraX,
+    cameraTarget.cameraY,
+    cameraTarget.safeScale,
+  );
 
   if (!activeInfo || !phrase || !branchGeom) {
     return (
@@ -164,6 +173,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
   // Smooth continuous branch drawing across nodes using fractional wordProgress
   const continuousNodePos = localActiveIdx + wordProgress * 0.85;
   const drawProgress = n <= 1 ? 0.85 : 0.08 + (continuousNodePos / Math.max(1, n - 0.35)) * 0.84;
+  const trunkOffset = Math.max(0, 1 - Math.min(1, drawProgress));
   const bassGlow = 1 + (spectrum.bass || 0) * 0.02;
 
   return (
@@ -173,9 +183,9 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
       style={{ zIndex: 10 }}
     >
       <div
+        ref={cameraRef}
         className="relative w-full max-w-[1060px] aspect-[1000/520] max-h-[82vh]"
         style={{
-          transform: `translate3d(${springCamX.toFixed(1)}px, ${springCamY.toFixed(1)}px, 0) scale(${cameraTarget.safeScale.toFixed(3)})`,
           transformOrigin: 'center center',
           willChange: 'transform',
         }}
@@ -195,6 +205,19 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
             strokeLinecap="round"
           />
 
+          {/* Soft glow under-stroke (avoids expensive per-frame SVG drop-shadow filter) */}
+          <path
+            d={branchGeom.fullPath}
+            fill="none"
+            stroke={branchAccent}
+            strokeWidth="10"
+            strokeOpacity={0.22}
+            strokeLinecap="round"
+            pathLength={1}
+            strokeDasharray="1"
+            strokeDashoffset={trunkOffset}
+          />
+
           {/* Smooth continuously self-drawing vine trunk */}
           <path
             d={branchGeom.fullPath}
@@ -204,11 +227,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
             strokeLinecap="round"
             pathLength={1}
             strokeDasharray="1"
-            strokeDashoffset={Math.max(0, 1 - Math.min(1, drawProgress))}
-            style={{
-              filter: `drop-shadow(0 0 10px ${branchAccent}99)`,
-              transition: 'stroke-dashoffset 140ms linear',
-            }}
+            strokeDashoffset={trunkOffset}
           />
 
           {/* Curving botanical twigs & glowing word nodes */}
@@ -230,7 +249,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
                   strokeDasharray="1"
                   strokeDashoffset={Math.max(0, 1 - twigReveal)}
                   style={{
-                    transition: 'stroke-dashoffset 180ms ease-out, stroke 240ms ease',
+                    transition: 'stroke 240ms ease',
                   }}
                 />
                 <circle
@@ -264,7 +283,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
           const labelYOffset = pt.above ? '-140%' : '38%';
           // Keep edge labels anchored safely inward so long words never clip horizontally
           const edgeAnchorPct = pt.tipX < 260 ? '-28%' : pt.tipX > 740 ? '-72%' : '-50%';
-          const scale = isActive ? bassGlow * 1.05 : isPast ? 0.58 : 0.54;
+          const baseScale = isActive ? 1.05 : isPast ? 0.58 : 0.54;
 
           return (
             <div
@@ -273,7 +292,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
                 position: 'absolute',
                 left: `${(pt.tipX / 1000) * 100}%`,
                 top: `${(pt.tipY / 520) * 100}%`,
-                transform: `translate(${edgeAnchorPct}, ${labelYOffset}) scale(${scale.toFixed(3)})`,
+                transform: `translate(${edgeAnchorPct}, ${labelYOffset}) scale(${baseScale.toFixed(3)})`,
                 fontSize: 'clamp(1.55rem, 2.8vw, 2.35rem)',
                 fontWeight: 800,
                 opacity: isActive ? 1 : isPast ? 0.88 : 0.54,
@@ -283,11 +302,19 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
                   ? `0 0 24px ${branchAccent}, 0 2px 14px rgba(0,0,0,0.85)`
                   : '0 2px 12px rgba(0,0,0,0.75)',
                 whiteSpace: 'nowrap',
-                transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, opacity 220ms ease, filter 220ms ease',
+                transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, opacity 220ms ease',
                 willChange: 'transform, opacity',
               }}
             >
-              {w.text}
+              <span
+                className="inline-block"
+                style={{
+                  transform: `scale(${(isActive ? bassGlow : 1).toFixed(4)}) translateZ(0)`,
+                  willChange: isActive ? 'transform' : undefined,
+                }}
+              >
+                {w.text}
+              </span>
             </div>
           );
         })}

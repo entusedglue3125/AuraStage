@@ -103,6 +103,8 @@ function sparklePath(r: number): string {
   return `M 0 ${-r} Q ${c} ${-c} ${r} 0 Q ${c} ${c} 0 ${r} Q ${-c} ${c} ${-r} 0 Q ${-c} ${-c} 0 ${-r} Z`;
 }
 
+const UNIT_SPARKLE_PATH = sparklePath(14);
+
 export const ConstellationMode: React.FC<ConstellationModeProps> = ({
   lines,
   currentTimeMs,
@@ -114,16 +116,20 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
     [lines, currentTimeMs]
   );
 
+  const cleanWords = activeInfo?.cleanWords;
+  const cleanActiveIdx = activeInfo?.cleanActiveIdx ?? 0;
+  const lineIdx = activeInfo?.lineIdx ?? -1;
+
   const phrase = useMemo(() => {
-    if (!activeInfo) return null;
-    return getPhraseWindow(activeInfo.cleanWords, activeInfo.cleanActiveIdx, 6);
-  }, [activeInfo]);
+    if (!cleanWords) return null;
+    return getPhraseWindow(cleanWords, cleanActiveIdx, 6);
+  }, [cleanWords, cleanActiveIdx]);
 
   const stars = useMemo(() => {
-    if (!activeInfo || !phrase) return [];
-    const key = `${activeInfo.lineIdx}-${phrase.windowIndex}-${phrase.windowWords.map(w => w.text).join(' ')}`;
+    if (lineIdx < 0 || !phrase) return [];
+    const key = `${lineIdx}-${phrase.windowIndex}-${phrase.windowWords.map(w => w.text).join(' ')}`;
     return computeConstellationStars(phrase.windowWords.length, key);
-  }, [activeInfo?.lineIdx, phrase?.windowIndex, phrase?.windowWords.map(w => w.text).join(' ')]);
+  }, [lineIdx, phrase?.windowIndex, cleanWords]);
 
   if (!activeInfo || !phrase) {
     return (
@@ -157,6 +163,7 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
             const traced = i < localActiveIdx;
             const tracingNow = i === localActiveIdx - 1;
             const reveal = i < localActiveIdx - 1 ? 1 : tracingNow ? Math.min(1, 0.25 + wordProgress * 0.85) : 0;
+            const dashOffset = Math.max(0, 1 - reveal);
 
             return (
               <g key={i}>
@@ -170,6 +177,21 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
                   strokeWidth="1"
                   strokeDasharray="4 6"
                 />
+                {/* Soft under-stroke glow for active tracing edge */}
+                {traced && tracingNow && (
+                  <line
+                    x1={p.x}
+                    y1={p.y}
+                    x2={q.x}
+                    y2={q.y}
+                    stroke={accent}
+                    strokeWidth={7}
+                    strokeOpacity={0.26}
+                    pathLength={1}
+                    strokeDasharray="1"
+                    strokeDashoffset={dashOffset}
+                  />
+                )}
                 {/* Lit traced constellation line */}
                 {traced && (
                   <line
@@ -182,11 +204,7 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
                     strokeOpacity={tracingNow ? 0.96 : 0.72}
                     pathLength={1}
                     strokeDasharray="1"
-                    strokeDashoffset={Math.max(0, 1 - reveal)}
-                    style={{
-                      filter: tracingNow ? `drop-shadow(0 0 10px ${accent})` : undefined,
-                      transition: 'stroke-dashoffset 180ms ease-out',
-                    }}
+                    strokeDashoffset={dashOffset}
                   />
                 )}
               </g>
@@ -197,13 +215,15 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
             const isActive = i === localActiveIdx;
             const isPast = i < localActiveIdx;
             const r = isActive ? 14 + (spectrum.bass || 0) * 2.5 : isPast ? 8.5 : 5.5;
+            const starScale = r / 14;
             return (
               <g key={i} transform={`translate(${pos.x}, ${pos.y})`}>
                 {isActive && (
                   <circle r={24} fill={accent} fillOpacity={0.28} style={{ filter: 'blur(7px)' }} />
                 )}
                 <path
-                  d={sparklePath(r)}
+                  d={UNIT_SPARKLE_PATH}
+                  transform={`scale(${starScale.toFixed(4)})`}
                   fill={isActive ? '#FFFFFF' : isPast ? accent : 'rgba(255,255,255,0.52)'}
                   style={{
                     filter: isActive ? `drop-shadow(0 0 12px ${accent})` : undefined,
@@ -220,7 +240,7 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
           if (!pos) return null;
           const isActive = i === localActiveIdx;
           const isPast = i < localActiveIdx;
-          const scale = isActive ? bassBoost * 1.06 : isPast ? 0.56 : 0.52;
+          const baseScale = isActive ? 1.06 : isPast ? 0.56 : 0.52;
           return (
             <div
               key={`${phrase.windowIndex}-${i}`}
@@ -228,7 +248,7 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
                 position: 'absolute',
                 left: `${(pos.x / 1000) * 100}%`,
                 top: `${(pos.y / 560) * 100}%`,
-                transform: `translate(-50%, 17px) scale(${scale.toFixed(3)})`,
+                transform: `translate(-50%, 17px) scale(${baseScale.toFixed(3)})`,
                 fontSize: 'clamp(1.45rem, 2.7vw, 2.25rem)',
                 fontWeight: 800,
                 opacity: isActive ? 1 : isPast ? 0.88 : 0.52,
@@ -236,11 +256,19 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
                 color: isActive ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
                 textShadow: isActive ? `0 0 24px ${accent}, 0 2px 14px rgba(0,0,0,0.9)` : '0 2px 12px rgba(0,0,0,0.8)',
                 whiteSpace: 'nowrap',
-                transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, opacity 220ms ease, filter 220ms ease',
+                transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, opacity 220ms ease',
                 willChange: 'transform, opacity',
               }}
             >
-              {w.text}
+              <span
+                className="inline-block"
+                style={{
+                  transform: `scale(${(isActive ? bassBoost : 1).toFixed(4)}) translateZ(0)`,
+                  willChange: isActive ? 'transform' : undefined,
+                }}
+              >
+                {w.text}
+              </span>
             </div>
           );
         })}

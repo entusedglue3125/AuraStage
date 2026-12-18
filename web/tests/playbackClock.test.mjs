@@ -86,3 +86,59 @@ test('PlaybackClock clamps to duration or loops smoothly in demo preview mode', 
   preview.tick(50);
   assert.equal(Math.round(preview.getPositionMs()), 40);
 });
+
+test('PlaybackClock slews moderate positive drift gently and never jumps backwards on negative drift', () => {
+  // Moderate positive drift (+200ms): small initial nudge + smooth slew over ticks
+  const posClock = new PlaybackClock({
+    trackKey: 'Track::Artist',
+    positionMs: 10000,
+    durationMs: 200000,
+    playing: true,
+  });
+  posClock.reconcileRemote({
+    trackKey: 'Track::Artist',
+    positionMs: 10200,
+    durationMs: 200000,
+    playing: true,
+  });
+  const afterPosReconcile = posClock.getPositionMs();
+  assert.ok(afterPosReconcile > 10000 && afterPosReconcile <= 10030, `Expected gentle nudge <= 30ms, got ${afterPosReconcile}`);
+
+  // Simulate 120 frames at 16ms: local advances 1920ms + catches up ~200ms
+  for (let i = 0; i < 120; i++) {
+    posClock.tick(16);
+  }
+  const expectedAfter = 10200 + 120 * 16;
+  assert.ok(
+    Math.abs(posClock.getPositionMs() - expectedAfter) < 2,
+    `Expected smooth convergence to ${expectedAfter}, got ${posClock.getPositionMs()}`,
+  );
+
+  // Moderate negative drift (-200ms): strictly monotonic (never steps backwards) and converges smoothly
+  const negClock = new PlaybackClock({
+    trackKey: 'Track::Artist',
+    positionMs: 20000,
+    durationMs: 200000,
+    playing: true,
+  });
+  const negChanged = negClock.reconcileRemote({
+    trackKey: 'Track::Artist',
+    positionMs: 19800,
+    durationMs: 200000,
+    playing: true,
+  });
+  assert.equal(negChanged, false);
+  assert.equal(negClock.getPositionMs(), 20000);
+
+  let prev = negClock.getPositionMs();
+  for (let i = 0; i < 120; i++) {
+    const cur = negClock.tick(16);
+    assert.ok(cur >= prev, `Clock moved backwards from ${prev} to ${cur}`);
+    prev = cur;
+  }
+  const expectedNegAfter = 19800 + 120 * 16;
+  assert.ok(
+    Math.abs(negClock.getPositionMs() - expectedNegAfter) < 2,
+    `Expected monotonic convergence to ${expectedNegAfter}, got ${negClock.getPositionMs()}`,
+  );
+});

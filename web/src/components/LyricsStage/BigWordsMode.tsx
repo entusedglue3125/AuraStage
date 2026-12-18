@@ -157,11 +157,8 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
   const timeSinceStart = visualTimeMs - activeWord.start_ms;
   const progressInWord = Math.max(0, Math.min(1, timeSinceStart / wordDuration));
 
-  // Gentle spring curve (1.0 -> 1.05 -> 1.0) — never abrupt
-  const springPop =
-    progressInWord < 0.3
-      ? 1.0 + (progressInWord / 0.3) * 0.05
-      : 1.05 - ((progressInWord - 0.3) / 0.7) * 0.05;
+  // Smooth continuous pop curve (1.0 -> ~1.048 -> 1.0) without piecewise kinks
+  const springPop = 1.0 + Math.sin(Math.pow(progressInWord, 0.72) * Math.PI) * 0.048;
 
   const beatScale = springPop + (spectrum.bass || 0) * 0.018;
 
@@ -187,13 +184,14 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
           style={{
             fontSize: 'clamp(4.5rem, 14vw, 13rem)',
             color: palette.text,
-            transform: `scale(${beatScale}) translateZ(0)`,
+            transform: `scale(${beatScale.toFixed(4)}) translateZ(0)`,
+            willChange: 'transform',
             textShadow: `
               0 0 60px ${palette.accent}bb,
               0 0 120px ${palette.accent}44,
               0 2px 50px rgba(0,0,0,0.9)
             `,
-            transition: 'color 180ms ease, text-shadow 180ms ease',
+            transition: 'color 180ms ease',
           }}
         >
           {activeWord.text}
@@ -217,7 +215,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
 
       {/* ── Full Line Subtitle ────────────────────────────────────────── */}
       <div className="absolute bottom-14 text-center max-w-3xl px-6 pointer-events-none">
-        <p className="font-light tracking-[0.08em] uppercase text-sm">
+        <p className="font-semibold tracking-[0.08em] uppercase text-sm">
           {line.words.map((w, idx) => {
             const isCurrent = idx === activeWordIdx;
             const isPast = idx < activeWordIdx;
@@ -231,8 +229,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
                     : isPast
                     ? 'rgba(255,255,255,0.22)'
                     : 'rgba(255,255,255,0.45)',
-                  fontWeight: isCurrent ? 700 : 400,
-                  transition: 'color 120ms ease, text-shadow 120ms ease',
+                  transition: 'color 140ms ease',
                   textShadow: isCurrent ? `0 0 14px ${palette.accent}bb` : 'none',
                 }}
               >

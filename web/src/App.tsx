@@ -353,6 +353,10 @@ export const App: React.FC = () => {
     ipcService.saveSettings(newSettings);
   }, []);
 
+  const handleSeek = useCallback((sec: number) => {
+    ipcService.seek(sec);
+  }, []);
+
   // Auto-reset per-song sync offset whenever active MPRIS track changes (authoritative view only)
   useEffect(() => {
     const isAuthoritativeView = viewMode === 'lyrics' || isRawBrowserFallback;
@@ -571,7 +575,7 @@ export const App: React.FC = () => {
             settings={settings}
             palette={palette}
             spectrum={spectrum}
-            onSeek={sec => ipcService.seek(sec)}
+            onSeek={handleSeek}
             fitToContainer={true}
           />
         </LyricsDragShell>
@@ -774,7 +778,7 @@ export const App: React.FC = () => {
             settings={settings}
             palette={palette}
             spectrum={spectrum}
-            onSeek={sec => ipcService.seek(sec)}
+            onSeek={handleSeek}
           />
 
           {/* 4. UNIFIED NOW PLAYING CHROME (Single Cohesive Widget) */}

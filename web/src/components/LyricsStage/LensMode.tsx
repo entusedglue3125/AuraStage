@@ -72,8 +72,8 @@ export const LensMode: React.FC<LensModeProps> = ({
           const isPast = delta < 0;
 
           let yPx = 0;
-          let scaleX = bulgePop;
-          let scaleY = bulgePop * 1.04;
+          let scaleX = 1.02;
+          let scaleY = 1.02 * 1.04;
           let rotateX = 0;
           let opacity = 1;
           let blurPx = 0;
@@ -100,6 +100,8 @@ export const LensMode: React.FC<LensModeProps> = ({
             zOffset = -16;
           }
 
+          const innerPopScale = isCurrent ? bulgePop / 1.02 : 1;
+
           return (
             <div
               key={`${lineIdx}-w-${idx}`}
@@ -118,11 +120,19 @@ export const LensMode: React.FC<LensModeProps> = ({
                   ? `0 0 38px ${accent}88, 0 8px 34px rgba(0,0,0,0.65)`
                   : '0 4px 18px rgba(0,0,0,0.65)',
                 transition:
-                  'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease-out, filter 250ms ease-out, color 220ms ease',
+                  'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease-out, color 220ms ease',
                 willChange: 'transform, opacity',
               }}
             >
-              {word.text}
+              <span
+                className="inline-block"
+                style={{
+                  transform: `scale(${innerPopScale.toFixed(4)}) translateZ(0)`,
+                  willChange: isCurrent ? 'transform' : undefined,
+                }}
+              >
+                {word.text}
+              </span>
             </div>
           );
         })}

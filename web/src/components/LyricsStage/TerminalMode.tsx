@@ -17,7 +17,7 @@ interface TerminalModeProps {
   spectrum: AudioSpectrum;
 }
 
-export const TerminalMode: React.FC<TerminalModeProps> = ({
+export const TerminalMode: React.FC<TerminalModeProps> = React.memo(({
   lines,
   currentTimeMs,
   track,
@@ -26,6 +26,13 @@ export const TerminalMode: React.FC<TerminalModeProps> = ({
   const activeInfo = useMemo(
     () => resolveActiveLine(lines, currentTimeMs),
     [lines, currentTimeMs]
+  );
+
+  const cleanWords = activeInfo?.cleanWords;
+  const cleanActiveIdx = activeInfo?.cleanActiveIdx ?? 0;
+  const completedWords = useMemo(
+    () => (cleanWords ? cleanWords.slice(0, cleanActiveIdx) : []),
+    [cleanWords, cleanActiveIdx],
   );
 
   const secondary = palette.secondary || '#7DD3FC';
@@ -42,9 +49,8 @@ export const TerminalMode: React.FC<TerminalModeProps> = ({
     );
   }
 
-  const { cleanWords, cleanActiveIdx, wordProgress, lineIdx } = activeInfo;
-  const completedWords = cleanWords.slice(0, cleanActiveIdx);
-  const currentWordText = cleanWords[cleanActiveIdx]?.text || '';
+  const { wordProgress, lineIdx } = activeInfo;
+  const currentWordText = cleanWords![cleanActiveIdx]?.text || '';
 
   // Smooth progressive character typing inside the active word (starts after 1-2 chars so never blank)
   const charCount = Math.max(1, Math.ceil(currentWordText.length * Math.min(1, 0.25 + wordProgress * 0.85)));
@@ -113,4 +119,4 @@ export const TerminalMode: React.FC<TerminalModeProps> = ({
       </div>
     </div>
   );
-};
+});
