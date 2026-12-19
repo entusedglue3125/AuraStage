@@ -28,9 +28,11 @@ import type {
   TrackState,
 } from '../../types/aurastage';
 import { ipcService } from '../../services/ipc';
+import { formatTrackClock } from '../../services/islandModel';
 import { getContrastingInk } from '../../services/typography';
 import { FloatingIsland } from '../Island/FloatingIsland';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
+import { TimelineScrubber } from './TimelineScrubber';
 
 interface NowPlayingWidgetProps {
   track: TrackState;
@@ -93,6 +95,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
   const [awake, setAwake] = useState(true);
   const [hovered, setHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [scrubPosSec, setScrubPosSec] = useState<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -142,7 +145,7 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
 
   const handleStandaloneDrag = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isStandaloneWindow || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('button, input, a, [role="button"]')) return;
+    if ((e.target as HTMLElement).closest('button, input, a, [role="button"], [role="slider"], [data-no-drag="true"]')) return;
 
     dragCleanupRef.current?.();
     const startClientX = e.clientX;
@@ -356,6 +359,25 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
             </div>
           </div>
 
+          <div className="flex items-center gap-2">
+            <span className="text-[9.5px] font-mono tabular-nums text-white/45 w-7 text-right shrink-0">
+              {formatTrackClock(scrubPosSec ?? track.position)}
+            </span>
+            <TimelineScrubber
+              position={track.position}
+              duration={track.duration}
+              accentColor={palette.accent}
+              trackClassName="bg-white/15 group-hover:bg-white/25 transition-colors"
+              onSeek={onSeek}
+              onScrubPreview={setScrubPosSec}
+              reduceMotion={Boolean(settings.reduceMotion)}
+              className="flex-1"
+            />
+            <span className="text-[9.5px] font-mono tabular-nums text-white/45 w-7 shrink-0">
+              {formatTrackClock(track.duration)}
+            </span>
+          </div>
+
           <div className="flex items-center gap-1">
             <button
               onClick={() => onSeekDelta(-15)}
@@ -430,14 +452,15 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
       onMouseDown={isStandaloneWindow ? handleStandaloneDrag : undefined}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`${pillPositionClass} select-none rounded-full ${surfaceClass} transition-[opacity,transform] duration-300 ease-out`}
-      contentClassName="w-full h-full flex items-center gap-3 px-4 py-2"
+      className={`${pillPositionClass} select-none rounded-3xl ${surfaceClass} transition-[opacity,transform] duration-300 ease-out`}
+      contentClassName="w-full h-full flex flex-col gap-1 px-4 py-2"
       style={{
         opacity: visible ? 1 : 0,
         pointerEvents: visible ? 'auto' : 'none',
         transform: pillTransform,
       }}
     >
+      <div className="flex items-center gap-3 w-full">
       {artworkBg ? (
         <div
           className="w-8 h-8 rounded-full bg-cover bg-center border border-white/25 shrink-0"
@@ -557,6 +580,27 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
             <Settings className="w-3.5 h-3.5" />
           </button>
         )}
+      </div>
+      </div>
+
+      {/* Slim interactive timeline scrubber for Pill mode */}
+      <div className="flex items-center gap-2 w-full">
+        <span className="text-[10px] font-mono tabular-nums text-white/45 w-7 text-right shrink-0">
+          {formatTrackClock(scrubPosSec ?? track.position)}
+        </span>
+        <TimelineScrubber
+          position={track.position}
+          duration={track.duration}
+          accentColor={palette.accent}
+          trackClassName="bg-white/15 group-hover:bg-white/25 transition-colors"
+          onSeek={onSeek}
+          onScrubPreview={setScrubPosSec}
+          reduceMotion={Boolean(settings.reduceMotion)}
+          className="flex-1"
+        />
+        <span className="text-[10px] font-mono tabular-nums text-white/45 w-7 shrink-0">
+          {formatTrackClock(track.duration)}
+        </span>
       </div>
     </LiquidGlassSurface>
   );

@@ -162,6 +162,62 @@ pub fn seek_offset_micros(delta_seconds: f64) -> i64 {
     }
 }
 
+/// Convert an absolute seek position in seconds to clamped MPRIS microseconds.
+pub fn position_micros(position_seconds: f64, duration_seconds: f64) -> i64 {
+    if !position_seconds.is_finite() {
+        return 0;
+    }
+    let mut clamped = position_seconds.max(0.0);
+    if duration_seconds.is_finite() && duration_seconds > 0.0 {
+        clamped = clamped.min(duration_seconds);
+    }
+    (clamped * 1_000_000.0).round() as i64
+}
+
+/// Set absolute playback position (in seconds) on the active/preferred MPRIS player.
+///
+/// Uses `org.mpris.MediaPlayer2.Player.SetPosition(track_id, pos_us)` when `mpris:trackid`
+/// is available, and falls back to relative `Seek(target_us - current_us)` if the player
+/// omits `mpris:trackid` or rejects `SetPosition`.
+pub async fn set_position_to(
+    conn: &Connection,
+    position_seconds: f64,
+    preferred_dest: Option<&str>,
+) -> anyhow::Result<()> {
+    if !position_seconds.is_finite() {
+        return Ok(());
+    }
+    if let Some((_name, p)) = pick_active_player(conn, preferred_dest).await? {
+        let metadata = p.metadata().await.unwrap_or_default();
+        let length_us = get_u64_or_i64(&metadata, "mpris:length");
+        let duration_s = if length_us > 0 {
+            (length_us as f64) / 1_000_000.0
+        } else {
+            0.0
+        };
+        let target_us = position_micros(position_seconds, duration_s);
+
+        let mut used_set_position = false;
+        if let Some(track_path) = get_object_path(&metadata, "mpris:trackid") {
+            if let Ok(obj_path) = zbus::zvariant::ObjectPath::try_from(track_path.as_str()) {
+                match p.set_position(&obj_path, target_us).await {
+                    Ok(()) => used_set_position = true,
+                    Err(e) => {
+                        debug!("MPRIS SetPosition failed ({e}); falling back to relative Seek");
+                    }
+                }
+            }
+        }
+
+        if !used_set_position {
+            let current_us = p.position().await.unwrap_or(0).max(0);
+            let delta_us = target_us.saturating_sub(current_us);
+            let _ = p.seek(delta_us).await;
+        }
+    }
+    Ok(())
+}
+
 /// Seek relative offset (in seconds) on the active/preferred MPRIS player.
 pub async fn seek_relative_to(
     conn: &Connection,
@@ -225,6 +281,18 @@ fn get_str(map: &std::collections::HashMap<String, zbus::zvariant::OwnedValue>, 
     })
 }
 
+fn get_object_path(map: &std::collections::HashMap<String, zbus::zvariant::OwnedValue>, key: &str) -> Option<String> {
+    map.get(key).and_then(|v| {
+        if let Ok(p) = v.downcast_ref::<zbus::zvariant::ObjectPath<'_>>() {
+            return Some(p.as_str().to_string());
+        }
+        if let Ok(s) = v.downcast_ref::<&str>() {
+            return Some(s.to_string());
+        }
+        None
+    })
+}
+
 fn get_str_list(map: &std::collections::HashMap<String, zbus::zvariant::OwnedValue>, key: &str) -> Vec<String> {
     map.get(key)
         .and_then(|v| {
@@ -275,5 +343,11 @@ mod tests {
         assert_eq!(seek_offset_micros(15.0), 15_000_000);
         assert_eq!(seek_offset_micros(-15.0), -15_000_000);
         assert_eq!(seek_offset_micros(f64::INFINITY), 0);
+
+        assert_eq!(position_micros(-5.0, 180.0), 0);
+        assert_eq!(position_micros(90.5, 180.0), 90_500_000);
+        assert_eq!(position_micros(250.0, 180.0), 180_000_000);
+        assert_eq!(position_micros(42.0, 0.0), 42_000_000);
+        assert_eq!(position_micros(f64::NAN, 180.0), 0);
     }
 }

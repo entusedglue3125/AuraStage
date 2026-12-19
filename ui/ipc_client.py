@@ -252,6 +252,35 @@ class AuraStageIpcClient:
         except Exception:
             return False
 
+    def set_position(self, position_seconds: float) -> bool:
+        """Seek player to an absolute playback position in seconds."""
+        import math
+        try:
+            pos = float(position_seconds)
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(pos):
+            return False
+        target = max(0.0, pos)
+        resp = self.send_request("set_position", target)
+        if resp.get("status") == "ok":
+            return True
+        if self.is_windows:
+            return False
+        # Fallback for older daemons: compute relative delta against current reported position
+        state = self.get_state()
+        current_pos = 0.0
+        if state and isinstance(state.get("track"), dict):
+            try:
+                dur = float(state["track"].get("duration") or 0.0)
+                if dur > 0.0:
+                    target = min(target, dur)
+                current_pos = max(0.0, float(state["track"].get("position") or 0.0))
+            except (TypeError, ValueError):
+                current_pos = 0.0
+        delta_us = int(round((target - current_pos) * 1_000_000))
+        return self.seek(delta_us)
+
     def seek_delta(self, delta_seconds: float) -> bool:
         """Seek player by relative delta in seconds."""
         import math

@@ -52,6 +52,7 @@ pub enum IpcRequest {
     SaveSettings(AuraStageSettings),
     PlayerAction(String), // "play_pause", "next", "previous"
     SeekDelta(f64),
+    SetPosition(f64),
     SetVolume(f64),
     GetDiagnostics,
     PlaySound { key_type: String }, // "down", "up"
@@ -593,6 +594,19 @@ where
             #[cfg(not(unix))]
             let _ = aura_mpris::seek_relative_to(delta_seconds, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"seek_delta": delta_seconds, "status": "dispatched"}))
+        }
+        IpcRequest::SetPosition(position_seconds) => {
+            let preferred = ctx
+                .state_rx
+                .borrow()
+                .track
+                .as_ref()
+                .map(|t| t.source.clone());
+            #[cfg(unix)]
+            let _ = aura_mpris::set_position_to(&ctx.mpris_conn, position_seconds, preferred.as_deref()).await;
+            #[cfg(not(unix))]
+            let _ = aura_mpris::set_position_to(position_seconds, preferred.as_deref()).await;
+            IpcResponse::Ok(serde_json::json!({"set_position": position_seconds, "status": "dispatched"}))
         }
         IpcRequest::SetVolume(volume) => {
             let preferred = ctx

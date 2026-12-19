@@ -130,6 +130,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const demoRafRef = useRef<number | null>(null);
   const demoLastTsRef = useRef<number>(performance.now());
+  const demoFreeLoopRef = useRef<boolean>(false);
   const barRef = useRef<HTMLDivElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const syncTimerRef = useRef<number | null>(null);
@@ -163,7 +164,8 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     const tick = (now: number) => {
       const dt = Math.min(0.08, Math.max(0, (now - demoLastTsRef.current) / 1000));
       demoLastTsRef.current = now;
-      setDemoPosSec(prev => (prev + dt) % 16.2);
+      const loopLimit = demoFreeLoopRef.current ? DEMO_TRACK.duration : 16.2;
+      setDemoPosSec(prev => (prev + dt) % loopLimit);
       demoRafRef.current = window.requestAnimationFrame(tick);
     };
     demoRafRef.current = window.requestAnimationFrame(tick);
@@ -927,12 +929,38 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
             contained={true}
             onUpdateSettings={next => commitSettings(next)}
             onPlayPause={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
-            onNext={() => (usingDemo ? setDemoPosSec(0) : ipcService.nextTrack())}
-            onPrevious={() => (usingDemo ? setDemoPosSec(0) : ipcService.previousTrack())}
-            onSeek={sec => (usingDemo ? setDemoPosSec(sec) : ipcService.seek(sec))}
+            onNext={() => {
+              if (usingDemo) {
+                demoFreeLoopRef.current = false;
+                setDemoPosSec(0);
+              } else {
+                ipcService.nextTrack();
+              }
+            }}
+            onPrevious={() => {
+              if (usingDemo) {
+                demoFreeLoopRef.current = false;
+                setDemoPosSec(0);
+              } else {
+                ipcService.previousTrack();
+              }
+            }}
+            onSeek={sec => {
+              if (usingDemo) {
+                const clamped = Math.max(0, Math.min(DEMO_TRACK.duration, sec));
+                if (clamped >= 16.2) demoFreeLoopRef.current = true;
+                setDemoPosSec(clamped);
+              } else {
+                ipcService.seek(sec);
+              }
+            }}
             onSeekDelta={delta => {
               if (usingDemo) {
-                setDemoPosSec(p => Math.max(0, Math.min(previewTrack.duration, p + delta)));
+                setDemoPosSec(p => {
+                  const next = Math.max(0, Math.min(previewTrack.duration, p + delta));
+                  if (next >= 16.2) demoFreeLoopRef.current = true;
+                  return next;
+                });
               } else {
                 ipcService.seekDelta(delta);
               }
@@ -949,8 +977,13 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
               palette={previewPalette}
               spectrum={previewSpectrum}
               onSeek={sec => {
-                if (usingDemo) setDemoPosSec(sec);
-                else ipcService.seek(sec);
+                if (usingDemo) {
+                  const clamped = Math.max(0, Math.min(DEMO_TRACK.duration, sec));
+                  if (clamped >= 16.2) demoFreeLoopRef.current = true;
+                  setDemoPosSec(clamped);
+                } else {
+                  ipcService.seek(sec);
+                }
               }}
             />
 
@@ -976,12 +1009,38 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
               onCollapse={() => setIslandPreviewExpanded(false)}
               onOpenSettings={() => setOpenPopover('screen')}
               onPlayPause={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
-              onNext={() => (usingDemo ? setDemoPosSec(0) : ipcService.nextTrack())}
-              onPrevious={() => (usingDemo ? setDemoPosSec(0) : ipcService.previousTrack())}
-              onSeek={sec => (usingDemo ? setDemoPosSec(sec) : ipcService.seek(sec))}
+              onNext={() => {
+                if (usingDemo) {
+                  demoFreeLoopRef.current = false;
+                  setDemoPosSec(0);
+                } else {
+                  ipcService.nextTrack();
+                }
+              }}
+              onPrevious={() => {
+                if (usingDemo) {
+                  demoFreeLoopRef.current = false;
+                  setDemoPosSec(0);
+                } else {
+                  ipcService.previousTrack();
+                }
+              }}
+              onSeek={sec => {
+                if (usingDemo) {
+                  const clamped = Math.max(0, Math.min(DEMO_TRACK.duration, sec));
+                  if (clamped >= 16.2) demoFreeLoopRef.current = true;
+                  setDemoPosSec(clamped);
+                } else {
+                  ipcService.seek(sec);
+                }
+              }}
               onSeekDelta={delta => {
                 if (usingDemo) {
-                  setDemoPosSec(p => Math.max(0, Math.min(previewTrack.duration, p + delta)));
+                  setDemoPosSec(p => {
+                    const next = Math.max(0, Math.min(previewTrack.duration, p + delta));
+                    if (next >= 16.2) demoFreeLoopRef.current = true;
+                    return next;
+                  });
                 } else {
                   ipcService.seekDelta(delta);
                 }

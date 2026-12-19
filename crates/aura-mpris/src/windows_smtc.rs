@@ -512,6 +512,30 @@ pub async fn send_player_action_to(action: &str, preferred_app: Option<&str>) ->
     Ok(())
 }
 
+pub async fn set_position_to(position_seconds: f64, preferred_app: Option<&str>) -> anyhow::Result<()> {
+    if !position_seconds.is_finite() {
+        return Ok(());
+    }
+    let pref = preferred_app.map(|s| s.to_string());
+    let _ = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        let mgr = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.get()?;
+        if let Some(session) = pick_session(&mgr, pref.as_deref()) {
+            let mut target_ticks = (position_seconds.max(0.0) * 10_000_000.0).round() as i64;
+            if let Ok(tl) = session.GetTimelineProperties() {
+                if let Ok(end) = tl.EndTime() {
+                    if end.Duration > 0 {
+                        target_ticks = target_ticks.min(end.Duration);
+                    }
+                }
+            }
+            let _ = session.TryChangePlaybackPositionAsync(target_ticks)?.get();
+        }
+        Ok(())
+    })
+    .await;
+    Ok(())
+}
+
 pub async fn seek_relative_to(delta_seconds: f64, preferred_app: Option<&str>) -> anyhow::Result<()> {
     let pref = preferred_app.map(|s| s.to_string());
     let _ = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {

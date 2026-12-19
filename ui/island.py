@@ -736,8 +736,8 @@ class IslandHUDWindow(QWidget):
         self._is_seeking = False
         if self.track_duration > 0:
             target_pos = (self.slider.value() / 100.0) * self.track_duration
-            delta_us = int((target_pos - self.track_position) * 1_000_000)
-            self.ipc.seek(delta_us)
+            self.track_position = target_pos
+            self.ipc.set_position(target_pos)
 
     def show_weather_page(self):
         self.current_page = "weather"

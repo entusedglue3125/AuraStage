@@ -2784,7 +2784,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     ipc.player_action(action)
                 elif action == "seek" and payload is not None:
                     ipc = AuraStageIpcClient()
-                    ipc.seek(int(float(payload) * 1_000_000))
+                    ipc.set_position(float(payload))
                 elif action == "seek_delta" and payload is not None:
                     ipc = AuraStageIpcClient()
                     ipc.seek_delta(float(payload))

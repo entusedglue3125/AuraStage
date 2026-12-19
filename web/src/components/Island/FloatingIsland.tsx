@@ -56,6 +56,7 @@ import type {
   TrackState,
 } from '../../types/aurastage';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
+import { TimelineScrubber } from '../Chrome/TimelineScrubber';
 
 interface FloatingIslandProps {
   track: TrackState;
@@ -151,6 +152,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
   const [isDesktopMode, setIsDesktopMode] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [scrubPosSec, setScrubPosSec] = useState<number | null>(null);
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const hoverOpenTimerRef = useRef<number | null>(null);
@@ -390,7 +392,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
       return;
     }
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('button, input, a, [role="button"], [data-no-drag="true"]')) return;
+    if ((e.target as HTMLElement).closest('button, input, a, [role="button"], [role="slider"], [data-no-drag="true"]')) return;
 
     dragCleanupRef.current?.();
     const startClientX = e.clientX;
@@ -913,29 +915,18 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                 </div>
 
                 {/* Seekbar */}
-                <div className="space-y-1">
-                  <div
-                    role="slider"
-                    aria-label="Track progress"
-                    aria-valuemin={0}
-                    aria-valuemax={Math.round(track.duration || 0)}
-                    aria-valuenow={Math.round(track.position || 0)}
-                    tabIndex={0}
-                    className="relative h-2 w-full bg-white/10 hover:bg-white/20 rounded-full cursor-pointer overflow-hidden transition-colors"
-                    onClick={e => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const clickX = e.clientX - rect.left;
-                      const pct = Math.max(0, Math.min(1, clickX / rect.width));
-                      onSeek(pct * track.duration);
-                    }}
-                  >
-                    <div
-                      className="absolute top-0 left-0 h-full rounded-full transition-all duration-75"
-                      style={{ width: `${progressPercent}%`, backgroundColor: palette.accent }}
-                    />
-                  </div>
+                <div className="space-y-0.5">
+                  <TimelineScrubber
+                    position={track.position}
+                    duration={track.duration}
+                    accentColor={palette.accent}
+                    trackClassName="bg-white/12 group-hover:bg-white/20 transition-colors"
+                    onSeek={onSeek}
+                    onScrubPreview={setScrubPosSec}
+                    reduceMotion={reduceMotion}
+                  />
                   <div className="flex justify-between text-[10px] text-white/45 font-mono tabular-nums">
-                    <span>{formatTrackClock(track.position)}</span>
+                    <span>{formatTrackClock(scrubPosSec ?? track.position)}</span>
                     <span>{formatTrackClock(track.duration)}</span>
                   </div>
                 </div>

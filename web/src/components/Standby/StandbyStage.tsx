@@ -36,6 +36,7 @@ import type {
 import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
 import { getContrastingInk, resolveFontStack, resolveKineticColors } from '../../services/typography';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
+import { TimelineScrubber } from '../Chrome/TimelineScrubber';
 
 export interface StandbyStageProps {
   track: TrackState;
@@ -236,7 +237,7 @@ export const StandbyStage: React.FC<StandbyStageProps> = ({
   const discAngle = (Math.max(0, track.position) * 96) % 360;
   const duration = Math.max(0, Number(track.duration) || 0);
   const position = Math.max(0, Math.min(duration || track.position, Number(track.position) || 0));
-  const progressPct = duration > 0 ? Math.max(0, Math.min(100, (position / duration) * 100)) : 0;
+  const [scrubPosSec, setScrubPosSec] = useState<number | null>(null);
   const volume = typeof track.volume === 'number' ? track.volume : 1.0;
 
   // Synchronized lyrics state for `split` layout
@@ -849,34 +850,18 @@ export const StandbyStage: React.FC<StandbyStageProps> = ({
           {/* Scrubber Bar */}
           <div className="flex items-center gap-3">
             <span className="text-[11px] font-mono tabular-nums w-9 text-right" style={{ color: mutedInk }}>
-              {formatTime(position)}
+              {formatTime(scrubPosSec ?? position)}
             </span>
-            <div
-              role="slider"
-              aria-label="Track progress"
-              aria-valuemin={0}
-              aria-valuemax={Math.round(duration)}
-              aria-valuenow={Math.round(position)}
-              tabIndex={0}
-              onClick={e => {
-                if (duration <= 0) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                onSeek(pct * duration);
-              }}
-              className={`relative flex-1 h-1.5 rounded-full cursor-pointer overflow-hidden ${
-                isLightBg ? 'bg-black/15' : 'bg-white/15'
-              }`}
-            >
-              <div
-                className="absolute top-0 left-0 h-full rounded-full"
-                style={{
-                  width: `${progressPct}%`,
-                  backgroundColor: palette.accent,
-                  transition: 'width 120ms linear',
-                }}
-              />
-            </div>
+            <TimelineScrubber
+              position={position}
+              duration={duration}
+              accentColor={palette.accent}
+              trackClassName={isLightBg ? 'bg-black/15 group-hover:bg-black/25 transition-colors' : 'bg-white/15 group-hover:bg-white/25 transition-colors'}
+              onSeek={onSeek}
+              onScrubPreview={setScrubPosSec}
+              reduceMotion={Boolean(settings.reduceMotion)}
+              className="flex-1"
+            />
             <span className="text-[11px] font-mono tabular-nums w-9" style={{ color: mutedInk }}>
               {formatTime(duration)}
             </span>

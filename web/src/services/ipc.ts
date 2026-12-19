@@ -88,6 +88,9 @@ class AuraStageIPCService {
   private lastVolumeDragTs = 0;
   private lastVolumeSentTs = 0;
   private volumeTimerId: number | null = null;
+  private lastLocalSeekTs = 0;
+  private lastLocalSeekTargetMs = 0;
+  private lastLocalSeekTrackKey = '';
 
   private readonly viewParam =
     typeof window !== 'undefined'
@@ -263,13 +266,42 @@ class AuraStageIPCService {
 
           // Monotonic VSync clock reconciliation:
           // Ignores D-Bus jitter <= 80ms, soft-slews > 80ms, snaps immediately on seek/track change/pause.
-          this.playbackClock.setLoop(false);
-          const posAdjusted = this.playbackClock.reconcileRemote({
-            trackKey: `${nextTitle}::${nextArtist}`,
-            positionMs: remotePosMs,
-            durationMs: nextDuration * 1000,
-            playing: remotePlaying,
-          });
+          // Holds a short grace window after a local seek so stale in-flight polls don't snap back.
+          const incomingTrackKey = `${nextTitle}::${nextArtist}`;
+          const prevTrackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
+          const trackSwitched = prevTrackKey !== '' && incomingTrackKey !== prevTrackKey;
+          if (trackSwitched || (this.lastLocalSeekTrackKey && incomingTrackKey !== this.lastLocalSeekTrackKey)) {
+            this.lastLocalSeekTs = 0;
+          }
+          const inSeekGrace =
+            this.lastLocalSeekTs > 0 &&
+            Date.now() - this.lastLocalSeekTs < 1200 &&
+            incomingTrackKey === this.lastLocalSeekTrackKey;
+          let posAdjusted = false;
+          if (inSeekGrace) {
+            if (Math.abs(remotePosMs - this.lastLocalSeekTargetMs) <= 1500) {
+              // Player confirmed the seek — clear grace and resume normal reconciliation
+              this.lastLocalSeekTs = 0;
+              this.playbackClock.setLoop(false);
+              posAdjusted = this.playbackClock.reconcileRemote({
+                trackKey: incomingTrackKey,
+                positionMs: remotePosMs,
+                durationMs: nextDuration * 1000,
+                playing: remotePlaying,
+              });
+            } else {
+              // Stale pre-seek position from player/daemon — keep local seek position
+              this.playbackClock.setPlaying(remotePlaying);
+            }
+          } else {
+            this.playbackClock.setLoop(false);
+            posAdjusted = this.playbackClock.reconcileRemote({
+              trackKey: incomingTrackKey,
+              positionMs: remotePosMs,
+              durationMs: nextDuration * 1000,
+              playing: remotePlaying,
+            });
+          }
           this.currentTrack.position = this.playbackClock.getPositionMs() / 1000;
 
           if (metaChanged || posAdjusted) {
@@ -632,7 +664,15 @@ class AuraStageIPCService {
   }
 
   public seek(positionSeconds: number): void {
-    const clamped = Math.max(0, Math.min(positionSeconds, this.currentTrack.duration));
+    const raw = Number(positionSeconds);
+    if (!Number.isFinite(raw)) return;
+    const clamped =
+      this.currentTrack.duration > 0
+        ? Math.max(0, Math.min(raw, this.currentTrack.duration))
+        : Math.max(0, raw);
+    this.lastLocalSeekTs = Date.now();
+    this.lastLocalSeekTargetMs = clamped * 1000;
+    this.lastLocalSeekTrackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
     this.playbackClock.seek(clamped * 1000);
     this.currentTrack.position = clamped;
     this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
@@ -649,6 +689,9 @@ class AuraStageIPCService {
       deltaSeconds,
       this.currentTrack.duration,
     );
+    this.lastLocalSeekTs = Date.now();
+    this.lastLocalSeekTargetMs = target * 1000;
+    this.lastLocalSeekTrackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
     this.playbackClock.seek(target * 1000);
     this.currentTrack.position = target;
     this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
