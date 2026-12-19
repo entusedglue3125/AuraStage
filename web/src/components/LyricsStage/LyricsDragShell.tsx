@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Maximize2, Move } from 'lucide-react';
 import { ipcService, type LyricsPresetSize, type LyricsResizeEdge } from '../../services/ipc';
+import { getContrastingInk } from '../../services/typography';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
 
 interface LyricsDragShellProps {
@@ -257,9 +258,10 @@ export const LyricsDragShell: React.FC<LyricsDragShellProps> = ({
           <button
             type="button"
             onClick={onDone}
-            className="ml-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-white transition-transform active:scale-95 flex items-center gap-1 shrink-0"
+            className="ml-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-transform active:scale-95 flex items-center gap-1 shrink-0"
             style={{
               backgroundColor: accentColor,
+              color: getContrastingInk(accentColor),
               boxShadow: `0 2px 12px ${accentColor}55`,
             }}
             title="Lock lyrics position and click through to apps behind"

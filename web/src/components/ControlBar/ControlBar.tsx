@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { motionSync } from '../../services/motionSync';
 import { ipcService } from '../../services/ipc';
-import { CURATED_FONTS, clampTextScalePct } from '../../services/typography';
+import { CURATED_FONTS, clampTextScalePct, getContrastingInk } from '../../services/typography';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
 import {
   BackgroundMode,
@@ -77,6 +77,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onUpdateSettingsRef.current = onUpdateSettings;
   const onExitedRef = useRef(onExited);
   onExitedRef.current = onExited;
+  const accentInk = getContrastingInk(palette.accent);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1085,8 +1086,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                 <button
                   type="button"
                   onClick={() => ipcService.installUpdate().then(st => { if (st) setUpdateState(st); })}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white"
-                  style={{ backgroundColor: palette.accent }}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold"
+                  style={{ backgroundColor: palette.accent, color: accentInk }}
                 >
                   Install & Restart
                 </button>
@@ -1094,8 +1095,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                 <button
                   type="button"
                   onClick={() => ipcService.downloadUpdate().then(st => { if (st) setUpdateState(st); })}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white"
-                  style={{ backgroundColor: palette.accent }}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold"
+                  style={{ backgroundColor: palette.accent, color: accentInk }}
                 >
                   Download
                 </button>
@@ -1135,8 +1136,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             </button>
             <button
               onClick={handleRequestClose}
-              className="px-4 py-1.5 rounded-xl text-xs font-bold text-white shadow flex items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-              style={{ backgroundColor: palette.accent }}
+              className="px-4 py-1.5 rounded-xl text-xs font-bold shadow flex items-center gap-1 transition-transform hover:scale-105 active:scale-95"
+              style={{ backgroundColor: palette.accent, color: accentInk }}
             >
               Done
             </button>

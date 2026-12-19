@@ -62,7 +62,7 @@ import {
   togglePinnedStyle,
   type DiagnosticInput,
 } from '../../services/syncDiagnostics';
-import { CURATED_FONTS, clampTextScalePct } from '../../services/typography';
+import { CURATED_FONTS, clampTextScalePct, getContrastingInk } from '../../services/typography';
 import { motionSync } from '../../services/motionSync';
 import { AlbumCoverBg } from '../Backgrounds/AlbumCoverBg';
 import { AuraShader } from '../Backgrounds/AuraShader';
@@ -1004,8 +1004,8 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                 >
                   <button
                     onClick={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-white"
-                    style={{ backgroundColor: previewPalette.accent }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center"
+                    style={{ backgroundColor: previewPalette.accent, color: getContrastingInk(previewPalette.accent) }}
                     title="Play/Pause Preview"
                   >
                     {previewTrack.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}

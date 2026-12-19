@@ -34,7 +34,7 @@ import type {
   TrackState,
 } from '../../types/aurastage';
 import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
-import { resolveFontStack, resolveKineticColors } from '../../services/typography';
+import { getContrastingInk, resolveFontStack, resolveKineticColors } from '../../services/typography';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
 
 export interface StandbyStageProps {
@@ -938,9 +938,10 @@ export const StandbyStage: React.FC<StandbyStageProps> = ({
                 onClick={onPlayPause}
                 title={track.playing ? 'Pause' : 'Play'}
                 aria-label={track.playing ? 'Pause' : 'Play'}
-                className="w-10 h-10 rounded-full flex items-center justify-center text-white shadow-lg transition-transform hover:scale-105 active:scale-95"
+                className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-105 active:scale-95"
                 style={{
                   backgroundColor: palette.accent,
+                  color: getContrastingInk(palette.accent),
                   boxShadow: '0 6px 18px rgba(0,0,0,0.45)',
                 }}
               >

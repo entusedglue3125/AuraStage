@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { UpdateInstallMode, UpdateState } from '../../types/aurastage';
+import { getContrastingInk } from '../../services/typography';
 
 interface UpdatePanelProps {
   updateState: UpdateState | null;
@@ -54,6 +55,7 @@ export const UpdatePanel: React.FC<UpdatePanelProps> = ({
     : 'Desktop';
   const isBusy = status === 'checking' || status === 'downloading' || status === 'installing';
   const pct = Math.max(0, Math.min(100, Number(updateState?.progressPct || 0)));
+  const accentInk = getContrastingInk(accentColor);
 
   return (
     <div className="space-y-3">
@@ -169,8 +171,8 @@ export const UpdatePanel: React.FC<UpdatePanelProps> = ({
           <button
             type="button"
             onClick={onDownload}
-            className="flex-1 py-1.5 px-3 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-1.5 transition-transform duration-150 ease-out hover:scale-[1.02] active:scale-[0.98]"
-            style={{ backgroundColor: accentColor }}
+            className="flex-1 py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-transform duration-150 ease-out hover:scale-[1.02] active:scale-[0.98]"
+            style={{ backgroundColor: accentColor, color: accentInk }}
           >
             <Download className="w-3.5 h-3.5" />
             <span>Download Update</span>
@@ -181,8 +183,8 @@ export const UpdatePanel: React.FC<UpdatePanelProps> = ({
           <button
             type="button"
             onClick={onInstall}
-            className="flex-1 py-1.5 px-3 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-1.5 transition-transform duration-150 ease-out hover:scale-[1.02] active:scale-[0.98]"
-            style={{ backgroundColor: accentColor }}
+            className="flex-1 py-1.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-transform duration-150 ease-out hover:scale-[1.02] active:scale-[0.98]"
+            style={{ backgroundColor: accentColor, color: accentInk }}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Install & Restart</span>

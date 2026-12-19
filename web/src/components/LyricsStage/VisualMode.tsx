@@ -48,6 +48,7 @@ import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurasta
 import { resolveActiveLine } from '../../services/lyricMatch';
 import { useMorphingPillRef } from '../../services/motionRuntime';
 import { computeWordTransitionTargets, type RectBounds } from '../../services/springEngine';
+import { getContrastingInk } from '../../services/typography';
 
 interface VisualModeProps {
   lines: LyricLine[];
@@ -171,6 +172,7 @@ export const VisualMode: React.FC<VisualModeProps> = ({
     wordProgress: 0,
   };
   const accent = palette.accent || '#FF6B2B';
+  const activeInk = getContrastingInk(accent);
   const secondary = palette.secondary || '#FFD0B0';
   const activeTargets = computeWordTransitionTargets('active', wordProgress, 0);
   const popScale = activeTargets.scale + (spectrum.bass || 0) * 0.015;
@@ -262,7 +264,7 @@ export const VisualMode: React.FC<VisualModeProps> = ({
                   className="inline-block font-extrabold tracking-[-0.03em] leading-[1.02] px-5 py-1.5"
                   style={{
                     fontSize: 'clamp(3.0rem, 6.8vw, 5.8rem)',
-                    color: isCurrent ? '#FFFFFF' : isFuture ? 'rgba(255,255,255,0.68)' : secondary,
+                    color: isCurrent ? activeInk : isFuture ? 'rgba(255,255,255,0.68)' : secondary,
                     textShadow: isCurrent ? 'none' : '0 4px 20px rgba(0,0,0,0.6)',
                     transition: 'color 200ms ease-out',
                   }}

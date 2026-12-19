@@ -141,20 +141,29 @@ export function resolveKineticColors(input: KineticColorResolutionInput): ColorP
   };
 }
 
+function linearizeSrgbChannel(channel: number): number {
+  return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+}
+
 export function getHexLuminance(hex: string): number {
   const clean = (hex || '').trim().replace('#', '');
-  const full = clean.length === 3
-    ? clean.split('').map(c => c + c).join('')
-    : clean.length === 6
-    ? clean
-    : 'FFFFFF';
+  const full =
+    clean.length === 3 || clean.length === 4
+      ? clean.slice(0, 3).split('').map(c => c + c).join('')
+      : clean.length === 6 || clean.length === 8
+      ? clean.slice(0, 6)
+      : 'FFFFFF';
   const r = parseInt(full.slice(0, 2), 16) / 255;
   const g = parseInt(full.slice(2, 4), 16) / 255;
   const b = parseInt(full.slice(4, 6), 16) / 255;
   if ([r, g, b].some(Number.isNaN)) return 1;
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return (
+    0.2126 * linearizeSrgbChannel(r) +
+    0.7152 * linearizeSrgbChannel(g) +
+    0.0722 * linearizeSrgbChannel(b)
+  );
 }
 
 export function getContrastingInk(bgHex: string): '#08101A' | '#FFFFFF' {
-  return getHexLuminance(bgHex) > 0.44 ? '#08101A' : '#FFFFFF';
+  return getHexLuminance(bgHex) > 0.42 ? '#08101A' : '#FFFFFF';
 }

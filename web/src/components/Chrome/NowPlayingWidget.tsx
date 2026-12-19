@@ -28,6 +28,7 @@ import type {
   TrackState,
 } from '../../types/aurastage';
 import { ipcService } from '../../services/ipc';
+import { getContrastingInk } from '../../services/typography';
 import { FloatingIsland } from '../Island/FloatingIsland';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
 
@@ -373,8 +374,8 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
             <button
               onClick={onPlayPause}
               title={track.playing ? 'Pause' : 'Play'}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-white shadow transition-transform hover:scale-105 active:scale-95"
-              style={{ backgroundColor: palette.accent }}
+              className="w-7 h-7 rounded-full flex items-center justify-center shadow transition-transform hover:scale-105 active:scale-95"
+              style={{ backgroundColor: palette.accent, color: getContrastingInk(palette.accent) }}
             >
               {track.playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
             </button>
@@ -477,8 +478,8 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
         <button
           onClick={onPlayPause}
           title={track.playing ? 'Pause' : 'Play'}
-          className="w-8 h-8 rounded-full flex items-center justify-center text-white shadow-md transition-transform hover:scale-105 active:scale-95"
-          style={{ backgroundColor: palette.accent }}
+          className="w-8 h-8 rounded-full flex items-center justify-center shadow-md transition-transform hover:scale-105 active:scale-95"
+          style={{ backgroundColor: palette.accent, color: getContrastingInk(palette.accent) }}
         >
           {track.playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
         </button>

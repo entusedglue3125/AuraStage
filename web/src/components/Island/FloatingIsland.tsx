@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { getBridgeOrigin, ipcService } from '../../services/ipc';
+import { getContrastingInk } from '../../services/typography';
 import {
   ISLAND_STYLE_LABELS,
   ISLE_HOVER_OPEN_DELAY_MS,
@@ -174,6 +175,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   const trackKey = buildIslandTrackKey(track.title, track.artist);
   const prevTrackKeyRef = useRef(trackKey);
   const isIdleTrack = !track.playing && (!track.title || track.title === 'Verse' || track.title === 'AuraStage');
+  const accentInk = getContrastingInk(palette.accent);
 
   // Update Isle clock once per minute boundary
   useEffect(() => {
@@ -751,8 +753,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span
-                      className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-[1px] rounded-full text-white"
-                      style={{ backgroundColor: `${palette.accent}cc` }}
+                      className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-[1px] rounded-full"
+                      style={{ backgroundColor: `${palette.accent}cc`, color: accentInk }}
                     >
                       Now Playing
                     </span>
@@ -963,9 +965,10 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                     <button
                       type="button"
                       onClick={onPlayPause}
-                      className="w-10 h-10 rounded-full flex items-center justify-center text-white shadow-lg transition-transform hover:scale-105 active:scale-95"
+                      className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-105 active:scale-95"
                       style={{
                         backgroundColor: palette.accent,
+                        color: accentInk,
                         boxShadow: `0 0 18px ${palette.accent}55`,
                       }}
                       title={track.playing ? 'Pause' : 'Play'}

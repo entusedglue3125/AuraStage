@@ -92,3 +92,18 @@ test('computeScrubTargetSeconds and clampVolumeLevel enforce transport bounds', 
   assert.equal(getContrastingInk('#F4F7FB'), '#08101A');
   assert.equal(getContrastingInk('#111827'), '#FFFFFF');
 });
+
+test('getContrastingInk keeps buttons legible on monochrome, neon, alpha-hex, and warm accents', () => {
+  // Light presets and alpha-hex variants require dark ink
+  assert.equal(getContrastingInk('#F4F4F5'), '#08101A');
+  assert.equal(getContrastingInk('#F4F4F5cc'), '#08101A');
+  assert.equal(getContrastingInk('#FFFFFF'), '#08101A');
+  assert.equal(getContrastingInk('#22EEFF'), '#08101A');
+  assert.equal(getContrastingInk('#FFD43B'), '#08101A');
+
+  // Saturated warm/dark presets keep crisp white ink
+  assert.equal(getContrastingInk('#FF5500'), '#FFFFFF');
+  assert.equal(getContrastingInk('#FF6B2B'), '#FFFFFF');
+  assert.equal(getContrastingInk('#FF5484'), '#FFFFFF');
+  assert.equal(getContrastingInk('#0A84FF'), '#FFFFFF');
+});
