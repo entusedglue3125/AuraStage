@@ -2,6 +2,7 @@ import React from "react";
 import { Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { evolvePath } from "@remotion/paths";
 import { HairlineIris, MatteSurfaceCard } from "../components/MotionPrimitives";
+import { VerseNotch } from "../components/VerseNotch";
 import { useVerseAudio } from "../components/AudioEngine";
 import { FONT_DISPLAY, FONT_MONO, PALETTE } from "../theme";
 
@@ -80,7 +81,7 @@ const DOCK_TILES: DockTile[] = [
 ];
 
 export const Scene2Beat1: React.FC<{ headline?: string }> = ({ headline = "Feel live" }) => {
-  const frame = useCurrentFrame(); // 0..228 (3.40s..7.20s abs)
+  const frame = useCurrentFrame(); // 0..270 (3.40s..7.90s abs)
   const { fps } = useVideoConfig();
   const audio = useVerseAudio(frame + 204);
 
@@ -91,39 +92,56 @@ export const Scene2Beat1: React.FC<{ headline?: string }> = ({ headline = "Feel 
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const pushSpring = spring({ frame: Math.max(0, frame - 34), fps, config: { damping: 18, stiffness: 250, mass: 0.7 } });
+  const pushSpring = spring({ frame: Math.max(0, frame - 32), fps, config: { damping: 18, stiffness: 250, mass: 0.7 } });
   const offsetA = interpolate(pushSpring, [0, 1], [82, 0]);
-  const enterB = interpolate(frame, [35, 50], [0, 1], {
+  const enterB = interpolate(frame, [33, 48], [0, 1], {
     easing: Easing.bezier(0.16, 1, 0.3, 1),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
   // Thin warm-amber underline draws smoothly under accent word
-  const underlineProg = interpolate(frame, [36, 56], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const underlineProg = interpolate(frame, [34, 54], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const underlineEvolve = evolvePath(underlineProg, "M 0 3 L 180 3");
 
-  // Hero UI Card in matte graphite bezel (island_expanded carries the warm color)
-  const heroSpring = spring({ frame: Math.max(0, frame - 64), fps, config: { damping: 18, stiffness: 210, mass: 0.78 } });
-  const heroOut = interpolate(frame, [130, 138], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  // Desktop Top-Bezel Notch 3D Pop-up Stage (frames 56..196)
+  // Phase 1: compact notch -> Phase 2: 3D peek alert pop -> Phase 3: expanded notch HUD
+  const notchEnter = spring({ frame: Math.max(0, frame - 56), fps, config: { damping: 16, stiffness: 220, mass: 0.76 } });
+  const peekSwing = spring({ frame: Math.max(0, frame - 92), fps, config: { damping: 17, stiffness: 210, mass: 0.8 } });
+  const expandSwing = spring({ frame: Math.max(0, frame - 132), fps, config: { damping: 18, stiffness: 195, mass: 0.82 } });
+  const notchExit = interpolate(frame, [186, 196], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
 
-  const headY = interpolate(heroSpring, [0, 1], [0, -252]);
-  const headScale = interpolate(heroSpring, [0, 1], [1, 0.84]);
-  const headOpacity =
-    interpolate(frame, [0, 5], [0, 1], { extrapolateRight: "clamp" }) * heroOut;
+  const headY = interpolate(notchEnter, [0, 1], [0, -398]);
+  const headScale = interpolate(notchEnter, [0, 1], [1, 0.56]);
+  const headOpacity = interpolate(frame, [0, 5], [0, 1], { extrapolateRight: "clamp" }) * notchExit;
 
-  const cardY = interpolate(heroSpring, [0, 1], [84, 0]) - (frame > 75 ? (frame - 75) * 0.12 : 0);
-  const cardRotX = interpolate(heroSpring, [0, 1], [14, 2]);
-  const cardScale = interpolate(heroSpring, [0, 1], [0.92, 1]);
+  // Dramatic 3-axis 3D pop-up sweep on the Notch + Bezel assembly
+  const stageRotX =
+    interpolate(notchEnter, [0, 1], [-32, -8]) +
+    interpolate(peekSwing, [0, 1], [0, 16]) +
+    interpolate(expandSwing, [0, 1], [0, -6]);
+  const stageRotY =
+    interpolate(notchEnter, [0, 1], [-18, -8]) +
+    interpolate(peekSwing, [0, 1], [0, 15]) +
+    interpolate(expandSwing, [0, 1], [0, -9]);
+  const stageZ =
+    interpolate(notchEnter, [0, 1], [-220, 40]) +
+    interpolate(peekSwing, [0, 1], [0, 68]) +
+    interpolate(expandSwing, [0, 1], [0, -36]) -
+    interpolate(notchExit, [0, 1], [180, 0]);
+  const stageY = interpolate(notchEnter, [0, 1], [90, 0]) - (frame > 80 ? (frame - 80) * 0.08 : 0);
 
-  // Tactile Hardware Dock Unfold (138), Wave Lift (158..204), Squeeze (206..215)
-  const dockIn = spring({ frame: Math.max(0, frame - 138), fps, config: { damping: 18, stiffness: 260, mass: 0.68 } });
-  const squeezeProg = interpolate(frame, [206, 215], [0, 1], {
+  // Floating side Notch Companion Pill (renders real island_compact.png on forward Z-plane)
+  const compactChipIn = spring({ frame: Math.max(0, frame - 138), fps, config: { damping: 17, stiffness: 220, mass: 0.72 } });
+
+  // 3D Flip-Arc Tactile Hardware Dock (192..262), HairlineIris (255..270)
+  const dockIn = spring({ frame: Math.max(0, frame - 192), fps, config: { damping: 17, stiffness: 250, mass: 0.7 } });
+  const squeezeProg = interpolate(frame, [246, 256], [0, 1], {
     easing: Easing.bezier(0.7, 0, 0.84, 0),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const dockVisible = frame >= 136 && frame <= 220;
+  const dockVisible = frame >= 190 && frame <= 262;
 
   return (
     <div
@@ -131,7 +149,8 @@ export const Scene2Beat1: React.FC<{ headline?: string }> = ({ headline = "Feel 
         position: "absolute",
         inset: 0,
         backgroundColor: PALETTE.bg,
-        perspective: 1400,
+        perspective: 1150,
+        transformStyle: "preserve-3d",
         overflow: "hidden",
       }}
     >
@@ -194,82 +213,104 @@ export const Scene2Beat1: React.FC<{ headline?: string }> = ({ headline = "Feel 
         </div>
       )}
 
-      {/* Minimal Matte Hardware Card with quiet sentence-case meta & real product image */}
-      {frame >= 62 && heroOut > 0.01 && (
+      {/* Desktop Top-Edge Display Frame + Live Morphing Verse Notch in True 3D */}
+      {frame >= 54 && notchExit > 0.01 && (
         <div
           style={{
             position: "absolute",
             left: "50%",
-            top: 382,
-            marginLeft: -350,
-            transform: `translate3d(0, ${cardY}px, 0) rotateX(${cardRotX}deg) scale(${cardScale})`,
-            opacity: heroSpring * heroOut,
+            top: 262,
+            width: 1120,
+            height: 580,
+            marginLeft: -560,
+            transformStyle: "preserve-3d",
+            transform: `translate3d(0, ${stageY}px, ${stageZ}px) rotateX(${stageRotX}deg) rotateY(${stageRotY}deg)`,
+            opacity: notchEnter * notchExit,
             zIndex: 25,
           }}
         >
-          <MatteSurfaceCard width={700} padding={16} borderRadius={20}>
+          {/* Matte Desktop Screen Top Bezel Backing */}
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              borderRadius: 24,
+              background: `linear-gradient(180deg, ${PALETTE.surface} 0%, ${PALETTE.bg} 78%)`,
+              boxShadow: `0 40px 100px rgba(0,0,0,0.85), inset 0 1px 0 ${PALETTE.topHighlight}, inset 0 0 0 1px ${PALETTE.hairlineStrong}`,
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "flex-start",
+              transformStyle: "preserve-3d",
+            }}
+          >
+            {/* Top-Edge Attached Concave Verse Notch (Compact -> Peek -> Expanded) */}
+            <div style={{ transformStyle: "preserve-3d", transform: "translate3d(0, 0, 22px)" }}>
+              <VerseNotch
+                frame={Math.max(0, frame - 56)}
+                bins={audio.bins}
+                peekStartFrame={36}
+                expandStartFrame={76}
+              />
+            </div>
+
+            {/* Subtle Top Menu Bar Telemetry flanking the Notch */}
             <div
               style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 12,
-                padding: "0 4px",
+                position: "absolute",
+                top: 14,
+                left: 28,
+                fontFamily: FONT_MONO,
+                fontSize: 12,
+                color: PALETTE.muted,
+                transform: "translate3d(0, 0, 12px)",
               }}
             >
+              Dynamic Notch HUD
+            </div>
+            <div
+              style={{
+                position: "absolute",
+                top: 14,
+                right: 28,
+                fontFamily: FONT_MONO,
+                fontSize: 12,
+                color: PALETTE.accent,
+                transform: "translate3d(0, 0, 12px)",
+              }}
+            >
+              Top-Edge Morph
+            </div>
+
+            {/* Floating Compact Notch Pop-out Card on High Foreground Z-Plane */}
+            {frame >= 136 && (
               <div
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  fontFamily: FONT_MONO,
-                  fontSize: 13,
-                  fontWeight: 500,
-                  color: PALETTE.secondary,
+                  position: "absolute",
+                  right: -138,
+                  bottom: -24,
+                  width: 340,
+                  borderRadius: 16,
+                  padding: 10,
+                  backgroundColor: PALETTE.raised,
+                  boxShadow: `0 30px 70px rgba(0,0,0,0.9), inset 0 1px 0 ${PALETTE.topHighlight}, inset 0 0 0 1px ${PALETTE.hairlineStrong}`,
+                  opacity: compactChipIn,
+                  transform: `translate3d(${interpolate(compactChipIn, [0, 1], [64, 0])}px, 0, ${interpolate(compactChipIn, [0, 1], [-20, 110])}px) rotateY(${interpolate(compactChipIn, [0, 1], [24, -8])}deg)`,
                 }}
               >
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: "50%",
-                    backgroundColor: PALETTE.accent,
-                  }}
+                <div style={{ fontFamily: FONT_MONO, fontSize: 11, color: PALETTE.muted, marginBottom: 6, paddingLeft: 4 }}>
+                  Compact pill state
+                </div>
+                <Img
+                  src={staticFile("assets/screenshots/island_compact.png")}
+                  style={{ width: "100%", borderRadius: 10, display: "block" }}
                 />
-                PipeWire · 0.8 ms
               </div>
-
-              {/* Clean monochrome + single-accent live spectrum micro meter */}
-              <div style={{ display: "flex", alignItems: "center", gap: 3, height: 14 }}>
-                {audio.bins.slice(0, 10).map((b, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      width: 2.5,
-                      height: 14,
-                      borderRadius: 1,
-                      background: i === 2 ? PALETTE.accent : PALETTE.secondary,
-                      opacity: i === 2 ? 1 : 0.45,
-                      transform: `scaleY(${Math.max(0.2, b)})`,
-                      transformOrigin: "50% 100%",
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-            <Img
-              src={staticFile("assets/screenshots/island_expanded.png")}
-              style={{
-                width: "100%",
-                borderRadius: 12,
-                display: "block",
-              }}
-            />
-          </MatteSurfaceCard>
+            )}
+          </div>
         </div>
       )}
 
-      {/* 7-Tile Tactile Hardware Engine Dock */}
+      {/* 3D Flip-Arc Tactile Hardware Engine Dock */}
       {dockVisible && (
         <div
           style={{
@@ -281,6 +322,7 @@ export const Scene2Beat1: React.FC<{ headline?: string }> = ({ headline = "Feel 
             justifyContent: "center",
             alignItems: "center",
             gap: 24,
+            transformStyle: "preserve-3d",
             zIndex: 28,
           }}
         >
@@ -288,14 +330,22 @@ export const Scene2Beat1: React.FC<{ headline?: string }> = ({ headline = "Feel 
             const isCore = Boolean(tile.isCore);
             const unfoldX = interpolate(dockIn, [0, 1], [tile.dx, 0]);
             const tileOpacity = isCore
-              ? interpolate(frame, [136, 141], [0.5, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+              ? interpolate(frame, [190, 195], [0.5, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
               : interpolate(dockIn, [0, 0.65], [0, 1], { extrapolateRight: "clamp" });
 
-            const bounceStart = 156 + idx * 4.2;
+            const tileRotY = interpolate(dockIn, [0, 1], [(idx - 3) * 26, (idx - 3) * -2]);
+            const tileRotX = interpolate(dockIn, [0, 1], [32, 0]);
+            const entryZ = interpolate(dockIn, [0, 1], [-160, isCore ? 42 : 0]);
+
+            const bounceStart = 204 + idx * 4.0;
             const bounceRel = frame - bounceStart;
             const bounceArc =
               bounceRel >= 0 && bounceRel <= 20
                 ? Math.sin((bounceRel / 20) * Math.PI) * (isCore ? -84 : -42)
+                : 0;
+            const bounceZ =
+              bounceRel >= 0 && bounceRel <= 20
+                ? Math.sin((bounceRel / 20) * Math.PI) * (isCore ? 90 : 48)
                 : 0;
 
             const sqX = interpolate(squeezeProg, [0, 1], [0, tile.dx]);
@@ -316,7 +366,7 @@ export const Scene2Beat1: React.FC<{ headline?: string }> = ({ headline = "Feel 
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 10,
-                  transform: `translate3d(${unfoldX + sqX}px, ${bounceArc}px, 0) scale(${sqScale})`,
+                  transform: `translate3d(${unfoldX + sqX}px, ${bounceArc}px, ${entryZ + bounceZ}px) rotateY(${tileRotY}deg) rotateX(${tileRotX}deg) scale(${sqScale})`,
                   opacity: Math.max(0, tileOpacity * sqOpacity),
                 }}
               >
@@ -338,7 +388,7 @@ export const Scene2Beat1: React.FC<{ headline?: string }> = ({ headline = "Feel 
       )}
 
       {/* Restrained Hairline Iris Wipe */}
-      <HairlineIris startFrame={213} durationFrames={15} />
+      <HairlineIris startFrame={255} durationFrames={15} />
     </div>
   );
 };

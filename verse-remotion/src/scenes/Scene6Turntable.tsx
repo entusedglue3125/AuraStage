@@ -21,8 +21,11 @@ export const Scene6Turntable: React.FC<{ headline?: string }> = ({ headline = "A
   const stageShiftX = interpolate(shiftPhase, [0, 1], [0, -460]);
   const ringOpacity = interpolate(shiftPhase, [0, 0.7], [1, 0.3], { extrapolateRight: "clamp" });
 
-  // Smooth continuous 33 RPM turntable groove rotation
-  const discSpinDeg = frame * 1.15;
+  // Audio-reactive 3D hardware deck sway & scale breathe
+  const deckPulse = 1 + audio.bass * 0.038;
+  const deckRotY = Math.sin(frame * 0.05) * 9;
+  const deckRotX = 8 + Math.cos(frame * 0.04) * 4;
+  const deckZ = interpolate(p1In, [0, 1], [-180, 32]);
 
   // Opposite-direction split kinetic text entrance
   const splitLeftX = interpolate(p1In, [0, 1], [-120, 0]);
@@ -45,6 +48,8 @@ export const Scene6Turntable: React.FC<{ headline?: string }> = ({ headline = "A
         position: "absolute",
         inset: 0,
         backgroundColor: PALETTE.bg,
+        perspective: 1150,
+        transformStyle: "preserve-3d",
         opacity: sceneOut,
         overflow: "hidden",
       }}
@@ -89,18 +94,18 @@ export const Scene6Turntable: React.FC<{ headline?: string }> = ({ headline = "A
         }}
       >
         <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <RadialFftRing bins={audio.bins} radius={228} maxBarHeight={64} />
+          <RadialFftRing bins={audio.bins} radius={248} maxBarHeight={60} />
 
-          {/* Centered rotating real Verse vinyl turntable widget */}
+          {/* Centered real Verse vinyl turntable deck widget */}
           <div
             style={{
               position: "absolute",
-              width: 320,
-              height: 320,
-              borderRadius: "50%",
+              width: 312,
+              height: 302,
+              borderRadius: 24,
               overflow: "hidden",
-              boxShadow: `0 24px 64px rgba(0,0,0,0.75), inset 0 0 0 1px ${PALETTE.hairline}`,
-              transform: `rotate(${discSpinDeg}deg)`,
+              boxShadow: `0 28px 68px rgba(0,0,0,0.8), inset 0 0 0 1px ${PALETTE.hairlineStrong}`,
+              transform: `translate3d(0, 0, ${deckZ}px) rotateX(${deckRotX}deg) rotateY(${deckRotY}deg) scale(${deckPulse})`,
             }}
           >
             <Img
@@ -173,8 +178,14 @@ export const Scene6Turntable: React.FC<{ headline?: string }> = ({ headline = "A
             </div>
           </div>
 
-          {/* Authentic Settings Panel Screenshot */}
-          <MatteSurfaceCard borderRadius={20} padding={12}>
+          {/* Authentic Settings Panel Screenshot with 3D Hinge Swing */}
+          <MatteSurfaceCard
+            borderRadius={20}
+            padding={12}
+            style={{
+              transform: `translate3d(0, 0, ${interpolate(p2In, [0, 1], [-140, 36])}px) rotateY(${interpolate(p2In, [0, 1], [24, -5])}deg) rotateX(${interpolate(p2In, [0, 1], [12, 2])}deg)`,
+            }}
+          >
             <Img
               src={staticFile("assets/screenshots/island_settings.png")}
               style={{ width: "100%", borderRadius: 12, display: "block" }}

@@ -1,124 +1,103 @@
 ---
-title: Verse — Launch Promo (35s Director's Cut)
+title: Verse — Taste 2.6 Inspired Launch Promo (33s Dual 16:9 & 9:16)
 subtitle: Where music speaks in words
 output: out/verse-promo.mp4
 fps: 60
-duration: 35
+duration: 33
 resolution:
   width: 1920
   height: 1080
-transition: hairline-iris
+transition: vertical-wipe-and-flip
 music: assets/music/drop-beat.mp3
 mediaStart: 26.084
 ---
-layout: intro
-id: intro
+layout: floating-cards-hook
+id: hook
 start: 0
-duration: 3.50
+duration: 3.00
 headline: Meet Verse
 ---
 
-<Intro title="Meet Verse" transition="clean-mask">
-  <Animation name="orbital-mosaic" duration={1.90}>
-    <Video src="assets/clips/clip-visual-color.mp4" />
+<Intro title="Meet Verse" transition="taste-smash-logo">
+  <Animation name="floating-cards-cream-hook" duration={1.85}>
+    <Video src="assets/clips/clip-ship.mp4" />
     <Video src="assets/clips/clip-codestyle.mp4" />
-    <Image src="assets/screenshots/studio_preview.png" alt="Verse Studio" />
+    <Image src="assets/screenshots/standby_cover.png" alt="Verse Standby" />
     <Video src="assets/clips/clip-branches.mp4" />
     <Video src="assets/clips/clip-messages.mp4" />
-    <Video src="assets/clips/clip-cosmos.mp4" />
+    <Video src="assets/clips/clip-visual-color.mp4" />
   </Animation>
 </Intro>
 
 ---
-layout: hero-dock
-id: beat1
-start: 3.50
-duration: 3.80
-headline: Feel live
+layout: wireframe-notch-audio
+id: audio
+start: 3.00
+duration: 6.00
+headline: Every word, alive
 ---
 
-<Animation name="word-push-apart" duration={1.1}>
-  Feel live
+<Animation name="vertical-wipe-wireframe-notch" duration={2.80}>
+  <Image src="assets/screenshots/island_expanded.png" alt="Verse Notch HUD" />
 </Animation>
-<Browser url="verse://island" title="PipeWire · 0.8 ms">
-  <Image src="assets/screenshots/island_expanded.png" alt="Verse Island HUD" />
-</Browser>
-
----
-layout: fft-timeline
-id: beat2
-start: 7.30
-duration: 4.70
-headline: Sync every word
----
-
-<Animation name="fft-cascade" duration={2.5}>
-  Sync every word
+<Animation name="multiscript-alignment" duration={3.20}>
+  Infinite · horizon · घुल · everywhere
 </Animation>
-<Animation name="inline-capsule-zoom" duration={2.2}>
+
+---
+layout: cursor-macro-tuning
+id: tuning
+start: 9.00
+duration: 6.00
+headline: Tune every word live
+---
+
+<Animation name="cursor-preset-macro-zoom" duration={6.00}>
+  Clean · Editorial · Geometric · Studio
+  <Image src="assets/screenshots/island_settings.png" alt="Verse Settings" />
+  <Image src="assets/screenshots/widget_turntable.png" alt="Verse Turntable" />
+</Animation>
+
+---
+layout: filmstrip-pageflip
+id: engines
+start: 15.00
+duration: 8.00
+headline: Built native
+---
+
+<Animation name="curved-filmstrip-then-pageflip" duration={8.00}>
+  <Video src="assets/clips/clip-codestyle.mp4" />
   <Video src="assets/clips/clip-branches.mp4" />
-</Animation>
-
----
-layout: preview-rig
-id: beat3
-start: 12.00
-duration: 5.30
-headline: Ship native
----
-
-<Animation name="transform-rig-3d" duration={4.0}>
-  Ship native
-  <Video src="assets/clips/clip-visual-gold.mp4" />
+  <Video src="assets/clips/clip-visual-color.mp4" />
+  <Video src="assets/clips/clip-ship.mp4" />
+  <Video src="assets/clips/clip-cosmos.mp4" />
   <Video src="assets/clips/clip-messages.mp4" />
-</Animation>
-
----
-layout: engine-reel
-id: beat4
-start: 17.30
-duration: 5.50
-headline: Eleven lyric engines
----
-
-<Animation name="drum-flip-reel" duration={5.5}>
-  Codestyle · Branches · Visual · Ship · Cosmos
-</Animation>
-
----
-layout: vinyl-radial
-id: beat5
-start: 22.80
-duration: 4.80
-headline: Audio in motion
----
-
-<Animation name="circular-fft-turntable" duration={4.8}>
-  <Image src="assets/screenshots/widget_turntable.png" alt="Verse Vinyl Turntable" />
-  <Image src="assets/screenshots/island_settings.png" alt="Verse Theme Customizer" />
-</Animation>
-
----
-layout: metrics-architecture
-id: beat6
-start: 27.60
-duration: 4.20
-headline: Zero Electron
----
-
-<Animation name="metric-monolith" duration={4.2}>
   <Video src="assets/clips/clip-web.mp4" />
 </Animation>
 
 ---
-layout: outro
+layout: editorial-rust-proof
+id: rust
+start: 23.00
+duration: 6.00
+headline: Zero Electron
+---
+
+<Animation name="circled-callout-and-pipeline" duration={6.00}>
+  Zero Electron. Pure Rust core.
+  <Video src="assets/clips/clip-standby.mp4" />
+</Animation>
+
+---
+layout: embossed-logo-cta
 id: outro
-start: 31.80
-duration: 3.20
+start: 29.00
+duration: 4.00
 headline: Verse
 tagline: Where music speaks in words
 ---
 
 <Outro title="Verse" subtitle="Where music speaks in words">
-  Rust core · PipeWire & WASAPI · Zero Electron
+  Linux · Windows · [Your Link / DM for Beta]
 </Outro>

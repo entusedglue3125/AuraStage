@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en" data-composition-id="outro" data-composition-duration="4">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Verse SVG Blueprint Outro</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="outro" data-duration="4" data-fps="60">
+        <style>
+          *,
+          *::before,
+          *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+          }
+
+          #root {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            container-type: size;
+            background: #0b0b0f;
+            font-family: Inter, system-ui, sans-serif;
+          }
+
+          /* Phase 1: Blueprint Dark Grid + Vector Stroke Trace */
+          .bp-layer {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at 50% 48%, #161722 0%, #0b0b0f 75%);
+            z-index: 10;
+          }
+
+          .bp-grid {
+            position: absolute;
+            inset: 0;
+            background-image:
+              linear-gradient(to right, rgba(244, 244, 246, 0.05) 1px, transparent 1px),
+              linear-gradient(to bottom, rgba(244, 244, 246, 0.05) 1px, transparent 1px);
+            background-size: 64px 64px;
+            pointer-events: none;
+          }
+
+          .bp-guides {
+            position: absolute;
+            width: min(44cqw, 44cqh);
+            height: min(44cqw, 44cqh);
+            pointer-events: none;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .bp-guides {
+              width: 58cqw;
+              height: 58cqw;
+            }
+          }
+
+          .bp-svg-mark {
+            width: min(26cqw, 30cqh);
+            height: min(26cqw, 30cqh);
+            overflow: visible;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .bp-svg-mark {
+              width: 34cqw;
+              height: 34cqw;
+            }
+          }
+
+          .bp-meta {
+            margin-top: 3.5cqh;
+            font-family: "JetBrains Mono", monospace;
+            font-size: clamp(14px, 1.3cqw, 24px);
+            letter-spacing: 0.14em;
+            color: #f25c2a;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .bp-meta {
+              font-size: clamp(17px, 2.2cqw, 26px);
+            }
+          }
+
+          /* Phase 2: Fast Macro Letterform Pan */
+          .macro-layer {
+            position: absolute;
+            inset: 0;
+            background: #f25c2a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            opacity: 0;
+          }
+
+          .macro-text {
+            font-size: clamp(220px, 28cqw, 420px);
+            font-weight: 800;
+            letter-spacing: -0.06em;
+            color: #ffffff;
+            white-space: nowrap;
+            line-height: 1;
+          }
+
+          /* Phase 3: Warm Cream Embossed Lockup + Badges + CTA */
+          .lockup-layer {
+            position: absolute;
+            inset: 0;
+            background: #f7f5ee;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 6cqh 6cqw;
+            z-index: 30;
+            opacity: 0;
+          }
+
+          .lockup-glow {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse 80% 55% at 50% 85%, rgba(242, 92, 42, 0.15) 0%, transparent 72%);
+            pointer-events: none;
+          }
+
+          .brand-row {
+            display: flex;
+            align-items: center;
+            gap: 2.2cqw;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .brand-row {
+              gap: 3.4cqw;
+            }
+          }
+
+          .emblem-card {
+            width: clamp(86px, 8cqw, 128px);
+            height: clamp(86px, 8cqw, 128px);
+            border-radius: 24%;
+            background: linear-gradient(145deg, #f25c2a 0%, #e07b3a 100%);
+            box-shadow: 0 22px 46px rgba(242, 92, 42, 0.28), inset 0 2px 6px rgba(255, 255, 255, 0.42);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.2cqw;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .emblem-card {
+              width: clamp(92px, 12cqw, 126px);
+              height: clamp(92px, 12cqw, 126px);
+              padding: 1.8cqw;
+            }
+          }
+
+          .emblem-card img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+          }
+
+          .brand-word {
+            font-size: clamp(76px, 7.6cqw, 134px);
+            font-weight: 700;
+            letter-spacing: -0.045em;
+            color: #141416;
+            line-height: 1;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .brand-word {
+              font-size: clamp(82px, 11.4cqw, 126px);
+            }
+          }
+
+          .tagline {
+            margin-top: 2.4cqh;
+            font-size: clamp(24px, 2.2cqw, 36px);
+            font-weight: 500;
+            color: #52525b;
+            letter-spacing: -0.015em;
+            text-align: center;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .tagline {
+              font-size: clamp(28px, 3.2cqw, 36px);
+            }
+          }
+
+          .badges-row {
+            margin-top: 4cqh;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 1.4cqw;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .badges-row {
+              gap: 2cqw;
+            }
+          }
+
+          .plat-badge {
+            padding: 0.55em 1.15em;
+            border-radius: 999px;
+            background: rgba(20, 20, 22, 0.08);
+            border: 1px solid rgba(20, 20, 22, 0.24);
+            font-family: "JetBrains Mono", monospace;
+            font-size: clamp(28px, 1.55cqw, 30px);
+            font-weight: 500;
+            color: #141416;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .plat-badge {
+              font-size: clamp(28px, 2.6cqw, 32px);
+            }
+          }
+
+          .cta-pill {
+            margin-top: 2.2cqh;
+            padding: 0.72em 1.65em;
+            border-radius: 999px;
+            background: #141416;
+            color: #f7f5ee;
+            border: 2px solid #141416;
+            font-size: clamp(22px, 1.9cqw, 32px);
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            box-shadow: 0 18px 40px rgba(20, 20, 22, 0.22);
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .cta-pill {
+              font-size: clamp(26px, 3cqw, 34px);
+            }
+          }
+
+          .cursor-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+          }
+
+          .hf-cursor {
+            position: absolute;
+            right: 14%;
+            bottom: -10%;
+            width: 34px;
+            height: 38px;
+            pointer-events: none;
+            filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+          }
+
+          .click-ring {
+            position: absolute;
+            right: 18%;
+            bottom: 4%;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: 3px solid #f25c2a;
+            opacity: 0;
+            pointer-events: none;
+          }
+        </style>
+
+        <div id="outro-clip" class="clip" data-start="0" data-duration="4" data-track-index="0">
+          <!-- PHASE 1: SVG Vector Blueprint -->
+          <div id="bp-layer" class="bp-layer">
+            <div class="bp-grid" data-layout-ignore></div>
+
+            <svg class="bp-guides" viewBox="0 0 600 600" fill="none" data-layout-ignore>
+              <circle cx="300" cy="300" r="268" stroke="rgba(244,244,246,0.14)" stroke-width="1.5" stroke-dasharray="6 8" />
+              <circle cx="300" cy="300" r="215" stroke="rgba(242,92,42,0.28)" stroke-width="1.5" stroke-dasharray="4 6" />
+              <line x1="20" y1="300" x2="580" y2="300" stroke="rgba(244,244,246,0.12)" stroke-width="1" />
+              <line x1="300" y1="20" x2="300" y2="580" stroke="rgba(244,244,246,0.12)" stroke-width="1" />
+              <line x1="80" y1="80" x2="520" y2="520" stroke="rgba(244,244,246,0.06)" stroke-width="1" stroke-dasharray="5 7" />
+            </svg>
+
+            <svg id="bp-mark" class="bp-svg-mark" viewBox="0 0 512 512" fill="none">
+              <rect id="bp-squircle" x="20" y="20" width="472" height="472" rx="118" stroke="#F25C2A" stroke-width="3.5" stroke-dasharray="10 8" />
+              <circle id="bp-ring" cx="256" cy="256" r="176" stroke="#F6F7F9" stroke-width="3.2" />
+              <path
+                id="bp-crescent"
+                d="M 272 80.7 A 176 176 0 1 0 344 408.4 C 316 422, 286 410, 263 386 C 242 365, 224 344, 194 334 C 155 321, 134 282, 136 232 C 138 164, 193 97, 272 80.7 Z"
+                stroke="#F6F7F9"
+                stroke-width="3.5"
+                fill="rgba(246,247,249,0)"
+              />
+              <polygon id="bp-v" points="214,142 234,142 265,222 296,142 316,142 273,246 257,246" stroke="#F25C2A" stroke-width="3.2" fill="rgba(242,92,42,0)" />
+              <rect class="bp-bar" x="223" y="294" width="8.5" height="16" rx="4.25" stroke="#F6F7F9" stroke-width="2.2" fill="none" />
+              <rect class="bp-bar" x="237.5" y="283" width="8.5" height="36" rx="4.25" stroke="#F6F7F9" stroke-width="2.2" fill="none" />
+              <rect class="bp-bar" x="252" y="287" width="8.5" height="28" rx="4.25" stroke="#F6F7F9" stroke-width="2.2" fill="none" />
+              <rect class="bp-bar" x="266.5" y="269" width="8.5" height="62" rx="4.25" stroke="#F25C2A" stroke-width="2.4" fill="none" />
+              <rect class="bp-bar" x="281" y="282" width="8.5" height="38" rx="4.25" stroke="#F6F7F9" stroke-width="2.2" fill="none" />
+              <rect class="bp-bar" x="295.5" y="293" width="8.5" height="17" rx="4.25" stroke="#F6F7F9" stroke-width="2.2" fill="none" />
+            </svg>
+
+            <div id="bp-meta" class="bp-meta" data-layout-ignore>SVG BLUEPRINT · R=176 · PURE RUST</div>
+          </div>
+
+          <!-- PHASE 2: Fast Macro Letterform Pan -->
+          <div id="macro-layer" class="macro-layer" data-layout-allow-overflow data-layout-ignore>
+            <div id="macro-text" class="macro-text" data-layout-bleed="true">VERSE</div>
+          </div>
+
+          <!-- PHASE 3: Clean Tactile / Embossed Final Lockup -->
+          <div id="lockup-layer" class="lockup-layer">
+            <div class="lockup-glow" data-layout-ignore></div>
+
+            <div id="brand-row" class="brand-row">
+              <div id="emblem-card" class="emblem-card">
+                <img src="assets/icons/verse-logo.svg" alt="Verse Logo" />
+              </div>
+              <div id="brand-word" class="brand-word">Verse</div>
+            </div>
+
+            <div id="tagline" class="tagline">Where music speaks in words</div>
+
+            <div id="badges-row" class="badges-row">
+              <span class="plat-badge">Linux · Wayland &amp; X11</span>
+              <span class="plat-badge">Windows 10 / 11 · x64</span>
+            </div>
+
+            <div class="cursor-wrap">
+              <div id="cta-pill" class="cta-pill">[Your Link / DM for Beta]</div>
+              <div id="click-ring" class="click-ring"></div>
+              <svg id="hf-cursor" class="hf-cursor" viewBox="0 0 24 28" aria-hidden="true">
+                <path
+                  d="M3 2L20 13.5L11.5 15.2L15.2 23.5L11.8 25L8 16.5L3 21.5V2Z"
+                  fill="#141416"
+                  stroke="#FFFFFF"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <script>
+          (function () {
+            window.__timelines = window.__timelines || {};
+            var tl = gsap.timeline({ paused: true });
+
+            var paths = [
+              { el: document.getElementById("bp-ring"), t: 0.06, d: 0.7 },
+              { el: document.getElementById("bp-crescent"), t: 0.14, d: 0.85 },
+              { el: document.getElementById("bp-v"), t: 0.34, d: 0.55 },
+            ];
+            paths.forEach(function (item) {
+              var len = item.el.getTotalLength();
+              item.el.style.strokeDasharray = String(len);
+              item.el.style.strokeDashoffset = String(len);
+              tl.fromTo(item.el, { strokeDashoffset: len }, { strokeDashoffset: 0, duration: item.d, ease: "power3.out" }, item.t);
+            });
+
+            // Phase 1: SVG Blueprint trace (0.00 -> 0.96s) then fade clean out
+            tl.fromTo("#bp-mark", { scale: 0.92, opacity: 0.45 }, { scale: 1, opacity: 1, duration: 0.48, ease: "power3.out" }, 0);
+            tl.fromTo("#bp-meta", { opacity: 0, y: 12 }, { opacity: 0.92, y: 0, duration: 0.28, ease: "power2.out" }, 0.16);
+            tl.fromTo("#bp-crescent", { fill: "rgba(246,247,249,0)" }, { fill: "rgba(246,247,249,0.92)", duration: 0.2, ease: "power2.out" }, 0.68);
+            tl.fromTo("#bp-v", { fill: "rgba(242,92,42,0)" }, { fill: "rgba(242,92,42,0.95)", duration: 0.18, ease: "power2.out" }, 0.72);
+            tl.set("#bp-layer", { opacity: 0 }, 0.98);
+
+            // Phase 2: Macro letterform sweep (0.95 -> 1.62s) then hide clean
+            tl.fromTo("#macro-layer", { opacity: 0 }, { opacity: 1, duration: 0.08, ease: "power2.out" }, 0.95);
+            tl.fromTo("#macro-text", { xPercent: 48, scale: 2.85, opacity: 1 }, { xPercent: -42, scale: 1.05, opacity: 1, duration: 0.66, ease: "power3.inOut" }, 0.95);
+            tl.set("#macro-layer", { opacity: 0 }, 1.64);
+
+            // Phase 3: Warm cream tactile lockup (1.60 -> 4.00s, held >= 2.0s cleanly)
+            tl.fromTo("#lockup-layer", { opacity: 0 }, { opacity: 1, duration: 0.18, ease: "power2.out" }, 1.6);
+            tl.fromTo("#emblem-card", { scale: 0.72, y: 18, opacity: 0 }, { scale: 1, y: 0, opacity: 1, duration: 0.34, ease: "back.out(1.4)" }, 1.64);
+            tl.fromTo("#brand-word", { x: 24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.3, ease: "power4.out" }, 1.7);
+            tl.fromTo("#tagline", { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.26, ease: "power3.out" }, 1.78);
+            tl.fromTo("#badges-row", { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.24, ease: "power3.out" }, 1.84);
+            tl.fromTo("#cta-pill", { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.24, ease: "power3.out" }, 1.88);
+
+            // Animated cursor approaches and clicks CTA pill at 2.65s
+            tl.fromTo("#hf-cursor", { x: 160, y: 110, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.4, ease: "power3.out" }, 2.25);
+            tl.fromTo("#cta-pill", { scale: 1, borderColor: "#141416" }, { scale: 0.94, borderColor: "#F25C2A", duration: 0.1, ease: "power2.in" }, 2.65);
+            tl.to("#cta-pill", { scale: 1, duration: 0.22, ease: "back.out(1.8)" }, 2.75);
+            tl.fromTo("#click-ring", { scale: 0.4, opacity: 0.95 }, { scale: 1.85, opacity: 0, duration: 0.42, ease: "power2.out" }, 2.65);
+
+            window.__timelines["outro"] = tl;
+            tl.seek(0);
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

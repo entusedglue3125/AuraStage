@@ -1,6 +1,8 @@
 import React from "react";
 import { Easing, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { MatteSurfaceCard } from "../components/MotionPrimitives";
+import { VerseNotch } from "../components/VerseNotch";
+import { useVerseAudio } from "../components/AudioEngine";
 import { FONT_DISPLAY, FONT_MONO, PALETTE } from "../theme";
 
 interface TransformBoxProps {
@@ -68,8 +70,9 @@ const DraftingBounds: React.FC<TransformBoxProps> = ({ borderColor, opacity, lab
 const PADS = ["Big Words", "Lines", "Branches", "Visual", "Cosmos"];
 
 export const Scene4Beat3: React.FC<{ headline?: string }> = ({ headline = "Ship native" }) => {
-  const frame = useCurrentFrame(); // 0..333 (11.90s..17.45s abs)
+  const frame = useCurrentFrame(); // 0..312 (12.50s..17.70s abs)
   const { fps } = useVideoConfig();
+  const audio = useVerseAudio(frame + 750);
   const [wordA, wordB] = headline.split(" ");
 
   const shipIn = spring({ frame, fps, config: { damping: 18, stiffness: 280, mass: 0.68 } });
@@ -95,28 +98,36 @@ export const Scene4Beat3: React.FC<{ headline?: string }> = ({ headline = "Ship 
   const rigW = Math.round(interpolate(shrinkSpring, [0, 1], [620, 348]));
   const rigH = Math.round(interpolate(shrinkSpring, [0, 1], [186, 104]));
 
-  // Interactive Feature Preview framed cleanly in matte graphite
-  const previewIn = spring({ frame: Math.max(0, frame - 84), fps, config: { damping: 18, stiffness: 210, mass: 0.78 } });
-  const previewExit = interpolate(frame, [240, 250], [0, 1], {
+  // Interactive Feature Preview framed in true 3D multi-plane pop-up rig
+  const previewIn = spring({ frame: Math.max(0, frame - 82), fps, config: { damping: 16, stiffness: 205, mass: 0.78 } });
+  const previewSweep = interpolate(frame, [96, 240], [-1, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const previewExit = interpolate(frame, [238, 248], [0, 1], {
     easing: Easing.bezier(0.7, 0, 0.84, 0),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
   const previewY =
-    interpolate(previewIn, [0, 1], [120, 0]) +
-    interpolate(previewExit, [0, 1], [0, 140]) -
-    (frame > 96 && frame < 246 ? (frame - 96) * 0.08 : 0);
+    interpolate(previewIn, [0, 1], [150, 0]) +
+    interpolate(previewExit, [0, 1], [0, 160]) -
+    (frame > 96 && frame < 242 ? (frame - 96) * 0.08 : 0);
+  const previewZ =
+    interpolate(previewIn, [0, 1], [-260, 48]) -
+    interpolate(previewExit, [0, 1], [0, 180]);
   const previewRotX =
-    interpolate(previewIn, [0, 1], [14, 2]) +
-    interpolate(previewExit, [0, 1], [0, -22]);
+    interpolate(previewIn, [0, 1], [30, 5]) +
+    interpolate(previewExit, [0, 1], [0, -24]);
+  const previewRotY =
+    interpolate(previewIn, [0, 1], [-20, 0]) +
+    previewSweep * 8 +
+    interpolate(previewExit, [0, 1], [0, 14]);
   const previewScale =
-    interpolate(previewIn, [0, 1], [0.92, 1]) *
+    interpolate(previewIn, [0, 1], [0.88, 1]) *
     interpolate(previewExit, [0, 1], [1, 0.9]);
   const previewOpacity = previewIn * (1 - previewExit);
 
-  // Tactile Hardware Pads (matte keys, clean off-white invert + amber LED pip when pressed)
-  const padsIn = spring({ frame: Math.max(0, frame - 248), fps, config: { damping: 18, stiffness: 280, mass: 0.65 } });
-  const padsOut = interpolate(frame, [306, 317], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  // Tactile Hardware Pads (3D hinged flip-in & Z press)
+  const padsIn = spring({ frame: Math.max(0, frame - 246), fps, config: { damping: 16, stiffness: 260, mass: 0.68 } });
+  const padsOut = interpolate(frame, [298, 310], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
 
   return (
     <div
@@ -124,10 +135,34 @@ export const Scene4Beat3: React.FC<{ headline?: string }> = ({ headline = "Ship 
         position: "absolute",
         inset: 0,
         backgroundColor: PALETTE.bg,
-        perspective: 1400,
+        perspective: 1150,
+        transformStyle: "preserve-3d",
         overflow: "hidden",
       }}
     >
+      {/* Top-Edge Live Persistent Verse Notch HUD (Compact -> Peek over workspace) */}
+      {frame >= 64 && frame < 248 && previewOpacity > 0.01 && (
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: "50%",
+            transform: `translate3d(-50%, 0, 0) scale(0.86)`,
+            transformOrigin: "50% 0%",
+            opacity: interpolate(frame, [64, 76], [0, 1], { extrapolateRight: "clamp" }) * (1 - previewExit),
+            zIndex: 40,
+          }}
+        >
+          <VerseNotch
+            frame={Math.max(0, frame - 64)}
+            bins={audio.bins}
+            peekStartFrame={46}
+            expandStartFrame={999}
+            trackTitle="Toosie Slide"
+            trackArtist="Drake · SMTC"
+          />
+        </div>
+      )}
       {/* Header: Ship native */}
       {headerExit > 0.01 && (
         <div
@@ -193,28 +228,30 @@ export const Scene4Beat3: React.FC<{ headline?: string }> = ({ headline = "Ship 
         </div>
       )}
 
-      {/* Dual-Viewport Product Preview — real footage carries color inside quiet graphite chrome */}
-      {frame >= 84 && previewOpacity > 0.01 && (
+      {/* Dual-Viewport 3D Multi-Plane Pop-Up Preview */}
+      {frame >= 82 && previewOpacity > 0.01 && (
         <div
           style={{
             position: "absolute",
             left: 250,
             right: 250,
             top: 288,
-            transform: `translate3d(0, ${previewY}px, 0) rotateX(${previewRotX}deg) scale(${previewScale})`,
+            transformStyle: "preserve-3d",
+            transform: `translate3d(0, ${previewY}px, ${previewZ}px) rotateX(${previewRotX}deg) rotateY(${previewRotY}deg) scale(${previewScale})`,
             opacity: previewOpacity,
             transformOrigin: "50% 60%",
             zIndex: 20,
           }}
         >
-          <MatteSurfaceCard height={644} borderRadius={20} padding={16}>
-            <div style={{ display: "grid", gridTemplateColumns: "1.55fr 1fr", gap: 16, height: "100%" }}>
+          <MatteSurfaceCard height={644} borderRadius={20} padding={16} preserve3d>
+            <div style={{ display: "grid", gridTemplateColumns: "1.55fr 1fr", gap: 16, height: "100%", transformStyle: "preserve-3d" }}>
               <div
                 style={{
                   borderRadius: 12,
                   overflow: "hidden",
                   backgroundColor: "#09090B",
-                  boxShadow: `inset 0 0 0 1px ${PALETTE.hairline}`,
+                  boxShadow: `0 18px 40px rgba(0,0,0,0.55), inset 0 0 0 1px ${PALETTE.hairline}`,
+                  transform: "translate3d(0, 0, 26px)",
                 }}
               >
                 <OffthreadVideo
@@ -224,13 +261,14 @@ export const Scene4Beat3: React.FC<{ headline?: string }> = ({ headline = "Ship 
                 />
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12, transformStyle: "preserve-3d" }}>
                 <div
                   style={{
                     flex: 1,
                     borderRadius: 12,
                     overflow: "hidden",
-                    boxShadow: `inset 0 0 0 1px ${PALETTE.hairline}`,
+                    boxShadow: `0 26px 56px rgba(0,0,0,0.72), inset 0 0 0 1px ${PALETTE.hairlineStrong}`,
+                    transform: `translate3d(0, ${-previewSweep * 6}px, 58px)`,
                   }}
                 >
                   <OffthreadVideo
@@ -249,7 +287,8 @@ export const Scene4Beat3: React.FC<{ headline?: string }> = ({ headline = "Ship 
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
-                    boxShadow: `inset 0 1px 0 ${PALETTE.topHighlight}, inset 0 0 0 1px ${PALETTE.hairline}`,
+                    boxShadow: `0 18px 42px rgba(0,0,0,0.6), inset 0 1px 0 ${PALETTE.topHighlight}, inset 0 0 0 1px ${PALETTE.hairline}`,
+                    transform: "translate3d(0, 0, 42px)",
                   }}
                 >
                   <span style={{ fontFamily: FONT_DISPLAY, fontSize: 15, fontWeight: 500, color: PALETTE.ink }}>
@@ -265,8 +304,8 @@ export const Scene4Beat3: React.FC<{ headline?: string }> = ({ headline = "Ship 
         </div>
       )}
 
-      {/* Hardware Tactile Keys */}
-      {frame >= 248 && padsOut > 0.01 && (
+      {/* Hardware Tactile Keys (3D Hinge Flip + Z Pop) */}
+      {frame >= 246 && padsOut > 0.01 && (
         <div
           style={{
             position: "absolute",
@@ -275,13 +314,14 @@ export const Scene4Beat3: React.FC<{ headline?: string }> = ({ headline = "Ship 
             alignItems: "center",
             justifyContent: "center",
             gap: 16,
-            transform: `scale(${interpolate(padsOut, [0, 1], [0.76, 1])})`,
+            transformStyle: "preserve-3d",
+            transform: `translate3d(0, 0, ${interpolate(padsIn, [0, 1], [-120, 40])}px) rotateX(${interpolate(padsIn, [0, 1], [-38, 0])}deg) scale(${interpolate(padsOut, [0, 1], [0.76, 1])})`,
             opacity: padsIn * padsOut,
             zIndex: 35,
           }}
         >
           {PADS.map((label, idx) => {
-            const hitFrame = 252 + idx * 10;
+            const hitFrame = 250 + idx * 9;
             const rel = frame - hitFrame;
             const hitPulse = rel >= 0 && rel <= 18 ? Math.sin((rel / 18) * Math.PI) : 0;
             const pressed = hitPulse > 0.25;
@@ -299,9 +339,9 @@ export const Scene4Beat3: React.FC<{ headline?: string }> = ({ headline = "Ship 
                   fontSize: 26,
                   fontWeight: 500,
                   letterSpacing: "-0.02em",
-                  transform: `translate3d(0, ${pressed ? 2 : 0}px, 0) scale(${pressed ? 0.98 : 1})`,
+                  transform: `translate3d(0, ${pressed ? -6 : 0}px, ${pressed ? 34 : 0}px) rotateX(${pressed ? -8 : 0}deg) scale(${pressed ? 1.03 : 1})`,
                   boxShadow: pressed
-                    ? `0 2px 10px rgba(0,0,0,0.4), inset 0 0 0 1px ${PALETTE.ink}`
+                    ? `0 18px 34px rgba(0,0,0,0.65), inset 0 0 0 1px ${PALETTE.ink}`
                     : `0 12px 28px rgba(0,0,0,0.5), inset 0 1px 0 ${PALETTE.topHighlight}, inset 0 0 0 1px ${PALETTE.hairline}`,
                 }}
               >

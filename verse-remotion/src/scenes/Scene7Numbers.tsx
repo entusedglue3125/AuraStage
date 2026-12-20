@@ -138,12 +138,13 @@ export const Scene7Numbers: React.FC<{ headline?: string }> = ({ headline = "Zer
             </p>
           </div>
 
-          <MatteSurfaceCard height={560} borderRadius={20} padding={12}>
-            <div style={{ width: "100%", height: "100%", borderRadius: 12, overflow: "hidden" }}>
+          <MatteSurfaceCard height={536} borderRadius={20} padding={12}>
+            <div style={{ width: "100%", height: "100%", borderRadius: 12, overflow: "hidden", backgroundColor: "#09090B" }}>
               <OffthreadVideo
-                src={staticFile("assets/clips/clip-web.mp4")}
+                src={staticFile("assets/clips/clip-standby.mp4")}
                 muted
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                startFrom={60}
+                style={{ width: "100%", height: "100%", objectFit: "contain" }}
               />
             </div>
           </MatteSurfaceCard>

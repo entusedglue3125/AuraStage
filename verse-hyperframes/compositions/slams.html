@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en" data-composition-id="slams" data-composition-duration="2.5">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Verse Contrast Slams</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="slams" data-duration="2.5" data-fps="60">
+        <style>
+          *,
+          *::before,
+          *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+          }
+
+          #root {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            container-type: size;
+            font-family: Inter, system-ui, sans-serif;
+            background: #000000;
+          }
+
+          .slam-stage {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8cqh 6cqw;
+            opacity: 0;
+          }
+
+          .stage-black {
+            background: #000000;
+            color: #ffffff;
+          }
+
+          .stage-white {
+            background: #ffffff;
+            color: #0b0b0f;
+          }
+
+          .stage-cream {
+            background: #f7f5ee;
+            color: #141416;
+          }
+
+          .slam-line {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 2.2cqw;
+            font-size: clamp(64px, 8.2cqw, 160px);
+            font-weight: 700;
+            letter-spacing: -0.045em;
+            line-height: 1.04;
+            text-align: center;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .slam-line {
+              font-size: clamp(64px, 9.6cqw, 112px);
+              gap: 2.2cqw;
+            }
+          }
+
+          .word-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+          }
+
+          /* Inline Glyph 1: Animated Equalizer Pill */
+          .glyph-wave {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45cqw;
+            padding: 0 2.1cqw;
+            height: 0.92em;
+            border-radius: 999px;
+            background: #f25c2a;
+            box-shadow: 0 12px 30px rgba(242, 92, 42, 0.35);
+          }
+
+          .wave-bar {
+            width: 0.1em;
+            height: 0.48em;
+            border-radius: 99px;
+            background: #0b0b0f;
+            transform-origin: center bottom;
+          }
+
+          /* Inline Glyph 2: Pulsing Play Triangle Badge */
+          .glyph-play {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 0.96em;
+            height: 0.92em;
+            border-radius: 0.24em;
+            background: #0b0b0f;
+            color: #f25c2a;
+            box-shadow: 0 14px 32px rgba(11, 11, 15, 0.24);
+          }
+
+          .glyph-play svg {
+            width: 48%;
+            height: 48%;
+          }
+
+          /* Inline Glyph 3: Animated Arrow */
+          .glyph-arrow {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #f25c2a;
+            font-weight: 800;
+          }
+
+          .glyph-arrow svg {
+            width: 0.85em;
+            height: 0.85em;
+          }
+
+          /* Editorial Orange Underline */
+          .underline-svg {
+            position: absolute;
+            left: -2%;
+            bottom: -0.1em;
+            width: 104%;
+            height: 0.22em;
+            overflow: visible;
+            pointer-events: none;
+          }
+
+          /* Highlight Box behind "motion." */
+          .highlight-mark {
+            position: relative;
+            isolation: isolate;
+            padding: 0.02em 0.18em;
+            color: #ffffff;
+            z-index: 1;
+          }
+
+          .highlight-bg {
+            position: absolute;
+            inset: 0;
+            border-radius: 0.14em;
+            background: #f25c2a;
+            z-index: -1;
+            transform-origin: left center;
+          }
+
+          /* Strike line on "Zero Electron." */
+          .strike-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 1.6cqw;
+          }
+
+          .strike-bar {
+            position: absolute;
+            left: -2%;
+            right: -2%;
+            top: 52%;
+            height: 0.08em;
+            background: #f25c2a;
+            border-radius: 99px;
+            transform-origin: left center;
+          }
+
+          /* Circled oval around "Pure Rust core." */
+          .circle-wrap {
+            position: relative;
+            display: inline-block;
+            padding: 0.08em 0.28em;
+          }
+
+          .circle-svg {
+            position: absolute;
+            left: -6%;
+            top: -16%;
+            width: 112%;
+            height: 132%;
+            overflow: visible;
+            pointer-events: none;
+          }
+
+          .sub-kicker {
+            position: absolute;
+            bottom: 10cqh;
+            font-family: "JetBrains Mono", monospace;
+            font-size: clamp(16px, 1.5cqw, 28px);
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            opacity: 0.72;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .sub-kicker {
+              font-size: clamp(20px, 2.3cqw, 30px);
+            }
+          }
+        </style>
+
+        <div id="slams-root-clip" class="clip" data-start="0" data-duration="2.5" data-track-index="0">
+          <!-- Beat 1 (0.00s..0.65s): Pure Black Slam -> "Every [waveform] word." -->
+          <div id="slam-1" class="slam-stage stage-black">
+            <div id="slam-1-line" class="slam-line">
+              <span>Every</span>
+              <span class="glyph-wave" aria-hidden="true">
+                <span class="wave-bar" id="wb-1"></span>
+                <span class="wave-bar" id="wb-2"></span>
+                <span class="wave-bar" id="wb-3"></span>
+                <span class="wave-bar" id="wb-4"></span>
+                <span class="wave-bar" id="wb-5"></span>
+              </span>
+              <span class="word-wrap">
+                word.
+                <svg class="underline-svg" viewBox="0 0 320 20" preserveAspectRatio="none">
+                  <path
+                    id="slam-underline-path"
+                    d="M 4 14 C 95 4, 215 4, 316 12"
+                    fill="none"
+                    stroke="#F25C2A"
+                    stroke-width="6"
+                    stroke-linecap="round"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+              </span>
+            </div>
+            <div class="sub-kicker" data-layout-ignore>60 FPS ENGINE</div>
+          </div>
+
+          <!-- Beat 2 (0.65s..1.30s): Pure White Contrast Slam -> "In [play] motion." -->
+          <div id="slam-2" class="slam-stage stage-white">
+            <div id="slam-2-line" class="slam-line">
+              <span>In</span>
+              <span id="slam-play-badge" class="glyph-play" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M7 4.5v15l13-7.5-13-7.5z" />
+                </svg>
+              </span>
+              <span class="highlight-mark">
+                <span id="slam-motion-bg" class="highlight-bg"></span>
+                motion.
+              </span>
+            </div>
+            <div class="sub-kicker" data-layout-ignore>PIPEWIRE SYNC</div>
+          </div>
+
+          <!-- Beat 3 (1.30s..1.90s): Pure Black Slam -> "Zero Electron." + Arrow -->
+          <div id="slam-3" class="slam-stage stage-black">
+            <div id="slam-3-line" class="slam-line">
+              <span class="strike-wrap">
+                <span>Zero Electron.</span>
+                <span id="slam-strike" class="strike-bar"></span>
+              </span>
+              <span id="slam-arrow" class="glyph-arrow" aria-hidden="true">
+                <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 16h20M18 8l8 8-8 8" />
+                </svg>
+              </span>
+            </div>
+            <div class="sub-kicker" data-layout-ignore>NATIVE SHELL</div>
+          </div>
+
+          <!-- Beat 4 (1.90s..2.50s): Warm Cream Editorial Slam -> "Pure Rust core." -->
+          <div id="slam-4" class="slam-stage stage-cream">
+            <div id="slam-4-line" class="slam-line">
+              <span class="circle-wrap" data-layout-allow-overflow>
+                Pure Rust core.
+                <svg class="circle-svg" viewBox="0 0 320 68" preserveAspectRatio="none">
+                  <path
+                    id="slam-oval-path"
+                    d="M 4 34 C 4 -6, 316 -6, 316 34 C 316 74, 4 74, 4 34"
+                    fill="none"
+                    stroke="#F25C2A"
+                    stroke-width="4.5"
+                    stroke-linecap="round"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+              </span>
+            </div>
+            <div class="sub-kicker" data-layout-ignore>0.8 MS LOOPBACK</div>
+          </div>
+        </div>
+
+        <script>
+          (function () {
+            window.__timelines = window.__timelines || {};
+            var tl = gsap.timeline({ paused: true });
+
+            var underlinePath = document.getElementById("slam-underline-path");
+            var uLen = underlinePath.getTotalLength();
+            underlinePath.style.strokeDasharray = String(uLen);
+            underlinePath.style.strokeDashoffset = String(uLen);
+
+            var ovalPath = document.getElementById("slam-oval-path");
+            var oLen = ovalPath.getTotalLength();
+            ovalPath.style.strokeDasharray = String(oLen);
+            ovalPath.style.strokeDashoffset = String(oLen);
+
+            // Beat 1: 0.00 -> 0.65s
+            tl.set("#slam-1", { opacity: 1 }, 0);
+            tl.fromTo("#slam-1-line", { y: 42, scale: 1.06, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.2, ease: "power4.out" }, 0);
+            tl.fromTo(["#wb-1", "#wb-2", "#wb-3", "#wb-4", "#wb-5"], { scaleY: 0.35 }, { scaleY: 1.15, duration: 0.22, stagger: 0.04, ease: "power2.out" }, 0.06);
+            tl.fromTo(["#wb-3", "#wb-5"], { scaleY: 1.15 }, { scaleY: 0.45, duration: 0.22, ease: "power2.inOut" }, 0.28);
+            tl.fromTo("#slam-underline-path", { strokeDashoffset: uLen }, { strokeDashoffset: 0, duration: 0.28, ease: "power3.out" }, 0.14);
+            tl.set("#slam-1", { opacity: 0 }, 0.65);
+
+            // Beat 2: 0.65 -> 1.30s (Hard contrast slam to white)
+            tl.set("#slam-2", { opacity: 1 }, 0.65);
+            tl.fromTo("#slam-2-line", { y: -38, scale: 1.08, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.2, ease: "power4.out" }, 0.65);
+            tl.fromTo("#slam-play-badge", { scale: 0.72, rotation: -14 }, { scale: 1, rotation: 0, duration: 0.26, ease: "back.out(1.7)" }, 0.69);
+            tl.fromTo("#slam-motion-bg", { scaleX: 0 }, { scaleX: 1, duration: 0.26, ease: "power3.out" }, 0.74);
+            tl.set("#slam-2", { opacity: 0 }, 1.3);
+
+            // Beat 3: 1.30 -> 1.90s (Hard contrast slam back to black + arrow)
+            tl.set("#slam-3", { opacity: 1 }, 1.3);
+            tl.fromTo("#slam-3-line", { x: 48, opacity: 0 }, { x: 0, opacity: 1, duration: 0.18, ease: "power4.out" }, 1.3);
+            tl.fromTo("#slam-strike", { scaleX: 0 }, { scaleX: 1, duration: 0.22, ease: "power3.out" }, 1.42);
+            tl.fromTo("#slam-arrow", { x: -24, opacity: 0 }, { x: 10, opacity: 1, duration: 0.24, ease: "power3.out" }, 1.46);
+            tl.set("#slam-3", { opacity: 0 }, 1.9);
+
+            // Beat 4: 1.90 -> 2.50s (Editorial Cream slam + oval circle)
+            tl.set("#slam-4", { opacity: 1 }, 1.9);
+            tl.fromTo("#slam-4-line", { y: 34, scale: 0.94, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.2, ease: "power4.out" }, 1.9);
+            tl.fromTo("#slam-oval-path", { strokeDashoffset: oLen }, { strokeDashoffset: 0, duration: 0.3, ease: "power3.out" }, 2.02);
+
+            window.__timelines["slams"] = tl;
+            tl.seek(0);
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" data-composition-id="marquee" data-composition-duration="6">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Verse Multilingual Marquee</title>
+  </head>
+  <body>
+    <template>
+      <div id="root" data-composition-id="marquee" data-duration="6" data-fps="60">
+        <style>
+          @font-face {
+            font-family: "NotoSansDevanagariLocal";
+            src: url("assets/fonts/NotoSansDevanagari-Bold.ttf") format("truetype");
+            font-weight: 700;
+            font-style: normal;
+            font-display: block;
+          }
+
+          *,
+          *::before,
+          *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+          }
+
+          #root {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            container-type: size;
+            background: transparent;
+            font-family: Inter, "NotoSansDevanagariLocal", system-ui, sans-serif;
+          }
+
+          .marquee-stage {
+            position: absolute;
+            inset: -12%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 14cqh 0;
+            transform: rotate(-5deg);
+            pointer-events: none;
+          }
+
+          .marquee-track {
+            display: flex;
+            align-items: baseline;
+            width: max-content;
+            white-space: nowrap;
+            will-change: transform;
+          }
+
+          .marquee-row {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 4.5cqw;
+            font-size: clamp(92px, 11.8cqw, 220px);
+            font-weight: 800;
+            letter-spacing: -0.04em;
+            line-height: 1.05;
+            padding-right: 4.5cqw;
+          }
+
+          @container (max-aspect-ratio: 1/1) {
+            .marquee-row {
+              font-size: clamp(86px, 15.2cqw, 168px);
+              gap: 6cqw;
+              padding-right: 6cqw;
+            }
+          }
+
+          .ink-outline {
+            color: rgba(244, 244, 246, 0.56);
+          }
+
+          .ink-accent {
+            color: rgba(242, 92, 42, 0.88);
+          }
+
+          .ink-dev {
+            font-family: "NotoSansDevanagariLocal", Inter, sans-serif;
+            padding: 0.06em 0.14em;
+            color: rgba(224, 159, 90, 0.88);
+          }
+
+          .ink-mono {
+            font-family: "JetBrains Mono", monospace;
+            font-size: 0.62em;
+            letter-spacing: 0.08em;
+            color: rgba(244, 244, 246, 0.52);
+          }
+        </style>
+
+        <div id="marquee-clip" class="clip" data-start="0" data-duration="6" data-track-index="0" data-layout-allow-overflow>
+          <div class="marquee-stage" data-layout-ignore>
+            <!-- Row 1: Right-to-Left -->
+            <div id="mq-track-1" class="marquee-track">
+              <div class="marquee-row">
+                <span class="ink-outline">VERSE</span>
+                <span class="ink-dev">घुल</span>
+                <span class="ink-accent">MOTION</span>
+                <span class="ink-dev">जैसे</span>
+                <span class="ink-mono">60FPS</span>
+                <span class="ink-outline">VERSE</span>
+                <span class="ink-dev">घुल</span>
+                <span class="ink-accent">MOTION</span>
+                <span class="ink-dev">जैसे</span>
+                <span class="ink-mono">60FPS</span>
+              </div>
+            </div>
+
+            <!-- Row 2: Left-to-Right -->
+            <div id="mq-track-2" class="marquee-track">
+              <div class="marquee-row">
+                <span class="ink-dev">जैसे</span>
+                <span class="ink-accent">EVERY WORD</span>
+                <span class="ink-dev">घुल</span>
+                <span class="ink-mono">0.8 MS</span>
+                <span class="ink-outline">PURE RUST</span>
+                <span class="ink-dev">जैसे</span>
+                <span class="ink-accent">EVERY WORD</span>
+                <span class="ink-dev">घुल</span>
+                <span class="ink-mono">0.8 MS</span>
+                <span class="ink-outline">PURE RUST</span>
+              </div>
+            </div>
+
+            <!-- Row 3: Right-to-Left -->
+            <div id="mq-track-3" class="marquee-track">
+              <div class="marquee-row">
+                <span class="ink-mono">PIPEWIRE</span>
+                <span class="ink-outline">VERSE</span>
+                <span class="ink-dev">घुल</span>
+                <span class="ink-accent">LIVE LYRICS</span>
+                <span class="ink-dev">जैसे</span>
+                <span class="ink-mono">PIPEWIRE</span>
+                <span class="ink-outline">VERSE</span>
+                <span class="ink-dev">घुल</span>
+                <span class="ink-accent">LIVE LYRICS</span>
+                <span class="ink-dev">जैसे</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <script>
+          (function () {
+            window.__timelines = window.__timelines || {};
+            var tl = gsap.timeline({ paused: true });
+
+            tl.fromTo("#mq-track-1", { xPercent: 0 }, { xPercent: -50, duration: 6, ease: "none" }, 0);
+            tl.fromTo("#mq-track-2", { xPercent: -50 }, { xPercent: 0, duration: 6, ease: "none" }, 0);
+            tl.fromTo("#mq-track-3", { xPercent: 0 }, { xPercent: -48, duration: 6, ease: "none" }, 0);
+
+            window.__timelines["marquee"] = tl;
+            tl.seek(0);
+          })();
+        </script>
+      </div>
+    </template>
+  </body>
+</html>

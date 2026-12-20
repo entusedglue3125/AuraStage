@@ -15,14 +15,14 @@ const ENGINES: EngineShowcase[] = [
   { name: "Branches", desc: "Melodic pitch contours tied to every phrase", kind: "img", src: "assets/screenshots/lyrics_branches.jpg" },
   { name: "Visual", desc: "Reactive 3D glass shader canvases", kind: "video", src: "assets/clips/clip-visual-color.mp4" },
   { name: "Ship", desc: "Editorial split-horizon drift across verses", kind: "img", src: "assets/screenshots/lyrics_ship.jpg" },
-  { name: "Cosmos", desc: "Constellation spatial lyric depth field", kind: "video", src: "assets/clips/clip-cosmos.mp4" },
+  { name: "Big Words", desc: "Full-viewport kinetic beat typography", kind: "video", src: "assets/clips/clip-big-words.mp4" },
 ];
 
 const MARQUEE_ITEMS =
   "Big Words  ·  Lines  ·  Fisheye  ·  Stars  ·  Codestyle  ·  Ship  ·  Visual  ·  Branches  ·  Web  ·  Cosmos  ·  Messages  ·  ";
 
 export const Scene5Engines: React.FC<{ headline?: string }> = ({ headline = "Eleven lyric engines" }) => {
-  const frame = useCurrentFrame(); // 0..330 (17.30s..22.80s abs)
+  const frame = useCurrentFrame(); // 0..306 (17.70s..22.80s abs)
   const { fps } = useVideoConfig();
 
   // Headline focus-rack intro (frame 0..42), then glides cleanly upward into compact top header
@@ -31,24 +31,27 @@ export const Scene5Engines: React.FC<{ headline?: string }> = ({ headline = "Ele
   const headScale = interpolate(headMove, [0, 1], [1, 0.48]);
 
   const splitIn = spring({ frame: Math.max(0, frame - 38), fps, config: { damping: 18, stiffness: 210, mass: 0.78 } });
-  const sceneOut = interpolate(frame, [312, 329], [1, 0], {
+  const sceneOut = interpolate(frame, [290, 305], [1, 0], {
     easing: Easing.bezier(0.7, 0, 0.84, 0),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  // Cycle engines on beat every 54 frames starting at frame 38
+  // Cycle engines on beat every 48 frames starting at frame 38
   const reelFrame = Math.max(0, frame - 38);
-  const stepFrames = 54;
+  const stepFrames = 48;
   const activeIdx = Math.min(ENGINES.length - 1, Math.floor(reelFrame / stepFrames));
   const frameInStep = reelFrame % stepFrames;
   const active = ENGINES[activeIdx];
 
-  const cardSwap = interpolate(frameInStep, [0, 12], [0, 1], {
+  const cardSwap = interpolate(frameInStep, [0, 14], [0, 1], {
     easing: Easing.bezier(0.16, 1, 0.3, 1),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
+  const cardRotY = interpolate(cardSwap, [0, 1], [22, -4]);
+  const cardRotX = interpolate(cardSwap, [0, 1], [-10, 2]);
+  const cardZ = interpolate(cardSwap, [0, 1], [-110, 28]);
 
   // Continuous clean counter-scrolling ticker strip at bottom
   const marqueeShift = -((frame * 2.4) % 1280);
@@ -59,6 +62,8 @@ export const Scene5Engines: React.FC<{ headline?: string }> = ({ headline = "Ele
         position: "absolute",
         inset: 0,
         backgroundColor: PALETTE.bg,
+        perspective: 1150,
+        transformStyle: "preserve-3d",
         opacity: sceneOut,
         overflow: "hidden",
       }}
@@ -150,8 +155,15 @@ export const Scene5Engines: React.FC<{ headline?: string }> = ({ headline = "Ele
             </div>
           </div>
 
-          {/* Right: Live Verse Feature Visual Frame */}
-          <MatteSurfaceCard height={580} borderRadius={20} padding={14}>
+          {/* Right: Live Verse Feature Visual Frame with 3D Hinge Pop */}
+          <MatteSurfaceCard
+            height={580}
+            borderRadius={20}
+            padding={14}
+            style={{
+              transform: `translate3d(0, 0, ${cardZ}px) rotateY(${cardRotY}deg) rotateX(${cardRotX}deg)`,
+            }}
+          >
             <div
               style={{
                 width: "100%",
@@ -159,8 +171,8 @@ export const Scene5Engines: React.FC<{ headline?: string }> = ({ headline = "Ele
                 borderRadius: 12,
                 overflow: "hidden",
                 backgroundColor: PALETTE.bg,
-                transform: `scale(${interpolate(cardSwap, [0, 1], [0.97, 1])})`,
-                opacity: interpolate(cardSwap, [0, 1], [0.5, 1]),
+                transform: `scale(${interpolate(cardSwap, [0, 1], [0.95, 1])})`,
+                opacity: interpolate(cardSwap, [0, 1], [0.45, 1]),
               }}
             >
               {active.kind === "video" ? (

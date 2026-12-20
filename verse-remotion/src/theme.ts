@@ -1,32 +1,40 @@
 import { loadFont as loadInter } from "@remotion/google-fonts/Inter";
 import { loadFont as loadJetBrains } from "@remotion/google-fonts/JetBrainsMono";
+import { loadFont as loadDevanagari } from "@remotion/google-fonts/NotoSansDevanagari";
 
 const inter = loadInter("normal", {
-  weights: ["400", "500", "600"],
+  weights: ["400", "500", "600", "700"],
   subsets: ["latin"],
 });
 
 const mono = loadJetBrains("normal", {
-  weights: ["400", "500"],
+  weights: ["400", "500", "600"],
   subsets: ["latin"],
 });
 
-export const FONT_DISPLAY = `${inter.fontFamily}, -apple-system, BlinkMacSystemFont, sans-serif`;
+const devanagari = loadDevanagari("normal", {
+  weights: ["400", "500", "600"],
+  subsets: ["devanagari"],
+});
+
+export const FONT_DISPLAY = `${inter.fontFamily}, ${devanagari.fontFamily}, -apple-system, BlinkMacSystemFont, sans-serif`;
 export const FONT_MONO = `${mono.fontFamily}, monospace`;
 
-// Strict Graphite Neutral Ramp + Single Warm Hardware Accent (zero blue/cyan/purple glow slop)
+// Compression-resilient Dark Charcoal / Warm Graphite + Amber/Coral palette (zero blue/violet slop)
 export const PALETTE = {
-  bg: "#09090B",
-  deepSurface: "#0F0F12",
-  surface: "#151518",
-  raised: "#1D1D21",
-  hairline: "rgba(237, 237, 237, 0.09)",
-  hairlineStrong: "rgba(237, 237, 237, 0.16)",
-  topHighlight: "rgba(255, 255, 255, 0.08)",
-  ink: "#EDEDED",
+  bg: "#0B0B0F",
+  deepSurface: "#111116",
+  surface: "#17171E",
+  raised: "#21212A",
+  hairline: "rgba(244, 244, 246, 0.12)",
+  hairlineStrong: "rgba(244, 244, 246, 0.24)",
+  topHighlight: "rgba(255, 255, 255, 0.10)",
+  ink: "#F4F4F6",
   white: "#FFFFFF",
-  secondary: "#A1A1A6",
-  muted: "#76767D",
-  accent: "#E09F5A", // restrained warm hardware amber matching Verse studio hardware
+  secondary: "#C4C4CC",
+  muted: "#94949E",
+  accent: "#E09F5A", // warm hardware amber
+  coral: "#FF6B4A", // punchy warm coral beat highlight
   accentSoft: "rgba(224, 159, 90, 0.16)",
+  coralSoft: "rgba(255, 107, 74, 0.16)",
 } as const;

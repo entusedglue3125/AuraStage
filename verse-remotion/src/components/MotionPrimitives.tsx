@@ -371,6 +371,7 @@ interface MatteSurfaceCardProps {
   height?: number;
   borderRadius?: number;
   padding?: number;
+  preserve3d?: boolean;
   style?: React.CSSProperties;
 }
 
@@ -381,6 +382,7 @@ export const MatteSurfaceCard: React.FC<MatteSurfaceCardProps> = ({
   height,
   borderRadius = 16,
   padding = 16,
+  preserve3d = false,
   style,
 }) => {
   return (
@@ -391,7 +393,8 @@ export const MatteSurfaceCard: React.FC<MatteSurfaceCardProps> = ({
         height,
         borderRadius,
         padding,
-        overflow: "hidden",
+        overflow: preserve3d ? "visible" : "hidden",
+        transformStyle: preserve3d ? "preserve-3d" : undefined,
         backgroundColor: active ? PALETTE.raised : PALETTE.surface,
         boxShadow: `0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 ${PALETTE.topHighlight}, inset 0 0 0 1px ${active ? PALETTE.hairlineStrong : PALETTE.hairline}`,
         ...style,

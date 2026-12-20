@@ -1,19 +1,57 @@
 import React from "react";
 import { AbsoluteFill, Audio, Sequence, staticFile, useVideoConfig } from "remotion";
 import { VERSE_STORYBOARD, type MotionStoryboard } from "./mdxStoryboard";
-import { Scene1Intro } from "./scenes/Scene1Intro";
-import { Scene2Beat1 } from "./scenes/Scene2Beat1";
-import { Scene3Beat2 } from "./scenes/Scene3Beat2";
-import { Scene4Beat3 } from "./scenes/Scene4Beat3";
-import { Scene5Engines } from "./scenes/Scene5Engines";
-import { Scene6Turntable } from "./scenes/Scene6Turntable";
-import { Scene7Numbers } from "./scenes/Scene7Numbers";
-import { Scene5Outro } from "./scenes/Scene5Outro";
+import { Scene1Hook } from "./scenes/Scene1Hook";
+import { Scene2AudioSweep } from "./scenes/Scene2AudioSweep";
+import { Scene3CursorTuning } from "./scenes/Scene3CursorTuning";
+import { Scene4FilmstripFlip } from "./scenes/Scene4FilmstripFlip";
+import { Scene5RustProof } from "./scenes/Scene5RustProof";
+import { Scene6TactileOutro } from "./scenes/Scene6TactileOutro";
 import { PALETTE } from "./theme";
 
 export interface VerseCompositionProps {
   storyboard?: MotionStoryboard;
 }
+
+const SFX_CUES: Array<{ atSec: number; durFrames: number; file: string; volume: number }> = [
+  // Act 1: Underline draw -> Smash into warm amber Verse beat
+  { atSec: 0.28, durFrames: 12, file: "assets/sfx/click_003.ogg", volume: 0.20 },
+  { atSec: 1.80, durFrames: 20, file: "assets/sfx/drop_002.ogg", volume: 0.24 },
+  // Act 2: Contrast Slams ("Every word." -> "In motion.") -> Wireframe Notch & Marquee -> Pills
+  { atSec: 3.00, durFrames: 16, file: "assets/sfx/switch_002.ogg", volume: 0.22 },
+  { atSec: 3.65, durFrames: 14, file: "assets/sfx/click_003.ogg", volume: 0.24 },
+  { atSec: 4.30, durFrames: 18, file: "assets/sfx/drop_002.ogg", volume: 0.22 },
+  { atSec: 5.50, durFrames: 18, file: "assets/sfx/switch_006.ogg", volume: 0.20 },
+  { atSec: 6.75, durFrames: 10, file: "assets/sfx/letter-down-02.ogg", volume: 0.16 },
+  { atSec: 7.03, durFrames: 10, file: "assets/sfx/letter-down-07.ogg", volume: 0.16 },
+  { atSec: 7.31, durFrames: 10, file: "assets/sfx/letter-up-03.ogg", volume: 0.18 },
+  { atSec: 7.60, durFrames: 10, file: "assets/sfx/letter-down-01.ogg", volume: 0.16 },
+  { atSec: 8.10, durFrames: 20, file: "assets/sfx/switch_002.ogg", volume: 0.22 },
+  // Act 3: Cursor preset clicks & drag
+  { atSec: 9.83, durFrames: 12, file: "assets/sfx/click_001.ogg", volume: 0.24 },
+  { atSec: 10.80, durFrames: 12, file: "assets/sfx/click_003.ogg", volume: 0.24 },
+  { atSec: 11.77, durFrames: 12, file: "assets/sfx/click_001.ogg", volume: 0.24 },
+  { atSec: 12.73, durFrames: 12, file: "assets/sfx/click_003.ogg", volume: 0.24 },
+  { atSec: 13.33, durFrames: 14, file: "assets/sfx/switch_006.ogg", volume: 0.20 },
+  // Act 4: Curved Filmstrip -> Beat-synced Page-Flip flips (every ~38f = 0.633s)
+  { atSec: 15.00, durFrames: 18, file: "assets/sfx/drop_002.ogg", volume: 0.24 },
+  { atSec: 18.33, durFrames: 16, file: "assets/sfx/switch_002.ogg", volume: 0.20 },
+  { atSec: 18.96, durFrames: 12, file: "assets/sfx/letter-down-02.ogg", volume: 0.18 },
+  { atSec: 19.60, durFrames: 12, file: "assets/sfx/letter-down-07.ogg", volume: 0.18 },
+  { atSec: 20.23, durFrames: 12, file: "assets/sfx/letter-down-01.ogg", volume: 0.18 },
+  { atSec: 20.86, durFrames: 12, file: "assets/sfx/letter-up-03.ogg", volume: 0.18 },
+  { atSec: 21.50, durFrames: 12, file: "assets/sfx/letter-down-02.ogg", volume: 0.18 },
+  { atSec: 22.13, durFrames: 12, file: "assets/sfx/letter-down-07.ogg", volume: 0.18 },
+  // Act 5: HyperFrames Contrast Slams ("Zero Electron." -> "Pure Rust core.") -> Pipeline Split
+  { atSec: 23.00, durFrames: 18, file: "assets/sfx/switch_006.ogg", volume: 0.22 },
+  { atSec: 23.83, durFrames: 16, file: "assets/sfx/click_003.ogg", volume: 0.22 },
+  { atSec: 24.60, durFrames: 18, file: "assets/sfx/drop_002.ogg", volume: 0.22 },
+  // Act 6: HyperFrames SVG Blueprint -> Macro Sweep -> Embossed Lockup -> CTA Click
+  { atSec: 29.00, durFrames: 18, file: "assets/sfx/switch_002.ogg", volume: 0.20 },
+  { atSec: 29.95, durFrames: 18, file: "assets/sfx/drop_002.ogg", volume: 0.20 },
+  { atSec: 30.60, durFrames: 22, file: "assets/sfx/bong_001.ogg", volume: 0.15 },
+  { atSec: 31.65, durFrames: 14, file: "assets/sfx/click_001.ogg", volume: 0.22 },
+];
 
 export const VerseComposition: React.FC<VerseCompositionProps> = ({
   storyboard = VERSE_STORYBOARD,
@@ -21,97 +59,57 @@ export const VerseComposition: React.FC<VerseCompositionProps> = ({
   const { fps } = useVideoConfig();
 
   const byId = Object.fromEntries(storyboard.slides.map((s) => [s.id, s]));
-  const s1 = byId.intro ?? VERSE_STORYBOARD.slides[0];
-  const s2 = byId.beat1 ?? VERSE_STORYBOARD.slides[1];
-  const s3 = byId.beat2 ?? VERSE_STORYBOARD.slides[2];
-  const s4 = byId.beat3 ?? VERSE_STORYBOARD.slides[3];
-  const s5 = byId.beat4 ?? VERSE_STORYBOARD.slides[4];
-  const s6 = byId.beat5 ?? VERSE_STORYBOARD.slides[5];
-  const s7 = byId.beat6 ?? VERSE_STORYBOARD.slides[6];
-  const s8 = byId.outro ?? VERSE_STORYBOARD.slides[7];
+  const s1 = byId.hook ?? VERSE_STORYBOARD.slides[0];
+  const s2 = byId.audio ?? VERSE_STORYBOARD.slides[1];
+  const s3 = byId.tuning ?? VERSE_STORYBOARD.slides[2];
+  const s4 = byId.engines ?? VERSE_STORYBOARD.slides[3];
+  const s5 = byId.rust ?? VERSE_STORYBOARD.slides[4];
+  const s6 = byId.outro ?? VERSE_STORYBOARD.slides[5];
 
-  const totalSec = storyboard.durationSec || 35;
+  const totalSec = storyboard.durationSec || 33;
   const f = (sec: number) => Math.round(sec * fps);
 
   return (
     <AbsoluteFill style={{ backgroundColor: PALETTE.bg }}>
-      {/* 35s Soundtrack sliced cleanly from drop-beat.mp3 (26.084s -> 61.084s) */}
+      {/* 33s Master Soundtrack normalized ~-13.8 LUFS with smooth end fade */}
       <Audio
         src={staticFile(storyboard.music)}
         startFrom={f(storyboard.mediaStartSec)}
         volume={(fr) => {
-          const fadeIn = Math.min(1, fr / 6);
-          const fadeOut = Math.min(1, Math.max(0, (f(totalSec) - fr) / 54));
-          return 0.76 * fadeIn * fadeOut;
+          const fadeIn = Math.min(1, fr / 4);
+          const fadeOut = Math.min(1, Math.max(0, (f(totalSec) - fr) / 56));
+          return 0.86 * fadeIn * fadeOut;
         }}
       />
 
-      {/* Subtle Beat-Aligned Micro SFX Cues across 35s */}
-      <Sequence from={f(0.10)} durationInFrames={15}>
-        <Audio src={staticFile("assets/sfx/click_003.ogg")} volume={0.16} />
-      </Sequence>
-      <Sequence from={f(1.52)} durationInFrames={20}>
-        <Audio src={staticFile("assets/sfx/drop_002.ogg")} volume={0.22} />
-      </Sequence>
-      <Sequence from={f(4.06)} durationInFrames={22}>
-        <Audio src={staticFile("assets/sfx/switch_002.ogg")} volume={0.18} />
-      </Sequence>
-      <Sequence from={f(5.80)} durationInFrames={22}>
-        <Audio src={staticFile("assets/sfx/switch_006.ogg")} volume={0.20} />
-      </Sequence>
-      <Sequence from={f(7.08)} durationInFrames={16}>
-        <Audio src={staticFile("assets/sfx/bong_001.ogg")} volume={0.18} />
-      </Sequence>
-      <Sequence from={f(10.90)} durationInFrames={22}>
-        <Audio src={staticFile("assets/sfx/switch_002.ogg")} volume={0.18} />
-      </Sequence>
-      <Sequence from={f(12.00)} durationInFrames={20}>
-        <Audio src={staticFile("assets/sfx/drop_002.ogg")} volume={0.22} />
-      </Sequence>
-      <Sequence from={f(17.30)} durationInFrames={22}>
-        <Audio src={staticFile("assets/sfx/switch_006.ogg")} volume={0.20} />
-      </Sequence>
-      <Sequence from={f(22.80)} durationInFrames={20}>
-        <Audio src={staticFile("assets/sfx/drop_002.ogg")} volume={0.22} />
-      </Sequence>
-      <Sequence from={f(27.60)} durationInFrames={16}>
-        <Audio src={staticFile("assets/sfx/switch_002.ogg")} volume={0.20} />
-      </Sequence>
-      <Sequence from={f(31.80)} durationInFrames={18}>
-        <Audio src={staticFile("assets/sfx/bong_001.ogg")} volume={0.24} />
-      </Sequence>
+      {SFX_CUES.map((cue, idx) => (
+        <Sequence key={`${cue.atSec}-${idx}`} from={f(cue.atSec)} durationInFrames={cue.durFrames}>
+          <Audio src={staticFile(cue.file)} volume={cue.volume} />
+        </Sequence>
+      ))}
 
-      {/* 8 Choreography Acts */}
       <Sequence from={f(s1.startSec)} durationInFrames={f(s1.durationSec)}>
-        <Scene1Intro headline={s1.headline} />
+        <Scene1Hook headline={s1.headline} />
       </Sequence>
 
       <Sequence from={f(s2.startSec)} durationInFrames={f(s2.durationSec)}>
-        <Scene2Beat1 headline={s2.headline} />
+        <Scene2AudioSweep headline={s2.headline} />
       </Sequence>
 
       <Sequence from={f(s3.startSec)} durationInFrames={f(s3.durationSec)}>
-        <Scene3Beat2 headline={s3.headline} />
+        <Scene3CursorTuning headline={s3.headline} />
       </Sequence>
 
       <Sequence from={f(s4.startSec)} durationInFrames={f(s4.durationSec)}>
-        <Scene4Beat3 headline={s4.headline} />
+        <Scene4FilmstripFlip headline={s4.headline} />
       </Sequence>
 
       <Sequence from={f(s5.startSec)} durationInFrames={f(s5.durationSec)}>
-        <Scene5Engines headline={s5.headline} />
+        <Scene5RustProof headline={s5.headline} />
       </Sequence>
 
       <Sequence from={f(s6.startSec)} durationInFrames={f(s6.durationSec)}>
-        <Scene6Turntable headline={s6.headline} />
-      </Sequence>
-
-      <Sequence from={f(s7.startSec)} durationInFrames={f(s7.durationSec)}>
-        <Scene7Numbers headline={s7.headline} />
-      </Sequence>
-
-      <Sequence from={f(s8.startSec)} durationInFrames={f(s8.durationSec)}>
-        <Scene5Outro headline={s8.headline} tagline={s8.tagline} />
+        <Scene6TactileOutro headline={s6.headline} tagline={s6.tagline} />
       </Sequence>
     </AbsoluteFill>
   );
