@@ -32,13 +32,17 @@
 | [`public/assets/verse-promo-poster.jpg`](public/assets/verse-promo-poster.jpg) | Launch Film Poster | `1920×1080` frame shown prior to playback |
 | [`public/assets/verse-lyrics-reel.mp4`](public/assets/verse-lyrics-reel.mp4) | `#styles` Lyric Reel | `16:9` recorded multi-song cycle · `2.6 MB` |
 | [`public/assets/verse-standby-reel.mp4`](public/assets/verse-standby-reel.mp4) | `#widgets` StandBy Reel | `16:9` Split, Sleeve, Turntable & Cover · `684 KB` |
-| [`public/assets/screenshots/`](public/assets/screenshots) | App Screenshots | 21 synced captures shared with root [`assets/screenshots/`](../assets/screenshots) |
+| [`public/assets/screenshots/`](public/assets/screenshots) | App Screenshots | 22 synced captures shared with root [`assets/screenshots/`](../assets/screenshots) |
 
 </div>
 
 ### Featured Captures
 
 <div align="center">
+
+<img src="public/assets/screenshots/island_notch.png" alt="Verse Top-Edge Dynamic Notch HUD" width="420" />
+
+**Top-Edge Dynamic Notch (`classic` shape)** — Docked flush to the top center edge with concave shoulders, live album art, track title, timestamp, and audio-reactive equalizer bars. Expands into the full transport & weather drawer or toggles to the draggable **Floating Pill**.
 
 | StandBy Cover | StandBy Split Lyrics | Visual Mode |
 |:---:|:---:|:---:|

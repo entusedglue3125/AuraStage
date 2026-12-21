@@ -44,7 +44,7 @@
 ## Highlights
 
 - **11 Synchronized Kinetic Lyric Engines**: *Big Words*, *Visual*, *Codestyle*, *Ship*, *Branches*, *Messages*, *Fisheye (Lens)*, *Stars*, *Lines*, *Web*, and *Cosmos* — driven by LRC / word-sync timestamps with album-extracted color tints.
-- **Dynamic Island HUD & Verse Studio**: Compact pill expanding into a full transport & weather deck, with a live settings drawer and real-time preview Studio.
+- **Dynamic Notch & Floating Pill HUD**: Classic top-edge **Notch** docked flush to the top center with concave shoulders, miniature album art, track title, timestamp, and live equalizer bars — or detachable **Floating Pill** you can drag anywhere. Both expand smoothly into a full transport & weather deck alongside Verse Studio.
 - **StandBy Mode**: Fullscreen ambient listening views (*Cover*, *Split Lyrics*, *Vinyl Sleeve*, and *Turntable*) with clock, Lumn perimeter glow, and transport pill.
 - **Liquid Glass Now Playing Widgets**: Repositionable *Minimal Pill*, *Vinyl Corner*, *Vinyl*, *Turntable*, and *Sleeve* widgets with persistent placement.
 - **Real-Time Audio Reactivity**: PipeWire (Linux) and WASAPI (Windows) loopback monitoring with a 2048-point FFT driving beat pulses and edge glow.
@@ -54,11 +54,15 @@
 
 ## Visual Showcase
 
-### Dynamic Island HUD & Studio
+### Dynamic Notch, Island HUD & Studio
 
 <div align="center">
 
-| Compact Dynamic Island | Expanded Player | Verse Settings & Styles |
+<img src="assets/screenshots/island_notch.png" alt="Verse Top-Edge Dynamic Notch HUD" width="460" />
+
+**Top-Edge Dynamic Notch (`classic` shape)** — Docks flush to the top center edge of your display with concave shoulders, displaying miniature album art, the active track title, live timestamp, and audio-reactive equalizer bars. Switch between **Notch** and **Floating Pill** modes anytime; hovering or clicking expands smoothly into the full **Player & Weather** HUD.
+
+| Compact Floating Pill | Expanded Player | Verse Settings & Styles |
 |:---:|:---:|:---:|
 | <img src="assets/screenshots/island_compact.png" alt="Compact Dynamic Island" width="300" /> | <img src="assets/screenshots/island_expanded.png" alt="Expanded Dynamic Island Player" width="300" /> | <img src="assets/screenshots/island_settings.png" alt="Verse Settings Drawer" width="300" /> |
 
