@@ -9,7 +9,17 @@ import {
 } from "../components/TastePrimitives";
 import { FONT_DISPLAY, FONT_MONO, PALETTE } from "../theme";
 
-const ENGINE_ITEMS: FilmstripFrameItem[] = [
+const CAROUSEL_ITEMS: FilmstripFrameItem[] = [
+  { label: "Codestyle", kind: "img", src: "assets/screenshots/lyrics_terminal.jpg" },
+  { label: "Branches", kind: "img", src: "assets/screenshots/lyrics_branches.jpg" },
+  { label: "Visual", kind: "img", src: "assets/screenshots/lyrics_visual.jpg" },
+  { label: "Ship", kind: "img", src: "assets/screenshots/lyrics_ship.jpg" },
+  { label: "Lines", kind: "img", src: "assets/screenshots/lyrics_lines.jpg" },
+  { label: "Messages", kind: "img", src: "assets/screenshots/lyrics_bubble.jpg" },
+  { label: "Big Words", kind: "img", src: "assets/screenshots/lyrics_big_words.jpg" },
+];
+
+const FLIP_ITEMS: FilmstripFrameItem[] = [
   { label: "Codestyle", kind: "video", src: "assets/clips/clip-codestyle.mp4" },
   { label: "Branches", kind: "video", src: "assets/clips/clip-branches.mp4" },
   { label: "Visual", kind: "video", src: "assets/clips/clip-visual-color.mp4" },
@@ -48,8 +58,8 @@ export const Scene4FilmstripFlip: React.FC<{ headline?: string }> = ({ headline 
         coordsLabel="04 // BUILT NATIVE · 11 LYRIC ENGINES"
       />
 
-      {/* HyperFrames Multilingual Kinetic Marquee (WebM with alpha) behind translucent 3D filmstrip & page-flips */}
-      <div style={{ position: "absolute", inset: 0, opacity: 0.18, pointerEvents: "none", zIndex: 8 }}>
+      {/* HyperFrames Multilingual Kinetic Marquee (WebM with alpha) softly behind cards */}
+      <div style={{ position: "absolute", inset: 0, opacity: 0.12, pointerEvents: "none", zIndex: 8 }}>
         <Loop durationInFrames={360}>
           <OffthreadVideo
             transparent
@@ -74,8 +84,15 @@ export const Scene4FilmstripFlip: React.FC<{ headline?: string }> = ({ headline 
           zIndex: 20,
         }}
       >
-        {/* Crisp Mobile-Legible Header ("Built native" — never collides with Ship engine) */}
-        <div style={{ textAlign: "center" }}>
+        {/* Crisp Mobile-Legible Header with soft backing scrim so marquee never competes */}
+        <div
+          style={{
+            textAlign: "center",
+            padding: isVertical ? "14px 28px 18px" : "10px 28px 14px",
+            borderRadius: 18,
+            background: "radial-gradient(ellipse at 50% 50%, rgba(11,11,15,0.88) 0%, rgba(11,11,15,0.52) 72%, rgba(11,11,15,0) 100%)",
+          }}
+        >
           <div style={{ display: "inline-flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
             <span
               style={{
@@ -107,10 +124,10 @@ export const Scene4FilmstripFlip: React.FC<{ headline?: string }> = ({ headline 
           </div>
         </div>
 
-        {/* Stage A: Curved 3D Filmstrip Sweep */}
+        {/* Stage A: Curved 3D Filmstrip Sweep with crisp centered real captures */}
         {stripOpacity > 0.01 && (
           <div style={{ width: "100%", opacity: stripOpacity, transform: `scale(${interpolate(swapToFlip, [0, 1], [1, 0.92])})` }}>
-            <CurvedFilmstrip items={ENGINE_ITEMS} startFrame={0} isVertical={isVertical} />
+            <CurvedFilmstrip items={CAROUSEL_ITEMS} startFrame={0} isVertical={isVertical} />
           </div>
         )}
 
@@ -128,7 +145,7 @@ export const Scene4FilmstripFlip: React.FC<{ headline?: string }> = ({ headline 
             }}
           >
             <PageFlipShowcase
-              items={ENGINE_ITEMS}
+              items={FLIP_ITEMS}
               stepFrames={38}
               startFrame={flipStart}
               isVertical={isVertical}

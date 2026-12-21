@@ -35,12 +35,12 @@
 
           .marquee-stage {
             position: absolute;
-            inset: -12%;
+            inset: 0;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 14cqh 0;
-            transform: rotate(-5deg);
+            padding: 9cqh 0 13cqh;
+            transform: rotate(-3deg) scale(1.04);
             pointer-events: none;
           }
 
@@ -56,7 +56,7 @@
             display: inline-flex;
             align-items: baseline;
             gap: 4.5cqw;
-            font-size: clamp(92px, 11.8cqw, 220px);
+            font-size: clamp(78px, 10.2cqw, 188px);
             font-weight: 800;
             letter-spacing: -0.04em;
             line-height: 1.05;
@@ -64,10 +64,13 @@
           }
 
           @container (max-aspect-ratio: 1/1) {
+            .marquee-stage {
+              padding: 10cqh 0 15cqh;
+            }
             .marquee-row {
-              font-size: clamp(86px, 15.2cqw, 168px);
-              gap: 6cqw;
-              padding-right: 6cqw;
+              font-size: clamp(76px, 12.8cqw, 142px);
+              gap: 5.5cqw;
+              padding-right: 5.5cqw;
             }
           }
 

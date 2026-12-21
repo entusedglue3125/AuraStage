@@ -1,9 +1,17 @@
 import React from "react";
 import { Easing, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { ArchitecturalGridCanvas, RegistrationFrame } from "../components/CanvasPrimitives";
-import { KineticHeadline, PAPER_CREAM, PAPER_INK, PAPER_SUB, TASTE_ORANGE, VerticalWipe } from "../components/TastePrimitives";
+import { PAPER_CREAM, TASTE_ORANGE, VerticalWipe } from "../components/TastePrimitives";
 import { MatteSurfaceCard, RollingCounterStat } from "../components/MotionPrimitives";
+import { useVerseAudio } from "../components/AudioEngine";
 import { FONT_DISPLAY, FONT_MONO, PALETTE } from "../theme";
+
+const STANDBY_LINES = [
+  "How many secrets can you keep?",
+  "'Cause there's this tune I found",
+  "that makes me think of you somehow",
+  "And I play it on repeat until I fall asleep",
+];
 
 const PIPELINE_NODES = [
   { tag: "DAEMON", title: "aurastaged", detail: "Tokio async Rust core" },
@@ -23,6 +31,14 @@ export const Scene5RustProof: React.FC<{ headline?: string }> = () => {
   const hfSlamsSrc = isVertical ? "assets/hf/hf-slams-9x16.mp4" : "assets/hf/hf-slams-16x9.mp4";
 
   const splitStart = 102;
+  const audio = useVerseAudio(frame + 1380);
+  const stageRel = Math.max(0, frame - splitStart);
+  const activeLyricIdx = Math.min(STANDBY_LINES.length - 1, Math.floor(stageRel / 58));
+  const stageElapsedSec = 58 + Math.floor(stageRel / 60);
+  const stageMM = String(Math.floor(stageElapsedSec / 60)).padStart(2, "0");
+  const stageSS = String(stageElapsedSec % 60).padStart(2, "0");
+  const stageProg = Math.min(0.95, 0.28 + (stageRel / 258) * 0.14);
+
   const barProg = interpolate(frame, [splitStart + 20, splitStart + 78], [0, 1], {
     easing: Easing.bezier(0.22, 1, 0.36, 1),
     extrapolateLeft: "clamp",
@@ -148,10 +164,144 @@ export const Scene5RustProof: React.FC<{ headline?: string }> = () => {
                   </div>
                 </MatteSurfaceCard>
 
-                <RegistrationFrame label="● Live PipeWire & WASAPI Stage" borderColor={PALETTE.hairlineStrong} style={{ width: "100%", height: isVertical ? 545 : 536, borderRadius: 20 }}>
-                  <MatteSurfaceCard padding={10} borderRadius={20} style={{ width: "100%", height: "100%" }}>
-                    <div style={{ width: "100%", height: "100%", borderRadius: 12, overflow: "hidden", backgroundColor: "#0B0B0F" }}>
-                      <OffthreadVideo src={staticFile("assets/clips/clip-standby.mp4")} muted startFrom={60} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+                <RegistrationFrame label="Live PipeWire & WASAPI Stage" borderColor={PALETTE.hairlineStrong} style={{ width: "100%", height: isVertical ? 545 : 536, borderRadius: 20 }}>
+                  <MatteSurfaceCard padding={18} borderRadius={20} style={{ width: "100%", height: "100%" }}>
+                    <div
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        borderRadius: 14,
+                        background:
+                          "radial-gradient(ellipse 80% 70% at 30% 48%, rgba(242,92,42,0.14) 0%, #0E0E14 64%, #09090D 100%)",
+                        boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.10)",
+                        padding: "18px 24px 20px",
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        overflow: "hidden",
+                      }}
+                    >
+                      {/* Top Status Bar */}
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                        <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+                          <span style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700, color: PALETTE.white }}>
+                            03:32 AM
+                          </span>
+                          <span style={{ fontFamily: FONT_MONO, fontSize: 12, color: PALETTE.secondary }}>
+                            STANDBY · SPLIT
+                          </span>
+                        </div>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          {["Cover", "Turntable", "Split"].map((mode, i) => (
+                            <span
+                              key={mode}
+                              style={{
+                                padding: "4px 10px",
+                                borderRadius: 99,
+                                fontFamily: FONT_MONO,
+                                fontSize: 11,
+                                backgroundColor: i === 2 ? PALETTE.white : "rgba(255,255,255,0.08)",
+                                color: i === 2 ? "#0B0B0F" : PALETTE.secondary,
+                                fontWeight: i === 2 ? 700 : 500,
+                              }}
+                            >
+                              {mode}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Middle Live Waveform Cover + Animated Highlighting Lyrics */}
+                      <div style={{ display: "grid", gridTemplateColumns: "0.78fr 1.22fr", gap: 24, alignItems: "center" }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
+                          <div
+                            style={{
+                              width: "100%",
+                              aspectRatio: "1 / 1",
+                              maxHeight: 220,
+                              borderRadius: 16,
+                              backgroundColor: "#060608",
+                              boxShadow: "0 18px 40px rgba(0,0,0,0.7), inset 0 0 0 1px rgba(255,255,255,0.14)",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 4,
+                              padding: "0 16px",
+                            }}
+                          >
+                            {audio.bins.slice(0, 20).map((b, i) => {
+                              const centerWeight = 1 - Math.abs(i - 9.5) / 11;
+                              const barH = Math.max(12, Math.min(130, b * 125 * (0.45 + centerWeight * 0.75)));
+                              return (
+                                <span
+                                  key={i}
+                                  style={{
+                                    flex: 1,
+                                    height: barH,
+                                    borderRadius: 99,
+                                    backgroundColor: i === 9 || i === 10 ? TASTE_ORANGE : PALETTE.white,
+                                    opacity: 0.45 + centerWeight * 0.55,
+                                  }}
+                                />
+                              );
+                            })}
+                          </div>
+                          <div style={{ width: "100%" }}>
+                            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 16, fontWeight: 700, color: PALETTE.white }}>
+                              Do I Wanna Know?
+                            </div>
+                            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 13, color: PALETTE.secondary }}>
+                              Arctic Monkeys · AM
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                          {STANDBY_LINES.map((line, i) => {
+                            const isActive = i === activeLyricIdx;
+                            const isPast = i < activeLyricIdx;
+                            return (
+                              <div
+                                key={line}
+                                style={{
+                                  fontFamily: FONT_DISPLAY,
+                                  fontSize: isVertical ? 23 : 22,
+                                  fontWeight: isActive ? 700 : 500,
+                                  lineHeight: 1.24,
+                                  color: isActive ? PALETTE.white : isPast ? "rgba(244,244,246,0.44)" : "rgba(244,244,246,0.28)",
+                                  transform: `translate3d(${isActive ? 4 : 0}px, 0, 0)`,
+                                  borderLeft: isActive ? `3px solid ${TASTE_ORANGE}` : "3px solid transparent",
+                                  paddingLeft: 12,
+                                }}
+                              >
+                                {line}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Bottom Live Moving Progress Bar */}
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                          <span style={{ fontFamily: FONT_MONO, fontSize: 12, color: PALETTE.ink }}>{stageMM}:{stageSS}</span>
+                          <div style={{ flex: 1, height: 6, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
+                            <div
+                              style={{
+                                width: `${stageProg * 100}%`,
+                                height: "100%",
+                                borderRadius: 99,
+                                background: `linear-gradient(90deg, ${PALETTE.accent} 0%, ${TASTE_ORANGE} 100%)`,
+                              }}
+                            />
+                          </div>
+                          <span style={{ fontFamily: FONT_MONO, fontSize: 12, color: PALETTE.secondary }}>04:32</span>
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontFamily: FONT_MONO, fontSize: 11, color: PALETTE.secondary }}>
+                          <span>PIPEWIRE 2048-PT LOOPBACK</span>
+                          <span style={{ color: TASTE_ORANGE }}>60 FPS LIVE</span>
+                        </div>
+                      </div>
                     </div>
                   </MatteSurfaceCard>
                 </RegistrationFrame>

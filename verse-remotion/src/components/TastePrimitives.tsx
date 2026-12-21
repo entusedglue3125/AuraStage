@@ -336,54 +336,51 @@ export const CurvedFilmstrip: React.FC<{
   // Continuous horizontal arc sweep across the strip
   const scrollOffset = rel * 0.042;
   const totalSlots = items.length;
-  const cardW = isVertical ? 360 : 420;
-  const cardH = isVertical ? 240 : 260;
+  const cardW = isVertical ? 344 : 396;
+  const cardH = isVertical ? 236 : 254;
 
   return (
     <div
       style={{
         position: "relative",
         width: "100%",
-        height: isVertical ? 540 : 420,
+        height: isVertical ? 520 : 400,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        perspective: 1100,
-        transformStyle: "preserve-3d",
+        perspective: 1200,
       }}
     >
-      {/* Warm ember strip glow behind the curved ribbon */}
+      {/* Warm ember strip glow behind the curved ribbon (kept outside card layers) */}
       <div
         style={{
           position: "absolute",
-          width: "92%",
-          height: cardH + 64,
+          width: "88%",
+          height: cardH + 40,
           borderRadius: "50%",
           background:
-            "radial-gradient(ellipse at 50% 50%, rgba(242, 92, 42, 0.28) 0%, rgba(224, 159, 90, 0.08) 55%, transparent 80%)",
+            "radial-gradient(ellipse at 50% 50%, rgba(242, 92, 42, 0.22) 0%, rgba(224, 159, 90, 0.06) 55%, transparent 80%)",
           pointerEvents: "none",
+          zIndex: 0,
         }}
       />
 
       {items.map((item, idx) => {
-        // Position each slot around an arc centered near rel=0 -> sweeps left smoothly
         const rawDelta = idx - scrollOffset;
-        // Keep wrapped inside [-3.5, 3.5]
         const wrapped =
           ((((rawDelta + totalSlots / 2) % totalSlots) + totalSlots) % totalSlots) -
           totalSlots / 2;
 
-        const angleDeg = wrapped * (isVertical ? 19 : 16);
-        const rad = (angleDeg * Math.PI) / 180;
-        const arcRadius = isVertical ? 820 : 1220;
-
-        const x = Math.sin(rad) * arcRadius;
-        const z = (Math.cos(rad) - 1) * (arcRadius * 0.72);
-        // Parabolic upward curve like celluloid bowl in download.mp4
-        const y = -Math.pow(Math.abs(wrapped), 1.65) * (isVertical ? 14 : 18);
-        const rotY = -angleDeg * 1.05;
-        const rotZ = wrapped * 2.2;
-        const distFade = interpolate(Math.abs(wrapped), [0, 2.2, 3.4], [1, 0.85, 0.1], {
+        // Clean non-intersecting 3D fan with strict zIndex ordering (zero vertical brightness seam)
+        const angleDeg = wrapped * (isVertical ? 18 : 14);
+        const spacingX = isVertical ? 296 : 412;
+        const x = wrapped * spacingX;
+        const y = -Math.pow(Math.abs(wrapped), 1.45) * (isVertical ? 10 : 12);
+        const scale = Math.max(0.68, 1 - Math.abs(wrapped) * 0.095);
+        const rotY = -angleDeg * 0.65;
+        const rotZ = wrapped * 1.4;
+        const zLayer = Math.round(100 - Math.abs(wrapped) * 20);
+        const distFade = interpolate(Math.abs(wrapped), [0, 1.9, 3.0, 3.55], [1, 1, 0.82, 0.15], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         });
@@ -396,11 +393,12 @@ export const CurvedFilmstrip: React.FC<{
               width: cardW,
               height: cardH,
               borderRadius: 14,
-              backgroundColor: "#141419",
-              padding: "16px 10px",
-              boxShadow: `0 24px 54px rgba(0,0,0,0.8), inset 0 0 0 1px ${PALETTE.hairlineStrong}`,
-              transformStyle: "preserve-3d",
-              transform: `translate3d(${x}px, ${y}px, ${z}px) rotateY(${rotY}deg) rotateZ(${rotZ}deg)`,
+              backgroundColor: "#121218",
+              padding: "12px 10px 10px",
+              border: `1px solid ${Math.abs(wrapped) < 0.45 ? "rgba(242,92,42,0.72)" : PALETTE.hairlineStrong}`,
+              boxShadow: "0 22px 48px rgba(0,0,0,0.86)",
+              transform: `translate3d(${x}px, ${y}px, 0) scale(${scale}) rotateY(${rotY}deg) rotateZ(${rotZ}deg)`,
+              zIndex: zLayer,
               opacity: distFade,
               display: "flex",
               flexDirection: "column",
@@ -408,15 +406,15 @@ export const CurvedFilmstrip: React.FC<{
             }}
           >
             {/* Top Sprocket Perforations */}
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "0 8px", marginBottom: 6 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "0 6px", marginBottom: 6 }}>
               {Array.from({ length: 10 }).map((_, sp) => (
                 <span
                   key={sp}
                   style={{
-                    width: 12,
-                    height: 5,
+                    width: 11,
+                    height: 4,
                     borderRadius: 1.5,
-                    backgroundColor: "rgba(242, 92, 42, 0.35)",
+                    backgroundColor: "rgba(242, 92, 42, 0.42)",
                   }}
                 />
               ))}
@@ -433,25 +431,26 @@ export const CurvedFilmstrip: React.FC<{
                   position: "absolute",
                   left: 8,
                   bottom: 8,
-                  padding: "3px 9px",
-                  borderRadius: 5,
-                  backgroundColor: "rgba(11, 11, 15, 0.85)",
+                  padding: "4px 10px",
+                  borderRadius: 6,
+                  backgroundColor: "rgba(11, 11, 15, 0.92)",
                   border: `1px solid ${PALETTE.hairlineStrong}`,
                   fontFamily: FONT_MONO,
                   fontSize: 12,
-                  color: PALETTE.ink,
+                  fontWeight: 600,
+                  color: PALETTE.white,
                 }}
               >
                 {item.label}
               </div>
             </div>
 
-            {/* Bottom Sprocket Frame Index */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 8px", marginTop: 6 }}>
-              <span style={{ fontFamily: FONT_MONO, fontSize: 10, color: TASTE_AMBER }}>
+            {/* Bottom Sprocket Frame Index — visible on every card */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 6px", marginTop: 6 }}>
+              <span style={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: 600, color: TASTE_AMBER }}>
                 0{idx + 1} // VERSE
               </span>
-              <span style={{ fontFamily: FONT_MONO, fontSize: 10, color: PALETTE.muted }}>
+              <span style={{ fontFamily: FONT_MONO, fontSize: 11, color: PALETTE.secondary }}>
                 60 FPS
               </span>
             </div>

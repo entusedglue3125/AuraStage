@@ -152,23 +152,24 @@ export const RegistrationFrame: React.FC<RegistrationFrameProps> = ({
         <div
           style={{
             position: "absolute",
-            top: -26,
-            left: 0,
+            top: -32,
+            left: 16,
             display: "inline-flex",
             alignItems: "center",
-            gap: 6,
+            gap: 8,
             fontFamily: FONT_MONO,
-            fontSize: 12,
+            fontSize: 15,
             fontWeight: 500,
-            color: PALETTE.secondary,
+            color: "rgba(244, 244, 246, 0.88)",
             whiteSpace: "nowrap",
+            letterSpacing: "0.02em",
           }}
         >
           {accentDot && (
             <span
               style={{
-                width: 6,
-                height: 6,
+                width: 7,
+                height: 7,
                 borderRadius: "50%",
                 backgroundColor: PALETTE.coral,
               }}

@@ -1,10 +1,11 @@
 import React from "react";
-import { Easing, Img, Loop, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { Easing, Loop, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { evolvePath, getLength, getPointAtLength } from "@remotion/paths";
 import { ArchitecturalGridCanvas, RegistrationFrame, WireframeReveal } from "../components/CanvasPrimitives";
 import { VerticalWipe } from "../components/TastePrimitives";
 import { MatteSurfaceCard, RadialFftRing } from "../components/MotionPrimitives";
 import { VerseNotch } from "../components/VerseNotch";
+import { VinylTurntable } from "../components/VinylTurntable";
 import { useVerseAudio } from "../components/AudioEngine";
 import { FONT_DISPLAY, FONT_MONO, PALETTE } from "../theme";
 
@@ -53,18 +54,15 @@ export const Scene2AudioSweep: React.FC<{ headline?: string }> = () => {
   const pt = getPointAtLength(BEZIER_D, dotProg * BEZIER_LEN) ?? { x: 430, y: 34 };
 
   const words = ["Infinite", "horizon", "घुल", "everywhere"];
-  const activePillIdx = Math.min(3, Math.floor(Math.max(0, frame - 226) / 17));
+  const activePillIdx = Math.min(3, Math.floor(Math.max(0, frame - 226) / 18));
 
-  const tracksExit = interpolate(frame, [302, 316], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const capsuleIn = spring({ frame: Math.max(0, frame - 306), fps, config: { damping: 18, stiffness: 205, mass: 0.75 } });
-  const capsuleZoom = interpolate(frame, [324, 358], [0, 1], {
+  // Smooth exit settling cleanly into Act 3 (no abrupt cropped capsule flash at 0:08)
+  const tracksExit = interpolate(frame, [338, 359], [1, 0.12], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const exitLiftY = interpolate(frame, [338, 359], [0, -28], {
     easing: Easing.bezier(0.65, 0, 0.35, 1),
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const clipTB = interpolate(capsuleZoom, [0, 1], [isVertical ? 540 : 280, 0]);
-  const clipLR = interpolate(capsuleZoom, [0, 1], [isVertical ? 120 : 380, 0]);
-  const clipRadius = interpolate(capsuleZoom, [0, 1], [28, 0]);
 
   const bins = audio.bins;
   const peakIdx = bins.slice(0, 32).indexOf(Math.max(...bins.slice(0, 32)));
@@ -165,16 +163,16 @@ export const Scene2AudioSweep: React.FC<{ headline?: string }> = () => {
               <span style={{ color: PALETTE.coral }}>alive</span>
             </div>
 
-            <div style={{ position: "relative", width: isVertical ? 960 : 1240, height: isVertical ? 680 : 540 }}>
+            <div style={{ position: "relative", width: isVertical ? 940 : 1280, height: isVertical ? 760 : 500 }}>
               <WireframeReveal
                 startFrame={78}
-                wipeStartFrame={92}
-                wipeDuration={20}
+                wipeStartFrame={90}
+                wipeDuration={16}
                 borderRadius={22}
-                label="● PipeWire • 0.8 ms — Materializing HUD"
+                label="● PipeWire • 0.8 ms — Live Audio HUD"
               >
                 <RegistrationFrame
-                  label="● Verse Notch · Compact → Expanded"
+                  label="Notch HUD · Compact → Expanded"
                   borderColor={PALETTE.hairlineStrong}
                   style={{
                     width: "100%",
@@ -184,44 +182,54 @@ export const Scene2AudioSweep: React.FC<{ headline?: string }> = () => {
                     display: "flex",
                     flexDirection: isVertical ? "column" : "row",
                     alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: isVertical ? "0 32px 28px" : "0 46px",
+                    justifyContent: isVertical ? "space-between" : "space-between",
+                    gap: isVertical ? 22 : 34,
+                    padding: isVertical ? "0 28px 34px" : "0 44px",
                   }}
                 >
                   <div
                     style={{
                       position: "relative",
                       alignSelf: isVertical ? "center" : "flex-start",
-                      transform: isVertical ? "scale(0.92)" : "scale(0.84)",
-                      transformOrigin: "50% 0%",
                       zIndex: 10,
                     }}
                   >
                     <VerseNotch
                       frame={Math.max(0, frame - 82)}
                       bins={bins}
-                      peekStartFrame={18}
-                      expandStartFrame={46}
+                      peekStartFrame={16}
+                      expandStartFrame={38}
+                      expandedWidth={isVertical ? 760 : 680}
+                      expandedHeight={isVertical ? 286 : 318}
                     />
                   </div>
 
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: isVertical ? 14 : 0 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: isVertical ? 14 : 16,
+                      flexShrink: 0,
+                      marginBottom: isVertical ? 6 : 0,
+                    }}
+                  >
                     <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                      <RadialFftRing bins={bins} radius={isVertical ? 116 : 148} maxBarHeight={isVertical ? 34 : 44} />
-                      <div
-                        style={{
-                          position: "absolute",
-                          width: isVertical ? 146 : 186,
-                          height: isVertical ? 142 : 180,
-                          borderRadius: 18,
-                          overflow: "hidden",
-                          boxShadow: `0 18px 40px rgba(0,0,0,0.75), inset 0 0 0 1px ${PALETTE.hairlineStrong}`,
-                        }}
-                      >
-                        <Img src={staticFile("assets/screenshots/widget_turntable.png")} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <RadialFftRing bins={bins} radius={isVertical ? 114 : 146} maxBarHeight={isVertical ? 30 : 40} />
+                      <div style={{ position: "absolute" }}>
+                        <VinylTurntable size={isVertical ? 164 : 206} spinDeg={frame * 2.1} />
                       </div>
                     </div>
-                    <div style={{ marginTop: 12, fontFamily: FONT_MONO, fontSize: isVertical ? 16 : 13, color: PALETTE.secondary }}>
+                    <div
+                      style={{
+                        fontFamily: FONT_MONO,
+                        fontSize: isVertical ? 20 : 16,
+                        fontWeight: 500,
+                        letterSpacing: "0.08em",
+                        color: "rgba(244, 244, 246, 0.9)",
+                      }}
+                    >
                       48-BAND WASAPI · PIPEWIRE FFT
                     </div>
                   </div>
@@ -243,7 +251,7 @@ export const Scene2AudioSweep: React.FC<{ headline?: string }> = () => {
               justifyContent: "center",
               padding: isVertical ? "60px 54px" : "48px 160px",
               gap: isVertical ? 28 : 22,
-              transform: `translate3d(${stationBX}px, 0, 0) rotateY(${stationBRotY}deg)`,
+              transform: `translate3d(${stationBX}px, ${exitLiftY}px, 0) rotateY(${stationBRotY}deg)`,
               opacity: camGlide * tracksExit,
               zIndex: 22,
             }}
@@ -343,22 +351,6 @@ export const Scene2AudioSweep: React.FC<{ headline?: string }> = () => {
           </div>
         )}
 
-        {/* Inline Branches Capsule Zoom bridging cleanly into Act 3 */}
-        {frame >= 300 && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              clipPath: `inset(${clipTB}px ${clipLR}px ${clipTB}px ${clipLR}px round ${clipRadius}px)`,
-              opacity: capsuleIn,
-              transform: `scale(${interpolate(capsuleZoom, [0, 1], [0.96, 1.02])})`,
-              boxShadow: `inset 0 0 0 1.5px ${PALETTE.hairlineStrong}`,
-              zIndex: 35,
-            }}
-          >
-            <OffthreadVideo src={staticFile("assets/clips/clip-branches.mp4")} muted startFrom={84} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-          </div>
-        )}
       </div>
     </VerticalWipe>
   );

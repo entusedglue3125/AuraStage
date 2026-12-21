@@ -1,7 +1,7 @@
 {
   "version": 1,
   "historyId": "c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a",
-  "currentRevision": "7436e7a6-32a1-407c-bd27-ff5879ad5fe0",
+  "currentRevision": "7194d755-9c37-4af7-a40e-8d2e9203774a",
   "pendingChanges": false,
   "files": {
     "AGENTS.md": {
@@ -17,8 +17,8 @@
       "content": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/96/967566d5d192af3d155cf5373dbaa27da7ea19376fca06d07d76dbfc07a61892"
     },
     "index.html": {
-      "hash": "be8d90ada79106ddae3ce982c6b6abdafbf843565c64f4a45be6bd9e0795e757",
-      "content": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/be/be8d90ada79106ddae3ce982c6b6abdafbf843565c64f4a45be6bd9e0795e757"
+      "hash": "aa9c8fcbd84e007c0bc1c35f9be85d796f8238f8910f24069cf34f04bdd4480b",
+      "content": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/aa/aa9c8fcbd84e007c0bc1c35f9be85d796f8238f8910f24069cf34f04bdd4480b"
     },
     "meta.json": {
       "hash": "db10c199abcab171d229af4d4de684134e96b73ec3636b0bf08465eb44232489",
@@ -57,12 +57,12 @@
       "content": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/96/96c6d298e4e686d622b65ef9af43b2baf3856381333ad36ff55e400209ff086b"
     },
     "compositions/marquee.html": {
-      "hash": "633129152d33f6db4f1a3ecc5852eef61a84f1a29f3a30d1044ecb2af2775579",
-      "content": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/63/633129152d33f6db4f1a3ecc5852eef61a84f1a29f3a30d1044ecb2af2775579"
+      "hash": "7420844423b35a803a5d91396a8e92906b6732091c761d0e5cfcd8ef3ec94690",
+      "content": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/74/7420844423b35a803a5d91396a8e92906b6732091c761d0e5cfcd8ef3ec94690"
     },
     "compositions/outro.html": {
-      "hash": "0a0643f3233b1d56a32087ccfea653a6e6a348a27206648ccdbdff88b084f355",
-      "content": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/0a/0a0643f3233b1d56a32087ccfea653a6e6a348a27206648ccdbdff88b084f355"
+      "hash": "3d01cf8ccf077a3098f3e2142cd0346e387e4c0af02d1401df621374ad14b4e8",
+      "content": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/3d/3d01cf8ccf077a3098f3e2142cd0346e387e4c0af02d1401df621374ad14b4e8"
     },
     "compositions/slams.html": {
       "hash": "ff279746d85e595c250fee8e7f56d46ac53abf6d02f63b3e17ec15f68bf3f8b3",
@@ -322,6 +322,108 @@
         "index.html": {
           "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/7b/7b77ae7aa7ff403ad1d3401f45608fbc9c5c7ffb4e92cb66adce24affbd427f2",
           "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/be/be8d90ada79106ddae3ce982c6b6abdafbf843565c64f4a45be6bd9e0795e757"
+        }
+      }
+    },
+    "c36c7536-4c93-43ab-b53e-645b56ca68ff": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797802650256,
+      "endedAt": 1797802650258,
+      "files": {
+        "compositions/marquee.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/63/633129152d33f6db4f1a3ecc5852eef61a84f1a29f3a30d1044ecb2af2775579",
+          "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/74/7420844423b35a803a5d91396a8e92906b6732091c761d0e5cfcd8ef3ec94690"
+        },
+        "compositions/outro.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/0a/0a0643f3233b1d56a32087ccfea653a6e6a348a27206648ccdbdff88b084f355",
+          "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/cf/cf8175dd469288ff7c667c42caa8daebd8154c4608f440860efae1fe9323e468"
+        },
+        "index.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/be/be8d90ada79106ddae3ce982c6b6abdafbf843565c64f4a45be6bd9e0795e757",
+          "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/2f/2faf495aefe55d012db194dcccd8c3c764eae031fcb753726d82d8a265f191df"
+        }
+      }
+    },
+    "8bc7511e-2bc4-4b7e-9b42-be1342d90133": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797802675493,
+      "endedAt": 1797802675494,
+      "files": {
+        "index.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/2f/2faf495aefe55d012db194dcccd8c3c764eae031fcb753726d82d8a265f191df",
+          "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/f2/f2eeb764ef4e30c121748a0ad7f6974f0458d9eff99f0b9c2b302544bd04c52d"
+        }
+      }
+    },
+    "5a196620-2bff-483a-83d3-a32c4f5756ae": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797802685656,
+      "endedAt": 1797802685656,
+      "files": {
+        "index.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/f2/f2eeb764ef4e30c121748a0ad7f6974f0458d9eff99f0b9c2b302544bd04c52d",
+          "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/7b/7b77ae7aa7ff403ad1d3401f45608fbc9c5c7ffb4e92cb66adce24affbd427f2"
+        }
+      }
+    },
+    "71b0299b-f93b-4b27-8edf-d636cf92b161": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797802706751,
+      "endedAt": 1797802706751,
+      "files": {
+        "index.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/7b/7b77ae7aa7ff403ad1d3401f45608fbc9c5c7ffb4e92cb66adce24affbd427f2",
+          "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/be/be8d90ada79106ddae3ce982c6b6abdafbf843565c64f4a45be6bd9e0795e757"
+        }
+      }
+    },
+    "0646d737-7923-4a2b-baf4-c4f37c6c08fa": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797802806662,
+      "endedAt": 1797802806664,
+      "files": {
+        "compositions/outro.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/cf/cf8175dd469288ff7c667c42caa8daebd8154c4608f440860efae1fe9323e468",
+          "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/3d/3d01cf8ccf077a3098f3e2142cd0346e387e4c0af02d1401df621374ad14b4e8"
+        },
+        "index.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/be/be8d90ada79106ddae3ce982c6b6abdafbf843565c64f4a45be6bd9e0795e757",
+          "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/a9/a92e49d972552745979d286afece96930172bb1e106e1fd8200685ef54c9bc0b"
+        }
+      }
+    },
+    "7194d755-9c37-4af7-a40e-8d2e9203774a": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797802817791,
+      "endedAt": 1797802817792,
+      "files": {
+        "index.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/a9/a92e49d972552745979d286afece96930172bb1e106e1fd8200685ef54c9bc0b",
+          "after": "/home/chakradhar/.cache/hyperframes/history/c7d1c608-9ce4-4827-af1b-64fdd7a2ed0a/blobs/aa/aa9c8fcbd84e007c0bc1c35f9be85d796f8238f8910f24069cf34f04bdd4480b"
         }
       }
     }
@@ -866,15 +968,15 @@
   },
   "renders": {
     "latest": {
-      "id": "26a08d7f-4d5f-44f8-bd5f-87c7e1a0a3c0",
-      "completedAt": 1797798046972,
+      "id": "26530d2c-f1a9-4fda-a5de-9657aaaabf51",
+      "completedAt": 1797802824830,
       "output": "/home/chakradhar/Downloads/lyrics/verse-remotion/public/assets/hf/hf-outro-16x9.mp4",
       "status": "completed",
-      "revision": "7436e7a6-32a1-407c-bd27-ff5879ad5fe0"
+      "revision": "7194d755-9c37-4af7-a40e-8d2e9203774a"
     },
     "retainedRevisions": [
-      "7436e7a6-32a1-407c-bd27-ff5879ad5fe0",
-      "71c4b24e-25c7-49a2-81cd-0ff03c09c1d9"
+      "7194d755-9c37-4af7-a40e-8d2e9203774a",
+      "0646d737-7923-4a2b-baf4-c4f37c6c08fa"
     ]
   },
   "pendingArtifactCleanup": []
