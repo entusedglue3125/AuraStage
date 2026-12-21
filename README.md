@@ -152,7 +152,7 @@ Additional docs: [Architecture](docs/ARCHITECTURE.md) · [Implementation Plan](d
 
 ## Interactive Website (`website/`)
 
-The project showcase and download site lives in [`website/`](website/) and is configured for static deployment on Vercel ([`website/vercel.json`](website/vercel.json)).
+The project showcase and download site lives in [`website/`](website/) (see [`website/README.md`](website/README.md)) and is configured for static deployment on Vercel ([`website/vercel.json`](website/vercel.json)).
 
 - **Stack**: React 19, Vite 6, TypeScript, Tailwind CSS, Three.js / WebGL2, GSAP 3.15 (`ScrollTrigger`, `SplitText`, `Flip`, `Draggable`), Lenis smooth scroll, and Anime.js.
 - **Sections**:
