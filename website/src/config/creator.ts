@@ -34,7 +34,7 @@ export interface ReleaseArtifact {
 const RELEASE_DOWNLOAD_BASE = `${CREATOR_CONFIG.githubRepo}/releases/latest/download`;
 
 export const RELEASE_CONFIG = {
-  version: '1.2.1',
+  version: '1.2.2',
   windowsExe: {
     label: 'Download Setup (.exe)',
     filename: 'AuraStage-Setup-x64.exe',

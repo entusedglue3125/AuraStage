@@ -1,14 +1,70 @@
+<div align="center">
+
+<img src="assets/icons/verse-logo.svg" alt="Verse logo" width="76" height="76" />
+
+# Verse (AuraStage)
+
+**Audio-reactive desktop lyric stage, Dynamic Island HUD, and StandBy display for Linux & Windows.**
+
+[![Version](https://img.shields.io/badge/version-1.2.2-111111?style=flat-square)](CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2010%2F11-22c55e?style=flat-square)](#prebuilt-downloads)
+[![Rust](https://img.shields.io/badge/daemon-Rust%20%2B%20Tokio-f97316?style=flat-square)](#project-architecture)
+
+[Promo Film](#launch-promo-video) · [Showcase](#visual-showcase) · [Architecture](#project-architecture) · [Website](#interactive-website-website) · [Downloads](#prebuilt-downloads) · [Build](#building-from-source) · [Shortcuts](#controls--shortcuts)
+
+</div>
+
+---
+
+## Launch Promo Video
+
+<div align="center">
+
+<a href="website/public/assets/verse-promo.mp4">
+  <img src="assets/promo/verse-promo-preview.gif" alt="Verse 33-second launch promo preview — click to watch the full 1080p 60fps video with sound" width="840" />
+</a>
+
+**Click the preview above to watch the full 1080p 60fps promo with sound (`0:33`).**
+
+| Asset | Format | Resolution | Size / Notes |
+|---|---|---|---|
+| [Promo Film (Web)](website/public/assets/verse-promo.mp4) | MP4 (H.264 + AAC, faststart) | `1920×1080` · 60 fps | `7.4 MB` — used on the website |
+| [Promo Film (Master)](verse-remotion/out/verse-promo.mp4) | MP4 (H.264 + AAC) | `1920×1080` · 60 fps | `33 MB` — full Remotion render |
+| [Promo Film (Vertical)](verse-remotion/out/verse-promo-whatsapp.mp4) | MP4 (H.264 + AAC) | `1080×1920` · 60 fps | `33 MB` — 9:16 mobile / WhatsApp cut |
+| [Multi-Song Lyric Reel](website/public/assets/verse-lyrics-reel.mp4) | MP4 | `16:9` | Recorded cycle across 6 tracks & modes |
+| [StandBy Mode Reel](website/public/assets/verse-standby-reel.mp4) | MP4 | `16:9` | Split Lyrics, Sleeve, Turntable & Cover |
+
+<sub>Promo chapters: `0:00` Meet Verse · `0:03` Audio & FFT · `0:09` Live Studio · `0:15` 11 Engines · `0:23` Rust Core · `0:29` Outro</sub>
+
+</div>
+
+---
+
+## Highlights
+
+- **11 Synchronized Kinetic Lyric Engines**: *Big Words*, *Visual*, *Codestyle*, *Ship*, *Branches*, *Messages*, *Fisheye (Lens)*, *Stars*, *Lines*, *Web*, and *Cosmos* — driven by LRC / word-sync timestamps with album-extracted color tints.
+- **Dynamic Island HUD & Verse Studio**: Compact pill expanding into a full transport & weather deck, with a live settings drawer and real-time preview Studio.
+- **StandBy Mode**: Fullscreen ambient listening views (*Cover*, *Split Lyrics*, *Vinyl Sleeve*, and *Turntable*) with clock, Lumn perimeter glow, and transport pill.
+- **Liquid Glass Now Playing Widgets**: Repositionable *Minimal Pill*, *Vinyl Corner*, *Vinyl*, *Turntable*, and *Sleeve* widgets with persistent placement.
+- **Real-Time Audio Reactivity**: PipeWire (Linux) and WASAPI (Windows) loopback monitoring with a 2048-point FFT driving beat pulses and edge glow.
+- **Extras**: GeoClue2 / MET Norway weather forecasts, typing feedback sounds, local listening diary, and browser media extension bridge.
+
+---
+
+## Visual Showcase
+
 ### Dynamic Island HUD & Studio
 
 <div align="center">
 
 | Compact Dynamic Island | Expanded Player | Verse Settings & Styles |
 |:---:|:---:|:---:|
-| <img src="assets/screenshots/island_compact.png" width="300" /> | <img src="assets/screenshots/island_expanded.png" width="300" /> | <img src="assets/screenshots/island_settings.png" width="300" /> |
+| <img src="assets/screenshots/island_compact.png" alt="Compact Dynamic Island" width="300" /> | <img src="assets/screenshots/island_expanded.png" alt="Expanded Dynamic Island Player" width="300" /> | <img src="assets/screenshots/island_settings.png" alt="Verse Settings Drawer" width="300" /> |
 
-| Verse Studio & Live Preview |
-|:---:|
-| <img src="assets/screenshots/studio_preview.png" width="760" /> |
+| Dynamic Island Desktop Stage | Verse Studio & Live Preview |
+|:---:|:---:|
+| <img src="assets/screenshots/island_hero.png" alt="Verse Dynamic Island Hero Stage" width="440" /> | <img src="assets/screenshots/studio_preview.png" alt="Verse Studio Live Preview" width="440" /> |
 
 </div>
 
@@ -16,17 +72,27 @@
 
 <div align="center">
 
-| Big Words Mode | Codestyle (Terminal) Mode |
-|:---:|:---:|
-| <img src="assets/screenshots/lyrics_big_words.jpg" width="450" /> | <img src="assets/screenshots/lyrics_terminal.jpg" width="450" /> |
+| Big Words Mode | Visual Mode | Codestyle (Terminal) Mode |
+|:---:|:---:|:---:|
+| <img src="assets/screenshots/lyrics_big_words.jpg" alt="Big Words lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_visual.jpg" alt="Visual lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_terminal.jpg" alt="Codestyle terminal lyric mode" width="300" /> |
 
 | Ship Mode | Branches Mode | Messages Mode |
 |:---:|:---:|:---:|
-| <img src="assets/screenshots/lyrics_ship.jpg" width="300" /> | <img src="assets/screenshots/lyrics_branches.jpg" width="300" /> | <img src="assets/screenshots/lyrics_bubble.jpg" width="300" /> |
+| <img src="assets/screenshots/lyrics_ship.jpg" alt="Ship lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_branches.jpg" alt="Branches spline lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_bubble.jpg" alt="Messages bubble lyric mode" width="300" /> |
 
 | Fisheye (Lens) Mode | Stars Space Mode | Lines Stage Mode |
 |:---:|:---:|:---:|
-| <img src="assets/screenshots/lyrics_lens.jpg" width="300" /> | <img src="assets/screenshots/lyrics_stars.jpg" width="300" /> | <img src="assets/screenshots/lyrics_lines.jpg" width="300" /> |
+| <img src="assets/screenshots/lyrics_lens.jpg" alt="Fisheye lens lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_stars.jpg" alt="Stars constellation lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_lines.jpg" alt="Lines stage lyric mode" width="300" /> |
+
+</div>
+
+### StandBy Mode
+
+<div align="center">
+
+| StandBy Cover | StandBy Split Lyrics |
+|:---:|:---:|
+| <img src="assets/screenshots/standby_cover.png" alt="StandBy Cover mode" width="440" /> | <img src="assets/screenshots/standby_split.jpg" alt="StandBy Split Lyrics mode" width="440" /> |
 
 </div>
 
@@ -36,7 +102,11 @@
 
 | Minimal Pill | Vinyl Corner | Top Dynamic Island |
 |:---:|:---:|:---:|
-| <img src="assets/screenshots/widget_minimal_pill.png" width="360" /> | <img src="assets/screenshots/widget_vinyl_corner.png" width="280" /> | <img src="assets/screenshots/island_compact.png" width="260" /> |
+| <img src="assets/screenshots/widget_minimal_pill.png" alt="Minimal Pill widget" width="340" /> | <img src="assets/screenshots/widget_vinyl_corner.png" alt="Vinyl Corner widget" width="260" /> | <img src="assets/screenshots/island_compact.png" alt="Top Dynamic Island pill" width="250" /> |
+
+| Vinyl Sleeve | Turntable | Vinyl Record |
+|:---:|:---:|:---:|
+| <img src="assets/screenshots/widget_sleeve.png" alt="Vinyl Sleeve widget" width="280" /> | <img src="assets/screenshots/widget_turntable.png" alt="Turntable widget" width="260" /> | <img src="assets/screenshots/widget_vinyl.png" alt="Vinyl Record widget" width="220" /> |
 
 </div>
 
@@ -46,7 +116,7 @@
 
 Verse uses a two-tier client/daemon architecture over an authenticated local bridge:
 
-```
+```text
 ┌────────────────────────────────────────────────────────────────────┐
 │                         Verse Desktop UI                           │
 │  Linux: GTK4 + WebKitGTK 6.0 · Local HTTP Bridge (Python)          │
@@ -75,6 +145,35 @@ Verse uses a two-tier client/daemon architecture over an authenticated local bri
 | `crates/aura-sounds` | Typing companion and feedback sound generator. |
 | `crates/aura-diary` | Local listening history and weekly analytics logger. |
 | `crates/aura-browser` | Native messaging bridge for browser media extensions. |
+
+Additional docs: [Architecture](docs/ARCHITECTURE.md) · [Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
+
+---
+
+## Interactive Website (`website/`)
+
+The project showcase and download site lives in [`website/`](website/) and is configured for static deployment on Vercel ([`website/vercel.json`](website/vercel.json)).
+
+- **Stack**: React 19, Vite 6, TypeScript, Tailwind CSS, Three.js / WebGL2, GSAP 3.15 (`ScrollTrigger`, `SplitText`, `Flip`, `Draggable`), Lenis smooth scroll, and Anime.js.
+- **Sections**:
+  - **Dynamic Island Hero**: Scroll-driven morph from compact pill to expanded player with live Web Audio synth demo & lyric stage.
+  - **Launch Promo Film (`#promo`)**: Interactive 33-second `1080p60` promo video with chapter scrubbing (`0:00`–`0:29`), sound toggle, and poster frame.
+  - **11 Kinetic Lyric Engines (`#styles`)**: Recorded multi-song reel plus individual mode stills synced to the live stage.
+  - **Editorial Manifesto & Parallax Showcase**: Scroll-linked typographic manifesto and 3-column screenshot gallery.
+  - **Liquid Glass Widgets & Turntable (`#widgets`)**: Standby reel, Standby Cover, Minimal Pill, Vinyl Corner, Vinyl Sleeve, Turntable screenshot, WebGL2 glass emblem refraction, and draggable turntable.
+  - **Interactive Preset Vault (`#vault`)**: Frosted acrylic folder cards for lyric modes, HUD chrome, and demo tracks.
+  - **Architecture & Downloads (`#architecture`, `#download`)**: Crate overview, OS-aware direct release downloads, and copyable install commands.
+  - **Install Guide & Creator (`#/download`)**: Step-by-step Linux/Windows setup guide.
+
+### Run the Website Locally
+
+```bash
+cd website
+npm ci
+npm run dev       # local dev server
+npm run build     # type-check (tsc) and build production bundle to website/dist/
+npm run preview   # preview the production build locally
+```
 
 ---
 
@@ -165,6 +264,10 @@ cargo build --release --bin aurastaged
 
 ---
 
-## License
+## Community & License
+
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
 
 Distributed under the MIT License. See [LICENSE](LICENSE) for more information.

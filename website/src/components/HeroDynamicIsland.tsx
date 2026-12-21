@@ -22,6 +22,7 @@ import { RollingText } from '@/components/ui/danilo-effects';
 import { LiquidGlassNavPill } from '@/components/ui/liquid-glass-tab-bar';
 import { Component as VerseHeroAccent } from '@/components/ui/modren-and-stunning-hero-section';
 import { SunMoonThemeToggle } from '@/components/ui/sun-moon-theme-toggle';
+import { RELEASE_CONFIG } from '@/config/creator';
 import {
   AudioTelemetry,
   LyricDisplayMode,
@@ -98,7 +99,7 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
   const scrollLockUntilRef = useRef<number>(0);
 
   useEffect(() => {
-    const ids = ['styles', 'widgets', 'vault', 'architecture'];
+    const ids = ['promo', 'styles', 'widgets', 'vault', 'architecture'];
     const obs = new IntersectionObserver(
       (entries) => {
         if (performance.now() < scrollLockUntilRef.current) return;
@@ -304,18 +305,19 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
               Verse
             </span>
             <span className="hidden rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] text-zinc-400 sm:inline">
-              v1.1.1
+              v{RELEASE_CONFIG.version}
             </span>
           </a>
 
           <div className="hidden lg:flex">
             <LiquidGlassNavPill
               items={[
+                { id: 'promo', label: 'Promo Film' },
                 { id: 'styles', label: '11 Lyric Styles' },
                 { id: 'widgets', label: 'Liquid Glass' },
                 { id: 'vault', label: 'Vault' },
                 { id: 'architecture', label: 'Daemon' },
-                { id: 'guide', label: 'Guide & Creator' },
+                { id: 'guide', label: 'Guide' },
               ]}
               activeId={activeNavId}
               onSelect={(id) => {
@@ -332,7 +334,7 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
               type="button"
               onClick={onToggleAsciiMode}
               title="Toggle full-page background shader mode"
-              className="hidden items-center gap-1.5 rounded-full border border-white/12 bg-[#09090b]/95 px-3 py-1.5 font-mono text-[11px] text-zinc-300 transition-colors hover:border-white/25 hover:text-white sm:flex"
+              className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/12 bg-[#09090b]/95 px-3 py-1.5 font-mono text-[11px] text-zinc-300 transition-colors hover:border-white/25 hover:text-white sm:flex"
             >
               <span
                 className="h-1.5 w-1.5 rounded-full"

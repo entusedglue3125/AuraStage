@@ -14,6 +14,7 @@ import { HeroDynamicIsland } from './components/HeroDynamicIsland';
 import { DownloadGuidePage } from './components/pages/DownloadGuidePage';
 import { ArchitectureDownloadSection } from './components/sections/ArchitectureDownloadSection';
 import { EditorialManifestoSection } from './components/sections/EditorialManifestoSection';
+import { PromoVideoSection } from './components/sections/PromoVideoSection';
 import { LyricStylesShowcase } from './components/sections/LyricStylesShowcase';
 import { VerseVaultSection } from './components/sections/VerseVaultSection';
 import { WidgetsShowcase } from './components/sections/WidgetsShowcase';
@@ -406,7 +407,10 @@ export const App: React.FC = () => {
               onOpenGuide={handleOpenGuide}
             />
 
-            {/* Section 2: 11 Synchronized Kinetic Lyric Engines */}
+            {/* Section 2: 33s Launch Promo Film */}
+            <PromoVideoSection primaryColor={config.primaryColor} />
+
+            {/* Section 3: 11 Synchronized Kinetic Lyric Engines */}
             <LyricStylesShowcase onSyncStageMode={handleSetLyricMode} />
 
             {/* Editorial Inline-Image Manifesto & Multi-Speed Scroll Parallax */}

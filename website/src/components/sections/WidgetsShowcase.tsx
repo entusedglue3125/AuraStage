@@ -56,6 +56,13 @@ const CHROME_VIEWS = [
     widgetMode: 'vinyl_corner' as WidgetChromeMode,
     detail: 'Standby Jacket & peeking LP view with synced album waveform artwork.',
   },
+  {
+    id: 'turntable',
+    label: 'Turntable',
+    image: './assets/screenshots/widget_turntable.png',
+    widgetMode: 'vinyl_corner' as WidgetChromeMode,
+    detail: '33⅓ RPM turntable platter with tonearm indicator and album center label.',
+  },
 ];
 
 export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
