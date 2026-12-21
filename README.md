@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2010%2F11-22c55e?style=flat-square)](#prebuilt-downloads)
 [![Rust](https://img.shields.io/badge/daemon-Rust%20%2B%20Tokio-f97316?style=flat-square)](#project-architecture)
 
-[Promo Film](#launch-promo-video) · [Showcase](#visual-showcase) · [Architecture](#project-architecture) · [Website](#interactive-website-website) · [Downloads](#prebuilt-downloads) · [Build](#building-from-source) · [Shortcuts](#controls--shortcuts)
+[Promo Film](#launch-promo-video) · [Showcase](#visual-showcase) · [Architecture](#project-architecture) · [Downloads](#prebuilt-downloads) · [Build](#building-from-source) · [Shortcuts](#controls--shortcuts)
 
 </div>
 
@@ -21,7 +21,7 @@
 
 <div align="center">
 
-<a href="website/public/assets/verse-promo.mp4">
+<a href="verse-remotion/out/verse-promo.mp4">
   <img src="assets/promo/verse-promo-preview.gif" alt="Verse 33-second launch promo preview — click to watch the full 1080p 60fps video with sound" width="840" />
 </a>
 
@@ -29,11 +29,10 @@
 
 | Asset | Format | Resolution | Size / Notes |
 |---|---|---|---|
-| [Promo Film (Web)](website/public/assets/verse-promo.mp4) | MP4 (H.264 + AAC, faststart) | `1920×1080` · 60 fps | `7.4 MB` — used on the website |
-| [Promo Film (Master)](verse-remotion/out/verse-promo.mp4) | MP4 (H.264 + AAC) | `1920×1080` · 60 fps | `33 MB` — full Remotion render |
+| [Promo Film (16:9)](verse-remotion/out/verse-promo.mp4) | MP4 (H.264 + AAC) | `1920×1080` · 60 fps | `33 MB` — full Remotion render |
 | [Promo Film (Vertical)](verse-remotion/out/verse-promo-whatsapp.mp4) | MP4 (H.264 + AAC) | `1080×1920` · 60 fps | `33 MB` — 9:16 mobile / WhatsApp cut |
-| [Multi-Song Lyric Reel](website/public/assets/verse-lyrics-reel.mp4) | MP4 | `16:9` | Recorded cycle across 6 tracks & modes |
-| [StandBy Mode Reel](website/public/assets/verse-standby-reel.mp4) | MP4 | `16:9` | Split Lyrics, Sleeve, Turntable & Cover |
+| [Multi-Song Lyric Reel](verse-remotion/public/assets/verse-lyrics-reel.mp4) | MP4 | `16:9` | Recorded cycle across 6 tracks & modes |
+| [StandBy Mode Reel](verse-remotion/public/assets/verse-standby-reel.mp4) | MP4 | `16:9` | Split Lyrics, Sleeve, Turntable & Cover |
 
 <sub>Promo chapters: `0:00` Meet Verse · `0:03` Audio & FFT · `0:09` Live Studio · `0:15` 11 Engines · `0:23` Rust Core · `0:29` Outro</sub>
 
@@ -151,33 +150,6 @@ Verse uses a two-tier client/daemon architecture over an authenticated local bri
 | `crates/aura-browser` | Native messaging bridge for browser media extensions. |
 
 Additional docs: [Architecture](docs/ARCHITECTURE.md) · [Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
-
----
-
-## Interactive Website (`website/`)
-
-The project showcase and download site lives in [`website/`](website/) (see [`website/README.md`](website/README.md)) and is configured for static deployment on Vercel ([`website/vercel.json`](website/vercel.json)).
-
-- **Stack**: React 19, Vite 6, TypeScript, Tailwind CSS, Three.js / WebGL2, GSAP 3.15 (`ScrollTrigger`, `SplitText`, `Flip`, `Draggable`), Lenis smooth scroll, and Anime.js.
-- **Sections**:
-  - **Dynamic Island Hero**: Scroll-driven morph from compact pill to expanded player with live Web Audio synth demo & lyric stage.
-  - **Launch Promo Film (`#promo`)**: Interactive 33-second `1080p60` promo video with chapter scrubbing (`0:00`–`0:29`), sound toggle, and poster frame.
-  - **11 Kinetic Lyric Engines (`#styles`)**: Recorded multi-song reel plus individual mode stills synced to the live stage.
-  - **Editorial Manifesto & Parallax Showcase**: Scroll-linked typographic manifesto and 3-column screenshot gallery.
-  - **Liquid Glass Widgets & Turntable (`#widgets`)**: Standby reel, Standby Cover, Minimal Pill, Vinyl Corner, Vinyl Sleeve, Turntable screenshot, WebGL2 glass emblem refraction, and draggable turntable.
-  - **Interactive Preset Vault (`#vault`)**: Frosted acrylic folder cards for lyric modes, HUD chrome, and demo tracks.
-  - **Architecture & Downloads (`#architecture`, `#download`)**: Crate overview, OS-aware direct release downloads, and copyable install commands.
-  - **Install Guide & Creator (`#/download`)**: Step-by-step Linux/Windows setup guide.
-
-### Run the Website Locally
-
-```bash
-cd website
-npm ci
-npm run dev       # local dev server
-npm run build     # type-check (tsc) and build production bundle to website/dist/
-npm run preview   # preview the production build locally
-```
 
 ---
 
