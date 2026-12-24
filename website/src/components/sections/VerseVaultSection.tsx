@@ -63,7 +63,7 @@ export const VerseVaultSection: React.FC<VerseVaultSectionProps> = React.memo(({
             </h2>
           </div>
           <p data-grid-avoid className="max-w-md text-sm text-muted-foreground">
-            Hover to tilt the frosted acrylic pocket, click to fan open Verse modules, and pick any item to update the live stage.
+            Hover cards to preview effects, click to explore modules, and select any item to update the stage.
           </p>
         </div>
 

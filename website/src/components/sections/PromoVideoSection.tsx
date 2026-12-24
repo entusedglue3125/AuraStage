@@ -123,7 +123,7 @@ export const PromoVideoSection: React.FC<PromoVideoSectionProps> = memo(({ prima
           </h2>
         </div>
         <p className="max-w-md text-sm text-muted-foreground">
-          A guided look at kinetic word-sync, multi-script timing, the live Dynamic Island notch, and StandBy mode powered by aurastaged.
+          A guided look at kinetic word-sync, multi-script timing, Dynamic Island support, and StandBy mode.
         </p>
       </div>
 

@@ -122,7 +122,7 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
       />
 
       <p data-anime-hero className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-        Linux (MPRIS2 · PipeWire) · Windows 10/11 (SMTC · WASAPI) · Rust Daemon
+        Available for Linux and Windows 10/11
       </p>
 
       <h1 data-anime-hero className="mx-auto mt-3 max-w-4xl text-balance text-3xl font-semibold leading-[1.04] tracking-tight text-foreground sm:text-5xl md:text-[3.5rem]">
@@ -152,7 +152,7 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
       </h1>
 
       <p data-anime-hero className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-        Verse pairs the async <code className="font-mono text-xs text-foreground">aurastaged</code> Rust daemon with WebGL Liquid Glass chrome, 11 word-synced lyric engines, and Lumn perimeter edge lighting.
+        Verse brings dynamic lyrics, custom visualizer effects, and ambient edge lighting to your desktop.
       </p>
 
       {/* Primary Specular Sweep CTA + Secondary Action */}

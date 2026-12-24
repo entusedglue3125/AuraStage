@@ -297,6 +297,12 @@ export const App: React.FC = () => {
     setActivePage('stage');
   }, []);
 
+  // Smooth multi-stop radial mask to attenuate ASCII/dither glyphs behind the central reading column
+  // while keeping full matrix intensity around viewport edges and corners.
+  const asciiRadialMask = isDark
+    ? 'radial-gradient(ellipse 56% 64% at 50% 50%, rgba(0,0,0,0.12) 0%, rgba(0,0,0,0.15) 22%, rgba(0,0,0,0.26) 40%, rgba(0,0,0,0.48) 58%, rgba(0,0,0,0.74) 76%, rgba(0,0,0,0.92) 90%, rgba(0,0,0,1) 100%)'
+    : 'radial-gradient(ellipse 56% 64% at 50% 50%, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.2) 22%, rgba(0,0,0,0.34) 40%, rgba(0,0,0,0.56) 58%, rgba(0,0,0,0.8) 76%, rgba(0,0,0,0.94) 90%, rgba(0,0,0,1) 100%)';
+
   return (
     <ReactLenis
       root
@@ -333,20 +339,33 @@ export const App: React.FC = () => {
 
       <div className="relative min-h-screen overflow-x-clip text-foreground">
       {/* Full-Website Animated Silk ASCII / Dither Shader + Pixel Mouse GridPulse */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0">
-        <AsciiDitherShader
-          renderMode={asciiMode}
-          cellSize={18}
-          coverage={100}
-          contrast={158}
-          density={22}
-          colors={['#0B1026', '#3D46E8', '#B18CFF', '#FFD6E7']}
-          animStyle="pulse"
-          animSpeed={100}
-          animIntensity={60}
-          audioBoostRef={audioBoostRef}
-          isDark={isDark}
-        />
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none fixed inset-0 z-0 transition-colors duration-500 ${
+          isDark ? 'bg-[#09090b]' : 'bg-[#f4f5f7]'
+        }`}
+      >
+        <div
+          className="h-full w-full"
+          style={{
+            WebkitMaskImage: asciiRadialMask,
+            maskImage: asciiRadialMask,
+          }}
+        >
+          <AsciiDitherShader
+            renderMode={asciiMode}
+            cellSize={18}
+            coverage={100}
+            contrast={158}
+            density={22}
+            colors={['#0B1026', '#3D46E8', '#B18CFF', '#FFD6E7']}
+            animStyle="pulse"
+            animSpeed={100}
+            animIntensity={60}
+            audioBoostRef={audioBoostRef}
+            isDark={isDark}
+          />
+        </div>
         <div
           className={`absolute inset-0 transition-colors duration-500 ${
             isDark

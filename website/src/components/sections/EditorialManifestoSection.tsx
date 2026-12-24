@@ -16,6 +16,36 @@ interface EditorialManifestoSectionProps {
   onOpenGuide: () => void;
 }
 
+const MANIFESTO_PILLS: Array<{
+  src: string;
+  label: string;
+  meta: string;
+  action: 'styles' | 'widgets' | 'guide';
+  cursor: 'VIEW' | 'OPEN';
+}> = [
+  {
+    src: './assets/screenshots/studio_preview.png',
+    label: 'Rust Studio',
+    meta: 'Install & Creator',
+    action: 'guide',
+    cursor: 'OPEN',
+  },
+  {
+    src: './assets/screenshots/lyrics_ship.jpg',
+    label: 'Kinetic Styles',
+    meta: '11 Lyric Engines',
+    action: 'styles',
+    cursor: 'VIEW',
+  },
+  {
+    src: './assets/screenshots/widget_minimal_pill.png',
+    label: 'Screen Widgets',
+    meta: 'Desktop Modes',
+    action: 'widgets',
+    cursor: 'VIEW',
+  },
+];
+
 const POSTER_COLUMNS = [
   {
     speed: -38,
@@ -197,53 +227,67 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
 
     return (
       <section ref={sectionRef} className="relative overflow-x-clip py-16 md:py-24">
-        {/* Giant Uppercase Manifesto with Inline Stage Thumbnails */}
+        {/* Giant Uppercase Manifesto + Interactive Media Pills */}
         <div className="editorial-headline-wrap mx-auto max-w-[1440px] px-4 md:px-10">
           <div className="flex select-none flex-col gap-2 text-[clamp(2.1rem,6.1vw,5.6rem)] font-semibold uppercase leading-[0.95] tracking-[-0.03em] text-zinc-900 dark:text-zinc-100">
             <div
               data-manifesto-line="left"
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 whitespace-nowrap"
+              className="flex flex-wrap items-baseline gap-x-[0.26em] gap-y-1 sm:whitespace-nowrap"
             >
               <span>Rooted in</span>
-              <span className="inline-flex h-[0.78em] w-[1.65em] overflow-hidden rounded-lg border border-zinc-950/20 align-middle shadow-lg dark:border-white/20">
-                <img
-                  src="./assets/screenshots/studio_preview.png"
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              </span>
               <span>Rust Precision</span>
             </div>
 
             <div
               data-manifesto-line="right"
-              className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 whitespace-nowrap text-zinc-500 dark:text-zinc-400"
+              className="flex flex-wrap items-baseline justify-end gap-x-[0.26em] gap-y-1 text-right text-zinc-500 dark:text-zinc-400 sm:whitespace-nowrap"
             >
               <span>Built for</span>
-              <span className="inline-flex h-[0.78em] w-[1.65em] overflow-hidden rounded-lg border border-zinc-950/20 align-middle shadow-lg dark:border-white/20">
-                <img
-                  src="./assets/screenshots/lyrics_ship.jpg"
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              </span>
               <span className="text-zinc-950 dark:text-white">Kinetic Sound</span>
             </div>
 
             <div
               data-manifesto-line="left"
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 whitespace-nowrap"
+              className="flex flex-wrap items-baseline gap-x-[0.26em] gap-y-1 sm:whitespace-nowrap"
             >
               <span className="text-zinc-500 dark:text-zinc-400">Live Across</span>
-              <span className="inline-flex h-[0.78em] w-[1.65em] overflow-hidden rounded-lg border border-zinc-950/20 align-middle shadow-lg dark:border-white/20">
-                <img
-                  src="./assets/screenshots/widget_minimal_pill.png"
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              </span>
               <span>Every Screen</span>
             </div>
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center gap-3 md:mt-10">
+            {MANIFESTO_PILLS.map((pill) => (
+              <button
+                key={pill.src}
+                type="button"
+                data-cursor={pill.cursor}
+                onClick={() =>
+                  pill.action === 'guide' ? onOpenGuide() : onJumpToSection(pill.action)
+                }
+                className="verse-glass-inset group inline-flex items-center gap-3 rounded-full py-1.5 pl-1.5 pr-4 text-left backdrop-blur-md transition-transform duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950/35 dark:focus-visible:ring-white/35"
+              >
+                <span className="h-9 w-16 shrink-0 overflow-hidden rounded-full border border-zinc-950/15 bg-zinc-950/5 dark:border-white/15 dark:bg-white/5">
+                  <img
+                    src={pill.src}
+                    alt=""
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+                  />
+                </span>
+                <span className="flex flex-col leading-tight">
+                  <span className="text-xs font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+                    {pill.label}
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
+                    {pill.meta}
+                  </span>
+                </span>
+                <ArrowUpRight
+                  className="ml-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform duration-200 ease-out group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-zinc-900 dark:text-zinc-400 dark:group-hover:text-white"
+                  strokeWidth={2}
+                />
+              </button>
+            ))}
           </div>
         </div>
 
@@ -270,7 +314,7 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
                   onClick={onOpenGuide}
                   className="inline-flex items-center gap-2 rounded-full border border-zinc-950/25 bg-zinc-950 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-zinc-900"
                 >
-                  <RollingText text="Explore Install & Creator" />
+                  <RollingText text="Install Creator" />
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -303,7 +347,7 @@ export const EditorialManifestoSection: React.FC<EditorialManifestoSectionProps>
                   />
                   <text className="fill-zinc-950 text-[9.5px] font-semibold uppercase tracking-[2.4px]">
                     <textPath href="#verse-stamp-circle">
-                      11 LYRIC ENGINES • AURASTAGED • 60FPS •
+                      View Lyric Engines
                     </textPath>
                   </text>
                 </svg>

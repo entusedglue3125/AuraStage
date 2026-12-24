@@ -44,7 +44,7 @@ const VERSE_STYLES: VerseStyleItem[] = [
     shortcut: '6',
     screenshot: './assets/screenshots/lyrics_ship.jpg',
     stageMode: 'split_drift',
-    summary: '3D perspective drifting word wall with spring-morphed cutout highlight gliding word to word.',
+    summary: 'A 3D perspective word wall with kinetic cutout highlights that glide smoothly across lyrics.',
     reelSeekSec: 0.2,
     songLabel: 'Nicole Kidman',
     icon: Compass,
@@ -291,62 +291,65 @@ export const LyricStylesShowcase: React.FC<LyricStylesShowcaseProps> = memo(({
       </div>
 
       <div data-reveal="pop" className="verse-card overflow-hidden rounded-2xl p-4 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <span
-              ref={badgeRef}
-              className="rounded-md border border-zinc-950/15 bg-zinc-950/[0.06] px-2.5 py-1 font-mono text-[11px] text-zinc-900 dark:border-white/15 dark:bg-[#09090b] dark:text-zinc-200"
+        <div className="mb-3.5 border-b border-zinc-950/10 pb-3.5 dark:border-white/10">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <span
+                ref={badgeRef}
+                className="rounded-md border border-zinc-950/15 bg-zinc-950/[0.06] px-2.5 py-1 font-mono text-[11px] text-zinc-900 dark:border-white/15 dark:bg-[#09090b] dark:text-zinc-200"
+              >
+                Key {activeStyle.shortcut}
+              </span>
+              <h3 ref={styleTitleRef} className="text-base font-medium text-zinc-950 dark:text-white">
+                {activeStyle.label}
+              </h3>
+            </div>
+
+            <div
+              ref={viewSwitchRef}
+              className="relative flex items-center gap-1 rounded-lg border border-zinc-950/15 bg-zinc-200/80 p-0.5 dark:border-white/10 dark:bg-[#09090b]"
             >
-              Key {activeStyle.shortcut}
-            </span>
-            <h3 ref={styleTitleRef} className="text-base font-medium text-zinc-950 dark:text-white">
-              {activeStyle.label}
-            </h3>
-            <span className="hidden text-xs text-zinc-600 dark:text-zinc-400 md:inline">
-              — {activeStyle.summary}
-            </span>
+              <button
+                type="button"
+                onClick={() => handleViewModeSwitch('reel')}
+                className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                  viewMode === 'reel'
+                    ? 'text-white dark:text-zinc-950'
+                    : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
+                }`}
+              >
+                {viewMode === 'reel' && (
+                  <span
+                    data-flip-id="view-mode-bg"
+                    className="absolute inset-0 rounded-md bg-zinc-950 dark:bg-zinc-100"
+                  />
+                )}
+                <Film className="relative z-10 h-3 w-3" />
+                <span className="relative z-10">Multi-Song Video</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleViewModeSwitch('still')}
+                className={`relative rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                  viewMode === 'still'
+                    ? 'text-white dark:text-zinc-950'
+                    : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
+                }`}
+              >
+                {viewMode === 'still' && (
+                  <span
+                    data-flip-id="view-mode-bg"
+                    className="absolute inset-0 rounded-md bg-zinc-950 dark:bg-zinc-100"
+                  />
+                )}
+                <span className="relative z-10">Style Still</span>
+              </button>
+            </div>
           </div>
 
-          <div
-            ref={viewSwitchRef}
-            className="relative flex items-center gap-1 rounded-lg border border-zinc-950/15 bg-zinc-200/80 p-0.5 dark:border-white/10 dark:bg-[#09090b]"
-          >
-            <button
-              type="button"
-              onClick={() => handleViewModeSwitch('reel')}
-              className={`relative flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
-                viewMode === 'reel'
-                  ? 'text-white dark:text-zinc-950'
-                  : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
-              }`}
-            >
-              {viewMode === 'reel' && (
-                <span
-                  data-flip-id="view-mode-bg"
-                  className="absolute inset-0 rounded-md bg-zinc-950 dark:bg-zinc-100"
-                />
-              )}
-              <Film className="relative z-10 h-3 w-3" />
-              <span className="relative z-10">Multi-Song Video</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleViewModeSwitch('still')}
-              className={`relative rounded-md px-2.5 py-1 font-mono text-[11px] transition-colors ${
-                viewMode === 'still'
-                  ? 'text-white dark:text-zinc-950'
-                  : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
-              }`}
-            >
-              {viewMode === 'still' && (
-                <span
-                  data-flip-id="view-mode-bg"
-                  className="absolute inset-0 rounded-md bg-zinc-950 dark:bg-zinc-100"
-                />
-              )}
-              <span className="relative z-10">Style Still</span>
-            </button>
-          </div>
+          <p className="mt-2.5 max-w-2xl text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+            {activeStyle.summary}
+          </p>
         </div>
 
         {/* Song Chapters Strip (seeks the real multi-song recording) */}

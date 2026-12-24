@@ -792,7 +792,7 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
             onClick={() => onJumpToSection('styles')}
             className="group flex items-center gap-2 rounded-full border border-white/12 bg-[#09090b]/95 px-3.5 py-1.5 text-xs text-zinc-200 transition-colors hover:border-white/25 hover:text-white"
           >
-            <span>Scroll to Animate Island</span>
+            <span>Explore Island animations</span>
             <ArrowDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" strokeWidth={1.5} />
           </button>
         </div>

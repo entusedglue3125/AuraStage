@@ -200,7 +200,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
               </div>
               <div>
                 <h2 className="text-xl font-semibold text-zinc-950 dark:text-white">
-                  Install Verse Desktop
+                  Install AuraStage Desktop
                 </h2>
                 <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   Prebuilt Linux and Windows releases plus full source build instructions.
@@ -214,10 +214,10 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   key={p}
                   type="button"
                   onClick={() => setTab(p)}
-                  className={`rounded-md px-3 py-1.5 font-mono text-xs capitalize transition-colors ${
+                  className={`rounded-md border px-3 py-1.5 font-mono text-xs capitalize transition-colors ${
                     tab === p
-                      ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
-                      : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
+                      ? 'border-zinc-950/20 bg-zinc-950/10 text-zinc-950 dark:border-white/20 dark:bg-white/[0.12] dark:text-white'
+                      : 'border-transparent text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
                   }`}
                 >
                   {p}

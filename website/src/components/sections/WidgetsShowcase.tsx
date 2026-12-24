@@ -26,7 +26,7 @@ const CHROME_VIEWS = [
     video: './assets/verse-standby-reel.mp4',
     image: './assets/screenshots/standby_split.jpg',
     widgetMode: 'vinyl_corner' as WidgetChromeMode,
-    detail: 'Do I Wanna Know? captured live across Split Lyrics, Vinyl Sleeve, Turntable, and Cover Standby views.',
+    detail: "Previewing 'Do I Wanna Know?' across Split Lyrics, Vinyl Sleeve, Turntable, and Cover Standby views.",
   },
   {
     id: 'standby_cover',
@@ -206,7 +206,7 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
               <Sparkles className="h-4 w-4 text-zinc-600 dark:text-zinc-400" strokeWidth={1.5} />
               <h3 className="text-sm font-medium text-zinc-950 dark:text-zinc-100">Glass Refraction</h3>
             </div>
-            <span className="font-mono text-[10px] text-zinc-500">Click Tile</span>
+            <span className="font-mono text-[10px] text-zinc-500">Click emblem</span>
           </div>
 
           <div
@@ -224,7 +224,7 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
           </div>
 
           <div className="mt-4 flex items-center justify-between font-mono text-[11px] text-zinc-500">
-            <span>20-λ Dispersion</span>
+            <span>Chromatic Dispersion</span>
             <span>WebGL2 SDF</span>
           </div>
         </div>
@@ -268,14 +268,68 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
                 data-cursor={isPlaying ? 'PAUSE' : 'PLAY'}
                 onClick={onTogglePlay}
                 aria-label={isPlaying ? 'Lift tonearm to pause' : 'Drop tonearm to play'}
-                className="group absolute right-3.5 top-3.5 origin-top-right p-1 transition-transform duration-300 ease-out focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+                className="group absolute right-3.5 top-3.5 origin-top-right cursor-grab rounded-full p-1 transition-transform duration-300 ease-out active:cursor-grabbing motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#12141a]"
                 style={{
                   transform: isPlaying ? 'rotate(24deg)' : 'rotate(-4deg)',
                 }}
               >
-                <div className="h-3.5 w-3.5 rounded-full border border-white/25 bg-zinc-300 transition-transform group-hover:scale-110" />
-                <div className="mx-auto h-24 w-[3px] rounded-full bg-zinc-400" />
-                <div className="mx-auto h-3 w-2 rounded-sm bg-zinc-200" />
+                <span
+                  aria-hidden="true"
+                  className="absolute -inset-x-2 -inset-y-1 rounded-full"
+                />
+                <div className="relative flex h-3.5 w-3.5 items-center justify-center">
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute -inset-1.5 rounded-full border transition-[transform,opacity] duration-200 ease-out group-hover:scale-110 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none ${
+                      isPlaying ? 'opacity-45' : 'opacity-65'
+                    }`}
+                    style={{
+                      borderColor: `${primaryColor}99`,
+                      boxShadow: `0 0 10px ${primaryColor}44`,
+                    }}
+                  />
+                  {!isPlaying && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-2 rounded-full border opacity-35 animate-pulse motion-reduce:animate-none"
+                      style={{ borderColor: `${primaryColor}88` }}
+                    />
+                  )}
+                  <div className="relative flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/30 bg-zinc-300 transition-transform duration-200 ease-out group-hover:scale-110 group-active:scale-95 motion-reduce:transition-none">
+                    <span className="h-1 w-1 rounded-full bg-zinc-700" />
+                  </div>
+                </div>
+                <div className="mx-auto h-24 w-[3px] rounded-full bg-zinc-400 opacity-90 transition-opacity duration-200 ease-out group-hover:opacity-100 motion-reduce:transition-none" />
+                <div className="relative mx-auto flex h-3.5 w-2.5 flex-col items-center justify-center gap-[2px] rounded-[3px] border border-white/30 bg-zinc-200 transition-transform duration-200 ease-out group-hover:scale-110 group-active:scale-95 motion-reduce:transition-none">
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute left-1/2 top-1/2 h-7 w-7 -translate-x-1/2 -translate-y-1/2 rounded-full border transition-[transform,opacity] duration-200 ease-out group-hover:scale-110 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none ${
+                      isPlaying ? 'opacity-45' : 'opacity-70'
+                    }`}
+                    style={{
+                      borderColor: `${primaryColor}aa`,
+                      boxShadow: `0 0 12px ${primaryColor}55`,
+                    }}
+                  />
+                  {!isPlaying && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1/2 top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full border opacity-35 animate-pulse motion-reduce:animate-none"
+                      style={{ borderColor: `${primaryColor}88` }}
+                    />
+                  )}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-full top-1/2 mr-[1px] h-[2px] w-2.5 -translate-y-1/2 rounded-l-full bg-zinc-200 transition-transform duration-200 ease-out group-hover:-translate-x-0.5 motion-reduce:transition-none"
+                  />
+                  <span aria-hidden="true" className="h-[1px] w-1.5 rounded-full bg-zinc-600/80" />
+                  <span aria-hidden="true" className="h-[1px] w-1.5 rounded-full bg-zinc-600/80" />
+                  <span
+                    aria-hidden="true"
+                    className="h-[2px] w-[2px] rounded-full"
+                    style={{ backgroundColor: primaryColor }}
+                  />
+                </div>
               </button>
             </div>
 
