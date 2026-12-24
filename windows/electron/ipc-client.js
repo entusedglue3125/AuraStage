@@ -170,6 +170,14 @@ class AuraStageIpcClient {
     return Boolean(resp && resp.status === 'ok');
   }
 
+  async setPosition(positionSeconds) {
+    const pos = Number(positionSeconds);
+    if (!Number.isFinite(pos)) return false;
+    const target = Math.max(0.0, pos);
+    const resp = await this.sendRequest('set_position', target);
+    return Boolean(resp && resp.status === 'ok');
+  }
+
   async seek(offsetUs) {
     return this.seekDelta(Number(offsetUs) / 1_000_000.0);
   }

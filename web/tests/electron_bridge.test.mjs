@@ -13,6 +13,7 @@ const {
   normalizeMotionSettings,
 } = require('../../windows/electron/bridge.js');
 const {
+  AuraStageIpcClient,
   clampVolume,
   discoverWindowsIpcPort,
 } = require('../../windows/electron/ipc-client.js');
@@ -74,6 +75,7 @@ test('Electron bridge serves index token, enforces POST auth, and roundtrips set
     getWeather: async () => null,
     saveSettings: async () => true,
     playerAction: async () => true,
+    setPosition: async () => true,
     seek: async () => true,
     seekDelta: async () => true,
     setVolume: async () => true,
@@ -161,6 +163,7 @@ test('Electron bridge samples track state after getLyrics and interpolates captu
     getWeather: async () => null,
     saveSettings: async () => true,
     playerAction: async () => true,
+    setPosition: async () => true,
     seek: async () => true,
     seekDelta: async () => true,
     setVolume: async () => true,
@@ -250,4 +253,99 @@ test('Electron bridge falls back to next free port when preferred port is busy',
     await new Promise(resolve => blocker.close(resolve));
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('Electron bridge routes seek to absolute setPosition, preserves seek_delta, and supports lyrics_sig', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aurastage-seek-test-'));
+  const distDir = path.join(tmpDir, 'dist');
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.writeFileSync(path.join(distDir, 'index.html'), '<html><head></head><body>OK</body></html>', 'utf8');
+
+  const calls = [];
+  const mockIpc = {
+    getState: async () => ({
+      track: { title: 'Seek Song', artist: 'Tester', playing: true, duration: 200, position: 30 },
+    }),
+    getLyrics: async () => ({ raw_lrc: '[00:01.00]Hello world', lyrics_sync_mode: 'line_sync' }),
+    getBeat: async () => ({ amplitude: 0, bass: 0, mid: 0, treble: 0, beat_env: 0, active_capture: false }),
+    getDiagnostics: async () => ({}),
+    getWeather: async () => null,
+    saveSettings: async () => true,
+    playerAction: async () => true,
+    setPosition: async pos => {
+      calls.push({ method: 'setPosition', pos });
+      return true;
+    },
+    seek: async offsetUs => {
+      calls.push({ method: 'seek', offsetUs });
+      return true;
+    },
+    seekDelta: async delta => {
+      calls.push({ method: 'seekDelta', delta });
+      return true;
+    },
+    setVolume: async () => true,
+  };
+
+  const server = new BridgeServer({ port: 0, distDir, configDir: tmpDir, ipc: mockIpc });
+  await server.start();
+  const actualPort = server.server.address().port;
+  try {
+    const seekRes = await fetch(`http://127.0.0.1:${actualPort}/api/command`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: `http://127.0.0.1:${actualPort}`,
+        'X-Aura-Token': server.bridgeToken,
+      },
+      body: JSON.stringify({ action: 'seek', payload: 42.5 }),
+    });
+    assert.equal(seekRes.status, 200);
+
+    const deltaRes = await fetch(`http://127.0.0.1:${actualPort}/api/command`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: `http://127.0.0.1:${actualPort}`,
+        'X-Aura-Token': server.bridgeToken,
+      },
+      body: JSON.stringify({ action: 'seek_delta', payload: -5 }),
+    });
+    assert.equal(deltaRes.status, 200);
+
+    assert.deepEqual(calls, [
+      { method: 'setPosition', pos: 42.5 },
+      { method: 'seekDelta', delta: -5 },
+    ]);
+
+    const state1 = await (await fetch(`http://127.0.0.1:${actualPort}/api/state`)).json();
+    assert.ok(state1.lyrics_sig);
+    assert.equal(state1.lrc, '[00:01.00]Hello world');
+
+    const state2 = await (
+      await fetch(`http://127.0.0.1:${actualPort}/api/state?lyrics_sig=${state1.lyrics_sig}`)
+    ).json();
+    assert.equal(state2.lyrics_unchanged, true);
+    assert.equal(state2.lrc, '');
+    assert.deepEqual(state2.wordsync_lines, []);
+  } finally {
+    await server.stop();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // AuraStageIpcClient.setPosition clamps negative positions and rejects non-finite values
+  const ipcCalls = [];
+  const client = new AuraStageIpcClient();
+  client.sendRequest = async (action, payload) => {
+    ipcCalls.push({ action, payload });
+    return { status: 'ok' };
+  };
+  assert.equal(await client.setPosition(Number.NaN), false);
+  assert.equal(await client.setPosition(Number.POSITIVE_INFINITY), false);
+  assert.equal(await client.setPosition(-12), true);
+  assert.equal(await client.setPosition(64.25), true);
+  assert.deepEqual(ipcCalls, [
+    { action: 'set_position', payload: 0 },
+    { action: 'set_position', payload: 64.25 },
+  ]);
 });

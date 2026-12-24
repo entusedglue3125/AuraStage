@@ -888,6 +888,7 @@ class BridgeServer {
 
     if (p === '/api/state') {
       const isLite = parsedUrl.searchParams.get('lite') === '1';
+      const clientLyricsSig = parsedUrl.searchParams.get('lyrics_sig') || '';
       let rawLrc = '';
       let wordsyncLines = [];
       if (!isLite) {
@@ -932,15 +933,36 @@ class BridgeServer {
         };
       }
 
-      this._sendJson(res, req, 200, {
+      let lyricsSig = '';
+      let lyricsUnchanged = false;
+      if (!isLite) {
+        const sigSrc =
+          `${trackDict.title}::${trackDict.artist}::` +
+          `${rawLrc.length}::${wordsyncLines.length}::` +
+          `${rawLrc.slice(0, 64)}::${rawLrc.slice(-64)}`;
+        lyricsSig = crypto.createHash('md5').update(sigSrc, 'utf8').digest('hex').slice(0, 12);
+        if (clientLyricsSig && clientLyricsSig === lyricsSig) {
+          lyricsUnchanged = true;
+          rawLrc = '';
+          wordsyncLines = [];
+        }
+      }
+
+      const payload = {
         status: 'ok',
         track: trackDict,
         lrc: rawLrc,
         wordsync_lines: wordsyncLines,
+        lyrics_sig: lyricsSig,
         settings: this.loadMotionSettings(),
         powerState: this.getPowerState(),
         backdropVersion: 0,
-      });
+      };
+      if (lyricsUnchanged) {
+        payload.lyrics_unchanged = true;
+      }
+
+      this._sendJson(res, req, 200, payload);
       return;
     }
 
@@ -1177,7 +1199,7 @@ class BridgeServer {
       } else if (action === 'play_pause' || action === 'next' || action === 'previous') {
         await this.ipc.playerAction(action);
       } else if (action === 'seek' && payload !== undefined && payload !== null) {
-        await this.ipc.seek(Math.trunc(Number(payload) * 1_000_000));
+        await this.ipc.setPosition(Number(payload));
       } else if (action === 'seek_delta' && payload !== undefined && payload !== null) {
         await this.ipc.seekDelta(Number(payload));
       } else if (action === 'set_volume' && payload !== undefined && payload !== null) {
