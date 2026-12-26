@@ -22,7 +22,7 @@ import sys
 import threading
 import time
 import urllib.parse
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if PROJECT_ROOT not in sys.path:
@@ -619,6 +619,7 @@ def run_webkit_gtk_stage() -> None:
         register_lyrics_geometry_callback(_on_lyrics_geometry)
 
         # ── 2. LUMN EDGE GLOW OVERLAY (4-Edge GPU Perimeter Strips) ──────────────
+        island_raise_ref: List[Optional[Any]] = [None]
         edge_controller = create_lumn_edge_overlay(
             application=application,
             Gtk=Gtk,
@@ -634,6 +635,7 @@ def run_webkit_gtk_stage() -> None:
             get_palette_fn=get_current_palette,
             get_settings_fn=load_motion_settings,
             gdk_monitors_by_name=gdk_mon_map,
+            on_after_raise_fn=lambda: island_raise_ref[0]() if island_raise_ref[0] else None,
         )
 
         # ── 3. OPTIONAL STAGE MODE WALLPAPER LAYER (Lazy spawn / destroy) ──────────
@@ -817,8 +819,77 @@ def run_webkit_gtk_stage() -> None:
             "anchor_widget": None,
             "override_redirect": None,
             "last_clip": None,
+            "visual_clip": None,
+            "visual_expanded": False,
+            "expanded_ts": 0.0,
+            "pos": None,
             "native_hover": False,
         }
+
+        def _raise_island_above_edge() -> None:
+            if isl_xid and disp and x11 and island_window.get_visible():
+                if island_ui_state["mode"] != "settings" or island_ui_state["override_redirect"]:
+                    x11.XRaiseWindow(disp, isl_xid)
+
+        island_raise_ref[0] = _raise_island_above_edge
+
+        def _get_cached_island_root_pos() -> Tuple[int, int]:
+            pos = island_ui_state.get("pos")
+            if pos is not None:
+                return (int(pos[0]), int(pos[1]))
+            if isl_xid and disp and x11:
+                m_obj = get_x11_manager()
+                live_pos = m_obj.get_window_root_pos(isl_xid) if m_obj else None
+                if live_pos:
+                    island_ui_state["pos"] = (int(live_pos[0]), int(live_pos[1]))
+                    return island_ui_state["pos"]
+            wp = load_widget_pos(island_ui_state["widget_style"])
+            return (int(wp.get("x", init_x)), int(wp.get("y", init_y)))
+
+        def _compute_notch_cutout(settings_override: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+            s = settings_override if settings_override is not None else load_motion_settings()
+            cur_widget = str(s.get("nowPlayingWidget", "top_island"))
+            if (
+                cur_widget != "top_island"
+                or island_ui_state["mode"] == "settings"
+                or bool(s.get("standbyModeEnabled", False))
+                or not island_window.get_visible()
+            ):
+                return None
+            is_notch = str(s.get("islandShape", "classic")) != "floating"
+            wx, wy = _get_cached_island_root_pos()
+            if island_ui_state.get("visual_expanded"):
+                if is_notch:
+                    nw, nh, nr, sh = 444.0, 336.0, 28.0, 16.0
+                    ly = 0.0
+                else:
+                    nw, nh, nr, sh = 460.0, 324.0, 26.0, 0.0
+                    ly = 8.0
+                lx = (480.0 - nw) * 0.5
+            else:
+                vc = island_ui_state.get("visual_clip")
+                if vc is not None:
+                    lx, ly, nw, nh, nr = (float(vc[0]), float(vc[1]), float(vc[2]), float(vc[3]), float(vc[4]))
+                    sh = (16.0 if nh >= 160.0 else 12.0 if nh >= 52.0 else 10.0) if is_notch else 0.0
+                else:
+                    nw = 312.0
+                    nh = 38.0 if is_notch else 42.0
+                    nr = 16.0 if is_notch else 21.0
+                    lx = (480.0 - nw) * 0.5
+                    ly = 0.0 if is_notch else 8.0
+                    sh = 10.0 if is_notch else 0.0
+            return {
+                "x": float(wx) + lx,
+                "y": float(wy) + ly,
+                "w": nw,
+                "h": nh,
+                "r": nr,
+                "shoulder": sh,
+                "is_notch": is_notch,
+            }
+
+        def _sync_notch_to_edge(settings_override: Optional[Dict[str, Any]] = None) -> None:
+            edge_controller.set_notch_rect(_compute_notch_cutout(settings_override))
 
         def _set_island_input_rect(rx: int, ry: int, rw: int, rh: int) -> None:
             cw = max(1, int(rw))
@@ -932,6 +1003,7 @@ def run_webkit_gtk_stage() -> None:
 
         saved_pos = load_widget_pos(init_widget)
         init_x, init_y = _sanitize_saved_widget_pos(saved_pos, init_w, init_h, init_widget)
+        island_ui_state["pos"] = (int(init_x), int(init_y))
 
         if init_widget == "top_island":
             _sync_island_override(True)
@@ -942,13 +1014,32 @@ def run_webkit_gtk_stage() -> None:
         else:
             island_window.set_visible(False)
 
-        def on_island_clip_gtk(cx: int, cy: int, cw: int, ch: int, _cr: int) -> None:
+        def on_island_clip_gtk(cx: int, cy: int, cw: int, ch: int, cr: int) -> None:
             def _apply_clip() -> bool:
                 if island_ui_state["widget_style"] == "top_island" and island_ui_state["mode"] != "settings":
-                    rx = max(0, int(cx) - 20)
-                    ry = max(0, int(cy))
-                    rw = min(480 - rx, int(cw) + 40)
-                    rh = min(350 - ry, int(ch) + 10)
+                    icx, icy, icw, ich, icr = int(cx), int(cy), int(cw), int(ch), int(cr)
+                    # Track exact visual notch box (ignore widened 480x344 expanded sentinel and stale pre-expand clips)
+                    if icw >= 460 and ich >= 300:
+                        if not island_ui_state.get("visual_expanded"):
+                            island_ui_state["visual_expanded"] = True
+                            island_ui_state["expanded_ts"] = time.monotonic()
+                            _sync_notch_to_edge()
+                    elif 12 <= icw < 460 and ich >= 12:
+                        recently_expanded = (
+                            island_ui_state.get("mode") == "expanded"
+                            and (time.monotonic() - float(island_ui_state.get("expanded_ts", 0.0))) < 0.16
+                            and ich < 120
+                        )
+                        if not recently_expanded:
+                            new_vc = (icx, icy, icw, ich, icr)
+                            if island_ui_state.get("visual_expanded") or new_vc != island_ui_state.get("visual_clip"):
+                                island_ui_state["visual_expanded"] = False
+                                island_ui_state["visual_clip"] = new_vc
+                                _sync_notch_to_edge()
+                    rx = max(0, icx - 20)
+                    ry = max(0, icy)
+                    rw = min(480 - rx, icw + 40)
+                    rh = min(350 - ry, ich + 10)
                     clip_key = (rx, ry, rw, rh)
                     if clip_key != island_ui_state["last_clip"]:
                         island_ui_state["last_clip"] = clip_key
@@ -970,6 +1061,9 @@ def run_webkit_gtk_stage() -> None:
                     prev_mode = island_ui_state["mode"]
                     prev_widget = island_ui_state["anchor_widget"] or island_ui_state["widget_style"]
                     island_ui_state["mode"] = "expanded" if is_expanded else "widget"
+                    island_ui_state["visual_expanded"] = bool(is_expanded)
+                    if is_expanded:
+                        island_ui_state["expanded_ts"] = time.monotonic()
                     island_ui_state["widget_style"] = cur_widget
                     set_island_mode_state(island_ui_state["mode"])
                     _sync_island_override(True, 480, 350)
@@ -993,6 +1087,7 @@ def run_webkit_gtk_stage() -> None:
                             cx, cy = _sanitize_saved_widget_pos(target, 480, 350, cur_widget)
                         else:
                             cx, cy = _clamp_widget_pos(anchor_pos[0], anchor_pos[1], 480, 350, cur_widget)
+                        island_ui_state["pos"] = (int(cx), int(cy))
                         set_island_pos(cx, cy)
                     if is_expanded:
                         island_ui_state["last_clip"] = (0, 0, 480, 344)
@@ -1000,6 +1095,7 @@ def run_webkit_gtk_stage() -> None:
                     else:
                         island_ui_state["last_clip"] = (72, 0, 336, 48)
                         _set_island_input_rect(72, 0, 336, 48)
+                    _sync_notch_to_edge()
                     if isl_xid and disp and x11:
                         x11.XRaiseWindow(disp, isl_xid)
                         x11.XFlush(disp)
@@ -1022,6 +1118,8 @@ def run_webkit_gtk_stage() -> None:
                     set_island_mode_state(island_ui_state["mode"])
                     if is_settings:
                         island_ui_state["native_hover"] = False
+                        island_ui_state["visual_expanded"] = False
+                        _sync_notch_to_edge()
                         # Keep override_redirect=True when top_island opens Settings to avoid Mutter
                         # unmap/reparent races that can leave GTK4 surfaces stuck unallocated at 0x0.
                         _sync_island_override(cur_widget == "top_island", w, h)
@@ -1140,6 +1238,9 @@ def run_webkit_gtk_stage() -> None:
                 with _pos_push_lock:
                     _pos_push_pending[0] = False
                     tx, ty = _pos_push_latest[0], _pos_push_latest[1]
+                island_ui_state["pos"] = (int(tx), int(ty))
+                if island_ui_state["widget_style"] == "top_island" and island_ui_state["mode"] != "settings":
+                    _sync_notch_to_edge()
                 try:
                     isl_web_view.evaluate_javascript(
                         f"window.__verseWindowPos && window.__verseWindowPos({tx}, {ty});",
@@ -1239,6 +1340,7 @@ def run_webkit_gtk_stage() -> None:
 
             # Layer 2: Edge Glow Overlay (suppressed during Standby, which renders its own rim)
             edge_settings = {**settings, "edgeGlowEnabled": False} if standby_active else settings
+            _sync_notch_to_edge(settings)
             edge_controller.update_state(playing, locked, edge_settings, monitors)
 
             # Layer 3: Optional Stage Mode Wallpaper (behind windows when enabled)
@@ -1285,8 +1387,10 @@ def run_webkit_gtk_stage() -> None:
                         if isl_xid and disp and x11:
                             x11.XResizeWindow(disp, isl_xid, w, h)
                             cx, cy = _sanitize_saved_widget_pos(pos, w, h, cur_widget)
+                            island_ui_state["pos"] = (int(cx), int(cy))
                             set_island_pos(cx, cy)
                         island_ui_state["widget_style"] = cur_widget
+                        _sync_notch_to_edge(settings)
 
             if disp and x11:
                 if isl_xid and island_window.get_visible() and island_ui_state["mode"] != "settings":

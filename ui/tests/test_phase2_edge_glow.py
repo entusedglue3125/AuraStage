@@ -132,6 +132,105 @@ class Phase2EdgeGlowTests(unittest.TestCase):
         self.assertLessEqual(norm["edgeBrightness"], 150)
         self.assertFalse(norm["edgeShowOverFullscreen"])
 
+    def test_notch_local_rect_and_top_strip_height(self):
+        # Attached expanded notch centered on 1920x1080 primary monitor (top_offset=28)
+        notch = {
+            "x": 738.0,
+            "y": 0.0,
+            "w": 444.0,
+            "h": 336.0,
+            "r": 28.0,
+            "shoulder": 16.0,
+            "is_notch": True,
+        }
+        local = lumn_edge.compute_notch_local_rect(
+            notch, sx=0, sy=28, sw=1920, mh=1080, top_offset=28, thickness=40, blur_pct=65
+        )
+        self.assertIsNotNone(local)
+        self.assertEqual(local["x"], 738.0)
+        self.assertEqual(local["y"], -28.0)
+        self.assertEqual(local["w"], 444.0)
+        self.assertEqual(local["h"], 336.0)
+        self.assertEqual(local["r"], 28.0)
+
+        h_exp = lumn_edge.compute_top_strip_height(40, 65, 1080, 28, local)
+        self.assertGreater(h_exp, 308 + 40)
+        self.assertLessEqual(h_exp, 1080 - 28)
+
+        # Secondary monitor at x=1920 does not overlap notch at x=738..1182
+        other = lumn_edge.compute_notch_local_rect(
+            notch, sx=1920, sy=0, sw=1920, mh=1080, top_offset=0, thickness=40, blur_pct=65
+        )
+        self.assertIsNone(other)
+        self.assertEqual(lumn_edge.compute_top_strip_height(40, 65, 1080, 0, None), 40)
+
+        # Floating pill dragged far below the top glow band should not warp the top strip
+        pill_far = {
+            "x": 738.0,
+            "y": 240.0,
+            "w": 312.0,
+            "h": 42.0,
+            "r": 21.0,
+            "shoulder": 0.0,
+            "is_notch": False,
+        }
+        self.assertIsNone(
+            lumn_edge.compute_notch_local_rect(
+                pill_far, sx=0, sy=28, sw=1920, mh=1080, top_offset=28, thickness=40, blur_pct=65
+            )
+        )
+
+    def test_lerp_notch_rect_and_controller_sync(self):
+        start = {"x": 804.0, "y": 0.0, "w": 312.0, "h": 38.0, "r": 16.0, "shoulder": 10.0, "is_notch": True}
+        end = {"x": 738.0, "y": 0.0, "w": 444.0, "h": 336.0, "r": 28.0, "shoulder": 16.0, "is_notch": True}
+
+        # Snaps immediately from None
+        snapped, settled = lumn_edge.lerp_notch_rect(None, start, 0.3)
+        self.assertTrue(settled)
+        self.assertEqual(snapped["w"], 312.0)
+
+        # Mid-transition interpolates smoothly
+        mid, settled_mid = lumn_edge.lerp_notch_rect(start, end, 0.5)
+        self.assertFalse(settled_mid)
+        self.assertAlmostEqual(mid["w"], 378.0)
+        self.assertAlmostEqual(mid["h"], 187.0)
+
+        # Close enough settles cleanly to target
+        done, settled_done = lumn_edge.lerp_notch_rect(end, end, 0.5)
+        self.assertTrue(settled_done)
+        self.assertEqual(done, end)
+
+        # Controller triggers sync_notch_fn and redraws only top visible strips
+        calls = {"sync": 0, "draw": 0, "timer": 0}
+
+        class _FakeWin:
+            def get_visible(self):
+                return True
+
+        class _FakeWidget:
+            def queue_draw(self):
+                calls["draw"] += 1
+
+        strips = [
+            {"side": "top", "win": _FakeWin(), "widget": _FakeWidget()},
+            {"side": "bottom", "win": _FakeWin(), "widget": _FakeWidget()},
+        ]
+        state = {"target_alpha": 1.0, "fade_alpha": 1.0}
+        ctrl = lumn_edge.LumnEdgeController(
+            strips=strips,
+            state=state,
+            start_timer_fn=lambda: calls.__setitem__("timer", calls["timer"] + 1),
+            raise_fn=lambda: None,
+            sync_notch_fn=lambda allow_shrink=True: calls.__setitem__("sync", calls["sync"] + 1),
+        )
+        ctrl.set_notch_rect(start)
+        self.assertEqual(calls["sync"], 1)
+        self.assertEqual(calls["draw"], 1)
+        self.assertEqual(calls["timer"], 1)
+        # No-op on identical rect
+        ctrl.set_notch_rect(start)
+        self.assertEqual(calls["sync"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
