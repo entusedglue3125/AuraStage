@@ -1,0 +1,232 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #0d0e11;
+      font-family: "Outfit", sans-serif;
+    }
+    .b1-boring-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 54px;
+      background: #141518;
+    }
+    .b1-question {
+      font-family: "Outfit", sans-serif;
+      font-size: 96px;
+      font-weight: 700;
+      color: #e4e7ee;
+      letter-spacing: -0.03em;
+      text-align: center;
+      white-space: nowrap;
+    }
+    /* Deliberately dull flat white/grey legacy music player box */
+    .b1-white-box {
+      width: 560px;
+      height: 184px;
+      border-radius: 12px;
+      background: #f1f3f6;
+      border: 1px solid #d5dae2;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+      padding: 26px 30px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-family: "Inter", sans-serif;
+    }
+    .b1-art-empty {
+      width: 96px;
+      height: 96px;
+      border-radius: 8px;
+      background: #dde1e8;
+      flex-shrink: 0;
+    }
+    .b1-meta {
+      flex: 1;
+    }
+    .b1-track {
+      font-size: 24px;
+      font-weight: 600;
+      color: #3a404d;
+    }
+    .b1-sub {
+      margin-top: 6px;
+      font-size: 16px;
+      color: #7c8496;
+    }
+    .b1-bar {
+      margin-top: 22px;
+      height: 6px;
+      border-radius: 999px;
+      background: #d5dae2;
+      overflow: hidden;
+    }
+    .b1-bar-fill {
+      width: 38%;
+      height: 100%;
+      background: #8a92a3;
+    }
+
+    /* Hard STOP. punch */
+    .b1-stop-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000000;
+      pointer-events: none;
+    }
+    .b1-stop {
+      font-family: "Outfit", sans-serif;
+      font-size: 220px;
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      color: #ffffff;
+    }
+
+    /* Image Stretch Transition -> Obsidian Verse Desktop Eruption */
+    .b1-verse-erupt {
+      position: absolute;
+      inset: 0;
+      background: #050507;
+      overflow: hidden;
+    }
+    .b1-ambient {
+      position: absolute;
+      inset: -12%;
+      background:
+        radial-gradient(circle at 24% 28%, rgba(255, 85, 0, 0.24) 0%, transparent 48%),
+        radial-gradient(circle at 78% 72%, rgba(123, 44, 191, 0.26) 0%, transparent 52%);
+    }
+    .b1-edge-glow {
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 95px rgba(255, 85, 0, 0.42), inset 0 0 36px rgba(123, 44, 191, 0.35);
+      pointer-events: none;
+    }
+    .b1-code-bg {
+      position: absolute;
+      left: 154px;
+      top: 154px;
+      right: 154px;
+      bottom: 110px;
+      border-radius: 20px;
+      background: #0c0d13;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 46px 56px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 22px;
+      line-height: 1.78;
+      color: rgba(184, 196, 212, 0.36);
+      overflow: hidden;
+    }
+    .b1-notch-img {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 600px;
+      margin-left: -300px;
+      border-radius: 0 0 24px 24px;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.78);
+    }
+    .b1-float-lyric {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 180px;
+      font-family: "Outfit", sans-serif;
+      font-size: 116px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      color: #ffffff;
+      text-shadow: 0 18px 60px rgba(0, 0, 0, 0.85);
+    }
+    .b1-float-lyric span {
+      color: #ff6b2b;
+    }
+  </style>
+
+  <div id="root" data-composition-id="beat1-hook" data-start="0" data-duration="5.32" data-width="1920" data-height="1080">
+    <div id="b1-boring" class="b1-boring-stage">
+      <div id="b1-q" class="b1-question">Alt-tabbing again?</div>
+      <div id="b1-box" class="b1-white-box">
+        <div class="b1-art-empty"></div>
+        <div class="b1-meta">
+          <div class="b1-track">Unknown Track</div>
+          <div class="b1-sub">Open player window to view lyrics</div>
+          <div class="b1-bar"><div class="b1-bar-fill"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="b1-stop-layer" class="b1-stop-wrap">
+      <div id="b1-stop-txt" class="b1-stop">STOP.</div>
+    </div>
+
+    <div id="b1-erupt" class="b1-verse-erupt">
+      <div class="b1-ambient"></div>
+      <div class="b1-code-bg">
+        <div>pub fn analyze_pcm_chunk(samples: &amp;[f32], sr: f32) -&gt; BeatFrame &#123;</div>
+        <div>&nbsp;&nbsp;let lp250 = lowpass_buf(samples, 250.0, sr);</div>
+        <div>&nbsp;&nbsp;let bass_buf = highpass_f64(&amp;lp250, 20.0, sr);</div>
+        <div>&nbsp;&nbsp;let mid_buf = highpass_f64(&amp;lowpass_buf(samples, 4000.0, sr), 250.0, sr);</div>
+        <div>&nbsp;&nbsp;BeatFrame &#123; bass: rms_f64(&amp;bass_buf), mid: rms_f64(&amp;mid_buf), .. &#125;</div>
+        <div>&#125;</div>
+      </div>
+      <img id="b1-notch" class="b1-notch-img" src="assets/screenshots/island_notch.png" alt="Verse Top Notch" />
+      <div id="b1-lyric" class="b1-float-lyric">everywhere the&nbsp;<span>rhythm</span>&nbsp;flows</div>
+      <div class="b1-edge-glow"></div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    gsap.set("#b1-q", { opacity: 0, scaleX: 1.32, y: 26 });
+    gsap.set("#b1-box", { opacity: 0, y: 34, scale: 0.94 });
+    gsap.set("#b1-stop-layer", { opacity: 0 });
+    gsap.set("#b1-stop-txt", { scale: 1.38, opacity: 0 });
+    gsap.set("#b1-erupt", { clipPath: "inset(100% 0% 0% 0%)", scaleY: 1.24, transformOrigin: "50% 100%" });
+    gsap.set("#b1-notch", { y: -80, opacity: 0 });
+    gsap.set("#b1-lyric", { y: 42, scale: 0.92, opacity: 0 });
+
+    // Jitter: Snappy Text Stretch (0.00s - 0.36s, pure GPU sub-pixel transform)
+    tl.to("#b1-q", { opacity: 1, scaleX: 1, y: 0, duration: 0.36, ease: "expo.out" }, 0.05);
+    tl.to("#b1-box", { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: "power4.out" }, 0.22);
+
+    // Subtle restless drift on boring player before "Yeah, I snapped" (3.37s)
+    tl.to("#b1-box", { y: -6, duration: 2.8, ease: "none" }, 0.65);
+
+    // 3.32s: Hard STOP. slam synced to "Yeah, I snapped"
+    tl.to("#b1-boring", { scaleY: 1.18, y: -120, opacity: 0, duration: 0.22, ease: "power4.in" }, 3.22);
+    tl.to("#b1-stop-layer", { opacity: 1, duration: 0.04 }, 3.34);
+    tl.to("#b1-stop-txt", { scale: 1, opacity: 1, duration: 0.24, ease: "expo.out" }, 3.35);
+
+    // 3.88s: Jitter Image Stretch Transition into full obsidian Verse desktop eruption
+    tl.to("#b1-stop-txt", { scale: 0.88, y: -90, opacity: 0, duration: 0.22, ease: "power4.in" }, 3.82);
+    tl.to(
+      "#b1-erupt",
+      { clipPath: "inset(0% 0% 0% 0%)", scaleY: 1, duration: 0.36, ease: "expo.inOut" },
+      3.88
+    );
+    tl.to("#b1-notch", { y: 0, opacity: 1, duration: 0.34, ease: "back.out(1.2)" }, 4.08);
+    tl.to("#b1-lyric", { y: 0, scale: 1, opacity: 1, duration: 0.38, ease: "expo.out" }, 4.18);
+
+    // Exit momentum into Beat 2 (Vector Law: zoom forward slightly at cut 5.32s)
+    tl.to("#b1-erupt", { scale: 1.07, duration: 0.26, ease: "power3.in" }, 5.06);
+
+    window.__timelines["beat1-hook"] = tl;
+    tl.seek(0);
+  </script>
+</template>

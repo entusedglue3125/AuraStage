@@ -1,0 +1,307 @@
+{
+  "schemaVersion": "1.0.0",
+  "title": "Verse (AuraStage v1.2.3) — Pure-2D Launch Explainer",
+  "resolution": {
+    "width": 1920,
+    "height": 1080
+  },
+  "fps": 60,
+  "totalDurationSeconds": 75,
+  "totalFrames": 4500,
+  "targetRangeSeconds": [72, 82],
+  "globalRules": {
+    "pure2D": true,
+    "zero3DPackages": true,
+    "zeroCssTransitionsOrAnimations": true,
+    "zeroEmojis": true,
+    "zeroLegacyAssets": true,
+    "safeMarginRatio": 0.08,
+    "safeMarginPx": { "x": 154, "y": 86 },
+    "maxFocalPointsPerShot": 1,
+    "sfwLyricsOnly": true,
+    "dominantCurrent": "LEFT",
+    "referenceSong": {
+      "title": "Starlight Odyssey",
+      "artist": "Aura Ensemble",
+      "album": "Cosmic Horizons",
+      "bpm": 128,
+      "coverAsset": "fresh/starlight-odyssey-cover.png"
+    }
+  },
+  "beats": [
+    {
+      "id": 1,
+      "slug": "hook",
+      "title": "The Hook — Alt-Tabbing Pain to Instant Snap",
+      "startSec": 0,
+      "endSec": 5,
+      "startFrame": 0,
+      "endFrame": 300,
+      "durationFrames": 300,
+      "focalPoint": "Boring flat default music box snapping into obsidian Verse stage with kinetic STOP. hit",
+      "recipe": ["snappy-text-stretch", "morph-inflating-text", "ripple-effect"],
+      "exitVector": "Z_FORWARD_ZOOM",
+      "onScreenText": ["Alt-tabbing again?", "STOP."],
+      "constraints": [
+        "Open desaturated and tight on a generic corner mini-player",
+        "Hold 0.35s stillness before STOP. inflate punchline",
+        "Zero corporate clutter, zero multi-card walls"
+      ]
+    },
+    {
+      "id": 2,
+      "slug": "reveal",
+      "title": "The Reveal — Meet Verse",
+      "startSec": 5,
+      "endSec": 15,
+      "startFrame": 300,
+      "endFrame": 900,
+      "durationFrames": 600,
+      "focalPoint": "VerseLogoSVG lockup opening into clean full desktop hero stage with Top-Edge Notch, floating lyrics, and BeatGlowRim",
+      "recipe": ["the-track-product-reveal", "the-edit-split-reveal", "blur-swirl"],
+      "exitVector": "LEFT",
+      "onScreenText": ["VERSE", "Desktop Lyric Stage", "Linux & Windows · v1.2.3"],
+      "constraints": [
+        "VerseLogoSVG matches assets/icons/verse-logo.svg geometry",
+        "Clean obsidian stage with single focal hero",
+        "Show top-center Notch anchored flush to bezel"
+      ]
+    },
+    {
+      "id": 3,
+      "slug": "notch-liquid-glass",
+      "title": "Dynamic Notch & Liquid Glass",
+      "startSec": 15,
+      "endSec": 23,
+      "startFrame": 900,
+      "endFrame": 1380,
+      "durationFrames": 480,
+      "focalPoint": "Top-edge Notch cycling all 4 real tabs and detaching into a clean Floating Pill with cursor-tracking specular sheen",
+      "recipe": ["the-edit-split-reveal", "ripple-effect", "image-stretch-transition"],
+      "exitVector": "LEFT",
+      "onScreenText": ["Dynamic Notch", "All 4 Tabs · Zero API Key", "Floating Pill"],
+      "requiredShots": [
+        "Compact peek banner on track change (neon-pulse-cover.png -> starlight-odyssey-cover.png)",
+        "Tab 1: Music (player) — artwork, scrubbar, 15s skip, transport",
+        "Tab 2: Lyrics — synced scrollable lines + pinned style strip",
+        "Tab 3: Stage — Desktop Lyrics, Lumn Edge Glow, Stage Wallpaper, Standby Stage toggles",
+        "Tab 4: Weather — explicit SmoothCursor click revealing MET Norway forecast fields (temp, condition, H/L, Humidity, Wind, UV, 5-hour strip)",
+        "Detached Floating Pill showcase with ZERO rectangular outer bounding box (pure rounded-pill silhouette with sweeping specular sheen)"
+      ],
+      "constraints": [
+        "ZERO rectangular outer box around Floating Pill",
+        "Must explicitly click the Weather tab and hold long enough to read",
+        "Use pure-2D sheen sweep and cursor highlight"
+      ]
+    },
+    {
+      "id": 4,
+      "slug": "lyric-engines",
+      "title": "6 Spoken Kinetic Lyric Engines (Keys 1/5/6/8/9/0)",
+      "startSec": 23,
+      "endSec": 34,
+      "startFrame": 1380,
+      "endFrame": 2040,
+      "durationFrames": 660,
+      "focalPoint": "One full-stage lyric engine at a time driven by tactile KeycapPop triggers",
+      "recipe": ["snappy-text-stretch", "the-stack", "image-stretch-transition", "ripple-effect"],
+      "exitVector": "LEFT",
+      "engines": [
+        {
+          "key": "1",
+          "id": "big_words",
+          "label": "Big Words",
+          "durationFrames": 95,
+          "sampleLyric": "Floating through the velvet night"
+        },
+        {
+          "key": "5",
+          "id": "terminal",
+          "label": "Codestyle",
+          "durationFrames": 120,
+          "sampleLyric": "chasing signals in the light",
+          "accentOverride": "#FF3B30",
+          "note": "Progressive code token typing with #FF3B30 red cursor"
+        },
+        {
+          "key": "6",
+          "id": "ship",
+          "label": "Ship",
+          "durationFrames": 100,
+          "sampleLyric": "Harmonies across the stars",
+          "note": "2.5D CSS perspective word wall with morphing cutout pill"
+        },
+        {
+          "key": "8",
+          "id": "branches",
+          "label": "Branches",
+          "durationFrames": 105,
+          "sampleLyric": "distant echoes from afar",
+          "note": "Self-drawing SVG spline branches with soft camera pan"
+        },
+        {
+          "key": "9",
+          "id": "constellation",
+          "label": "Cosmos",
+          "durationFrames": 105,
+          "sampleLyric": "Infinite horizon glows",
+          "note": "Star-by-star constellation vector map"
+        },
+        {
+          "key": "0",
+          "id": "bubble",
+          "label": "Messages",
+          "durationFrames": 135,
+          "sampleLyric": "everywhere the rhythm flows",
+          "accentOverride": "#0A84FF",
+          "note": "Native iMessage blue #0A84FF / #26262B bubbles with tails — hold extra beat for punchline"
+        }
+      ],
+      "constraints": [
+        "100% SFW lyrics exclusively from Starlight Odyssey demoData.ts",
+        "Strict 1 engine per sub-shot — no cramped grid",
+        "Messages strictly uses #0A84FF and #26262B, ditching album colors",
+        "Codestyle strictly uses #FF3B30 cursor"
+      ]
+    },
+    {
+      "id": 5,
+      "slug": "click-through-edit",
+      "title": "Click-Through Stage + M Edit Mode + Beat Glow",
+      "startSec": 34,
+      "endSec": 41,
+      "startFrame": 2040,
+      "endFrame": 2460,
+      "durationFrames": 420,
+      "focalPoint": "Lyrics floating transparently over a crisp code editor while cursor selects text underneath, then M Edit Mode resize presets",
+      "recipe": ["ripple-effect", "snappy-text-stretch"],
+      "exitVector": "LEFT",
+      "onScreenText": ["Click-Through", "Press M: Resize", "Beat Glow"],
+      "requiredShots": [
+        "SmoothCursor clicks directly through lyric text and highlights code line underneath (proving zero focus steal)",
+        "KeycapPop M activates Edit Mode outline with 8 handles and size preset pills: Compact -> Large -> Full",
+        "BeatGlowRim2D pulses on outer bezel synchronized to 128 BPM kick envelope"
+      ],
+      "constraints": [
+        "Keep code editor realistic and dark-themed (no Lorem Ipsum)",
+        "Clear single-line status confirmation when locked back with Esc"
+      ]
+    },
+    {
+      "id": 6,
+      "slug": "standby-mode",
+      "title": "StandBy Mode (Press B) — All 4 Layouts",
+      "startSec": 41,
+      "endSec": 48,
+      "startFrame": 2460,
+      "endFrame": 2880,
+      "durationFrames": 420,
+      "focalPoint": "Seamless transitions across Cover, Turntable, Vinyl Sleeve, and Split",
+      "recipe": ["the-edit-nested-images", "card-flip", "blur-swirl", "ripple-effect"],
+      "exitVector": "LEFT",
+      "onScreenText": ["StandBy Mode", "Press B", "33 1/3 RPM Sync"],
+      "layouts": [
+        {
+          "key": "1",
+          "id": "cover",
+          "label": "Big Cover",
+          "durationFrames": 90,
+          "note": "Centered album art + ambient glow + single top-left clock"
+        },
+        {
+          "key": "2",
+          "id": "turntable",
+          "label": "Turntable",
+          "durationFrames": 120,
+          "note": "Position-synced grooved vinyl LP + articulated tonearm swinging onto groove on play"
+        },
+        {
+          "key": "3",
+          "id": "sleeve",
+          "label": "Vinyl Sleeve",
+          "durationFrames": 100,
+          "note": "Tactile cardboard record jacket with peeking rotating vinyl disc sliding out smoothly"
+        },
+        {
+          "key": "4",
+          "id": "split",
+          "label": "Split",
+          "durationFrames": 110,
+          "note": "Album art left, synced lyrics right — STRICTLY ONE unified clock (never duplicated!)"
+        }
+      ],
+      "constraints": [
+        "Include Vinyl Sleeve (mode 3) prominently",
+        "Split (mode 4) displays EXACTLY ONE unified StandBy clock",
+        "Use fresh/starlight-odyssey-cover.png"
+      ]
+    },
+    {
+      "id": 7,
+      "slug": "verse-studio",
+      "title": "Verse Studio & +/-2.00s Per-Song Sync Nudge",
+      "startSec": 48,
+      "endSec": 55,
+      "startFrame": 2880,
+      "endFrame": 3300,
+      "durationFrames": 420,
+      "focalPoint": "Verse Studio window running Starlight Odyssey Demo (Paused) with real popovers and live +/-2.00s sync slider drag",
+      "recipe": ["the-edit-split-reveal", "the-stack", "the-edit-nested-images", "ripple-effect"],
+      "exitVector": "LEFT",
+      "onScreenText": ["Verse Studio", "Demo (Paused)", "+/-2.00s Sync Nudge"],
+      "requiredShots": [
+        "Real top bar popovers: Size, Font, Screen, Aesthetics opening cleanly",
+        "4-item Diagnostics checklist triggered via status dot",
+        "SmoothCursor drags Per-Song Sync Offset slider across -2.00s to +2.00s (landing visibly at +0.30s then -0.20s)",
+        "Pin to Tray confirmation badge"
+      ],
+      "constraints": [
+        "Exact track name: Starlight Odyssey — Aura Ensemble",
+        "Exact popover labels matching PreviewWindow.tsx (Size, Font, Screen, Aesthetics, Diagnostics)",
+        "No fabricated corporate metrics or fake charts"
+      ]
+    },
+    {
+      "id": 8,
+      "slug": "under-the-hood",
+      "title": "Under the Hood — Living Rust Engine & IIR Bandpass Wave",
+      "startSec": 55,
+      "endSec": 68,
+      "startFrame": 3300,
+      "endFrame": 4080,
+      "durationFrames": 780,
+      "focalPoint": "Living Manim-style mathematical IIR bandpass wave curves & real daemon/GPU telemetry — ZERO static flowcharts",
+      "recipe": ["the-edit-split-reveal", "card-flip", "scan-bracket-sweep"],
+      "exitVector": "Z_BACKWARD_ARRIVAL",
+      "onScreenText": ["Rust + Tokio", "IIR Bandpass", "< 1ms BroadcastChannel", "0% Idle CPU"],
+      "requiredShots": [
+        "Animated continuous Manim-inspired IIR bandpass response waves for the real bands in crates/aura-beat/src/analyse.rs: Bass 20-250 Hz (LP@250 -> HP@20), Mid 250-4000 Hz, Treble 4000-20000 Hz",
+        "Clean living terminal/activity card showing aurastaged Unix socket, BroadcastChannel < 1ms multi-window sync, and idle pause shutting PipeWire/WASAPI down to 0% CPU",
+        "Real file pointers: Cargo.toml, crates/aura-beat/src/analyse.rs, web/src/components/Chrome/WebGLLiquidGlass.ts, web/src/services/motionSync.ts"
+      ],
+      "constraints": [
+        "ZERO box-and-arrow flowcharts or static architecture diagrams",
+        "Every curve continuously moves frame-by-frame with 128 BPM phase",
+        "Keep strictly accurate to single-pole IIR filters (not FFT)"
+      ]
+    },
+    {
+      "id": 9,
+      "slug": "outro",
+      "title": "Spotless End Card & CTA",
+      "startSec": 68,
+      "endSec": 75,
+      "startFrame": 4080,
+      "endFrame": 4500,
+      "durationFrames": 420,
+      "focalPoint": "Spotless centered VerseLogoSVG + wordmark + minimal license/download metadata on deep obsidian",
+      "recipe": ["snappy-text-stretch", "blur-swirl"],
+      "exitVector": "HOLD_STILL",
+      "onScreenText": ["Verse", "v1.2.3", "MIT · Linux & Windows", "github.com/entusedglue3125/AuraStage"],
+      "constraints": [
+        "Hold clean final frame at full readability for >= 2.5 seconds (150+ frames)",
+        "Spotless composition: logo, title, single metadata line, repo URL — zero cluttered badges, zero emojis, zero bouncing buttons"
+      ]
+    }
+  ]
+}

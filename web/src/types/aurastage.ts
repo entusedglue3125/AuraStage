@@ -38,7 +38,8 @@ export type LyricStyle =
   | 'branches'
   | 'web'
   | 'constellation'
-  | 'bubble';
+  | 'bubble'
+  | 'glyphs';
 export type BackgroundMode = 'black' | 'white' | 'album' | 'aura';
 export type ColorPreset = 'album' | 'monochrome' | 'orange' | 'neon' | 'sunset';
 export type TurntableMode = 'turntable' | 'sleeve' | 'aura';

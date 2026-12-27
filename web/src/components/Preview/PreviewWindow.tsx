@@ -19,6 +19,7 @@ import {
   Disc3,
   Download,
   Eye,
+  Gem,
   GitBranch,
   Image as ImageIcon,
   Layers,
@@ -97,6 +98,7 @@ const STYLE_CARDS: { id: LyricStyle; label: string; icon: React.ReactNode }[] = 
   { id: 'web', label: 'Web', icon: <Radar className="w-3.5 h-3.5" /> },
   { id: 'constellation', label: 'Cosmos', icon: <Sparkles className="w-3.5 h-3.5" /> },
   { id: 'bubble', label: 'Messages', icon: <MessageCircle className="w-3.5 h-3.5" /> },
+  { id: 'glyphs', label: 'Glyphs', icon: <Gem className="w-3.5 h-3.5" /> },
 ];
 
 export const PreviewWindow: React.FC<PreviewWindowProps> = ({
@@ -1145,7 +1147,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-11 gap-1.5 shrink-0">
+        <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5 shrink-0">
           {STYLE_CARDS.map(card => {
             const active = localSettings.style === card.id;
             const pinned = pinnedList.includes(card.id);

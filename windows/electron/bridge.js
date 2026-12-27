@@ -35,7 +35,7 @@ const LYRICS_PRESETS = {
 
 const VALID_STYLES = new Set([
   'big_words', 'lines', 'lens', 'stars', 'terminal',
-  'constellation', 'flow', 'ship', 'visual', 'branches', 'web', 'bubble',
+  'constellation', 'flow', 'ship', 'visual', 'branches', 'web', 'bubble', 'glyphs',
 ]);
 
 const DEFAULT_MOTION_SETTINGS = {

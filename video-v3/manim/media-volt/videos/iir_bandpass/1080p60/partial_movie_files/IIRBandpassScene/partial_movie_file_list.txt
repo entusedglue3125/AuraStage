@@ -1,0 +1,2 @@
+# This file records the segment order used by Manim.
+file 'file:/home/chakradhar/Downloads/lyrics/video-v3/manim/media-volt/videos/iir_bandpass/1080p60/partial_movie_files/IIRBandpassScene/45e34ac6d9fc176f490ff01380ee0eedbd947110c49b4342b9bbb33c428b1689.mp4'

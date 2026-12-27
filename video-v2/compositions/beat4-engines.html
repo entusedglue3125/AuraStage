@@ -1,0 +1,246 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #000000;
+      font-family: "Outfit", sans-serif;
+    }
+    .b4-glow {
+      position: absolute;
+      inset: -15%;
+      background:
+        radial-gradient(circle at 30% 35%, rgba(255, 85, 0, 0.15) 0%, transparent 48%),
+        radial-gradient(circle at 75% 70%, rgba(10, 132, 255, 0.14) 0%, transparent 50%);
+    }
+
+    /* Opener: 11 LYRIC ENGINES + clean keycap strip 1..0 */
+    .b4-intro {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 48px;
+    }
+    .b4-big-title {
+      font-size: 118px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      color: #ffffff;
+    }
+    .b4-keys {
+      display: flex;
+      gap: 16px;
+    }
+    .b4-key {
+      width: 74px;
+      height: 74px;
+      border-radius: 16px;
+      background: #14151c;
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #a1a8b8;
+    }
+
+    /* Full-Screen Single-Engine Nested Image Stage (82% width — ZERO multi-card grids!) */
+    .b4-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 86px 154px;
+      gap: 28px;
+    }
+    .b4-caption-bar {
+      width: 1520px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+    .b4-eng-name {
+      font-size: 56px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+    }
+    .b4-eng-key {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 32px;
+      font-weight: 700;
+      color: #ff6b2b;
+    }
+    .b4-frame-host {
+      position: relative;
+      width: 1520px;
+      height: 790px;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #08080a;
+      box-shadow: 0 42px 120px rgba(0, 0, 0, 0.92);
+    }
+    .b4-slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .b4-msg-headline {
+      position: absolute;
+      top: 54px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 70px;
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      color: #ffffff;
+      pointer-events: none;
+    }
+    .b4-msg-headline span {
+      color: #0a84ff;
+    }
+  </style>
+
+  <div id="root" data-composition-id="beat4-engines" data-start="0" data-duration="14.99" data-width="1920" data-height="1080">
+    <div class="b4-glow" data-layout-allow-overflow></div>
+
+    <!-- Opener (0.00s - 4.55s) -->
+    <div id="b4-intro" class="b4-intro">
+      <div id="b4-t1" class="b4-big-title">11 LYRIC ENGINES</div>
+      <div class="b4-keys">
+        <div id="k1" class="b4-key">1</div>
+        <div id="k2" class="b4-key">2</div>
+        <div id="k3" class="b4-key">3</div>
+        <div id="k4" class="b4-key">4</div>
+        <div id="k5" class="b4-key">5</div>
+        <div id="k6" class="b4-key">6</div>
+        <div id="k7" class="b4-key">7</div>
+        <div id="k8" class="b4-key">8</div>
+        <div id="k9" class="b4-key">9</div>
+        <div id="k0" class="b4-key">0</div>
+      </div>
+    </div>
+
+    <!-- Full-Screen Single-Engine Montage (4.55s - 14.99s) -->
+    <div id="b4-stage" class="b4-stage">
+      <div id="b4-cap" class="b4-caption-bar">
+        <div id="b4-name" class="b4-eng-name">Big Words</div>
+        <div id="b4-keylbl" class="b4-eng-key">KEY 1</div>
+      </div>
+      <div id="b4-host" class="b4-frame-host">
+        <img id="s-big" class="b4-slide" src="assets/screenshots/lyrics_big_words.jpg" alt="Big Words" />
+        <img id="s-code" class="b4-slide" src="assets/screenshots/lyrics_terminal.jpg" alt="Codestyle" />
+        <img id="s-ship" class="b4-slide" src="assets/screenshots/lyrics_ship.jpg" alt="Ship" />
+        <img id="s-branches" class="b4-slide" src="assets/screenshots/lyrics_branches.jpg" alt="Branches" />
+        <img id="s-stars" class="b4-slide" src="assets/screenshots/lyrics_stars.jpg" alt="Cosmos Stars" />
+        <img id="s-msg" class="b4-slide" src="assets/screenshots/lyrics_bubble.jpg" alt="Messages" />
+      </div>
+    </div>
+
+    <div id="b4-msg-gag" class="b4-msg-headline">Wait — <span>iMessage?!</span></div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    gsap.set("#b4-t1", { opacity: 0, y: 36, scaleX: 1.26 });
+    gsap.set(".b4-key", { opacity: 0, y: 24 });
+    gsap.set("#b4-stage", { opacity: 0 });
+    gsap.set("#b4-msg-gag", { opacity: 0, y: 28, scale: 0.92 });
+    gsap.set(["#s-code", "#s-ship", "#s-branches", "#s-stars", "#s-msg"], {
+      opacity: 0,
+      clipPath: "inset(16% 16% 16% 16% round 24px)",
+      scale: 1.08,
+    });
+
+    // 0.00s - 4.45s: Snappy opener + keys 1 -> 0 cascade lighting up on "Hit keys one through zero" (2.15s)
+    tl.to("#b4-t1", { opacity: 1, y: 0, scaleX: 1, duration: 0.38, ease: "expo.out" }, 0.04);
+    tl.to(".b4-key", { opacity: 1, y: 0, duration: 0.30, stagger: 0.04, ease: "power4.out" }, 0.22);
+
+    // Highlight cascade across keys 1..0 starting at 2.15s
+    const keyIds = ["#k1", "#k2", "#k3", "#k4", "#k5", "#k6", "#k7", "#k8", "#k9", "#k0"];
+    keyIds.forEach((id, i) => {
+      const t = 2.10 + i * 0.14;
+      tl.to(id, { backgroundColor: "#ff5500", color: "#000000", borderColor: "#ff5500", scale: 1.12, duration: 0.10, ease: "power2.out" }, t);
+      tl.to(id, { backgroundColor: "#14151c", color: "#ffffff", borderColor: "rgba(255,255,255,0.28)", scale: 1, duration: 0.16 }, t + 0.14);
+    });
+
+    // Exact VO word locks:
+    // Big@4.61s | code@5.62s | perspective@7.23s | branches@9.09s | star@9.59s | iMessage@11.29s
+    const setLabel = (name, key, color) => {
+      document.getElementById("b4-name").textContent = name;
+      const kEl = document.getElementById("b4-keylbl");
+      kEl.textContent = key;
+      kEl.style.color = color;
+    };
+
+    // 4.50s: Nested Image reveal -> Big Words (Key 1)
+    tl.to("#b4-intro", { scale: 1.1, opacity: 0, duration: 0.24, ease: "power4.in" }, 4.35);
+    tl.call(() => setLabel("Big Words", "KEY 1", "#ff6b2b"), null, 4.52);
+    tl.to("#b4-stage", { opacity: 1, duration: 0.22 }, 4.50);
+    tl.fromTo(
+      "#s-big",
+      { clipPath: "inset(16% 16% 16% 16% round 24px)", scale: 1.1 },
+      { clipPath: "inset(0% 0% 0% 0% round 0px)", scale: 1, duration: 0.30, ease: "expo.out" },
+      4.52
+    );
+
+    // 5.60s: Codestyle (Key 5)
+    tl.call(() => setLabel("Codestyle", "KEY 5", "#ff3b30"), null, 5.60);
+    tl.to(
+      "#s-code",
+      { opacity: 1, clipPath: "inset(0% 0% 0% 0% round 0px)", scale: 1, duration: 0.28, ease: "expo.out" },
+      5.60
+    );
+
+    // 7.20s: Ship Perspective Word Wall (Key 6)
+    tl.call(() => setLabel("Ship", "KEY 6", "#00f0ff"), null, 7.20);
+    tl.to(
+      "#s-ship",
+      { opacity: 1, clipPath: "inset(0% 0% 0% 0% round 0px)", scale: 1, duration: 0.28, ease: "expo.out" },
+      7.20
+    );
+
+    // 9.05s: Branches Splines (Key 8)
+    tl.call(() => setLabel("Branches", "KEY 8", "#ff4d9d"), null, 9.05);
+    tl.to(
+      "#s-branches",
+      { opacity: 1, clipPath: "inset(0% 0% 0% 0% round 0px)", scale: 1, duration: 0.26, ease: "expo.out" },
+      9.05
+    );
+
+    // 9.65s: Stars / Cosmos (Key 9)
+    tl.call(() => setLabel("Cosmos", "KEY 9", "#a855f7"), null, 9.65);
+    tl.to(
+      "#s-stars",
+      { opacity: 1, clipPath: "inset(0% 0% 0% 0% round 0px)", scale: 1, duration: 0.26, ease: "expo.out" },
+      9.65
+    );
+
+    // 11.18s: Pure 2D Jitter Card Flip into Messages (Key 0) — punchline holds to 14.99s!
+    tl.to("#b4-host", { scaleX: 0, duration: 0.14, ease: "power3.in" }, 11.12);
+    tl.to("#b4-cap", { opacity: 0, duration: 0.12 }, 11.12);
+    tl.set("#s-msg", { opacity: 1, clipPath: "inset(0% 0% 0% 0% round 0px)", scale: 1 }, 11.26);
+    tl.to("#b4-host", { scaleX: 1, duration: 0.26, ease: "expo.out" }, 11.26);
+    tl.to("#b4-msg-gag", { opacity: 1, y: 0, scale: 1, duration: 0.34, ease: "back.out(1.25)" }, 11.34);
+
+    // Smooth scale-out exit at 14.99s
+    tl.to("#b4-stage", { y: -60, opacity: 0, duration: 0.24, ease: "power4.in" }, 14.74);
+    tl.to("#b4-msg-gag", { y: -40, opacity: 0, duration: 0.22, ease: "power4.in" }, 14.74);
+
+    window.__timelines["beat4-engines"] = tl;
+    tl.seek(0);
+  </script>
+</template>

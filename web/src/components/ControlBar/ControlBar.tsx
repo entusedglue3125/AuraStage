@@ -7,6 +7,7 @@ import {
   Disc3,
   Download,
   Eye,
+  Gem,
   GitBranch,
   Image as ImageIcon,
   Layers,
@@ -258,6 +259,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
     { id: 'web', label: 'Web', icon: <Radar className="w-3.5 h-3.5" /> },
     { id: 'constellation', label: 'Cosmos', icon: <Sparkles className="w-3.5 h-3.5" /> },
     { id: 'bubble', label: 'Messages', icon: <MessageCircle className="w-3.5 h-3.5" /> },
+    { id: 'glyphs', label: 'Glyphs', icon: <Gem className="w-3.5 h-3.5" /> },
   ];
 
   const backgrounds: { id: BackgroundMode; label: string }[] = [
@@ -302,27 +304,43 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       <LiquidGlassSurface
         enabled={useLiquidGlass}
         variant={isStandaloneWindow ? 'standalone' : 'stage'}
+        glassStyle="liquid"
         cornerRadius={24}
-        displacementScale={48}
-        blurAmount={0.16}
-        saturation={146}
+        displacementScale={52}
+        displacementPx={26}
+        ior={1.70}
+        profileN={3.8}
+        maxZ={24}
+        rimWidth={3.2}
+        shininess={30}
+        lightAngleDeg={315}
+        aoIntensity={0.09}
+        aoRadius={16}
+        contrast={1.06}
+        sheenIntensity={0.11}
+        scrimTopAlpha={0.08}
+        scrimBottomAlpha={0.44}
+        blurAmount={0.52}
+        saturation={168}
         aberrationIntensity={1.6}
         elasticity={0.03}
         mode="prominent"
-        tintStrength={0.22}
-        backdropBrightness={-0.22}
+        tintStrength={0.10}
+        backdropBrightness={-0.18}
         isDragging={isDragging}
         onClick={e => e.stopPropagation()}
         className={`relative w-full max-w-[500px] h-[590px] max-h-[calc(100vh-20px)] rounded-3xl ${
-          useLiquidGlass ? 'border border-white/20' : 'bg-[#121218] border border-white/15'
+          useLiquidGlass ? '' : 'bg-[#121218] border border-white/15'
         } shadow-2xl text-white overflow-hidden transform transition-[opacity,transform] duration-[300ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isVisible
             ? 'opacity-100 scale-100 translate-y-0'
             : 'opacity-0 scale-[0.92] translate-y-3'
         }`}
-        contentClassName={`w-full h-full flex flex-col ${useLiquidGlass ? 'bg-[#0a0c12]/35' : ''}`}
+        contentClassName={`w-full h-full flex flex-col ${useLiquidGlass ? 'bg-[#0a0c12]/22' : ''}`}
         style={{
-          boxShadow: `0 25px 60px rgba(0,0,0,0.85), 0 0 30px ${palette.accent}22`,
+          boxShadow: useLiquidGlass
+            ? `0 25px 60px rgba(0,0,0,0.68), 0 0 28px ${palette.accent}20`
+            : `0 25px 60px rgba(0,0,0,0.85), 0 0 30px ${palette.accent}22`,
           willChange: isVisible ? 'auto' : 'opacity, transform',
         }}
       >
@@ -347,7 +365,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
         {/* Scrollable Body - Optimized padding and spacing */}
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3.5 space-y-3.5 modal-scrollbar">
-          {/* Section 1: Lyric Style (11 Signature Styles) */}
+          {/* Section 1: Lyric Style (12 Signature Styles) */}
           <div className="flex flex-col space-y-1.5">
             <label className="text-[10px] font-semibold text-white/50 uppercase tracking-wider">
               Kinetic Lyrics Style

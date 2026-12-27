@@ -17,6 +17,7 @@ STYLE_LABELS: Dict[str, str] = {
     "web": "Web",
     "constellation": "Cosmos",
     "bubble": "Messages",
+    "glyphs": "Glyphs",
 }
 
 SNI_XML = """

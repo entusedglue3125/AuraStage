@@ -1,101 +1,36 @@
-<div align="center">
+# Verse
 
-<img src="assets/icons/verse-logo.svg" alt="Verse logo" width="76" height="76" />
+**Verse** is a multimedia listening experience designed to enhance your music and video consumption with interactive visualizations, lyrics, and personalized features. It supports Windows and Linux, providing a rich audio and visual experience through its two-tier client/daemon architecture.
 
-# Verse (AuraStage)
+## Features
 
-**Audio-reactive desktop lyric stage, Dynamic Island HUD, and StandBy display for Linux & Windows.**
+- **Visualizations**: Real-time audio spectrum and waveform visualizations, including ship, branches, messages, fisheye, stars, and lines modes.
+- **Lyrics**: Synced lyrics display with visualizations, available in various styles and formats.
+- **Stations**: Custom stations with dynamic updates and analytics.
+- **Tray Menu**: Quick access to playback controls and settings.
+- **Lyrics Editor**: Edit and add custom lyrics directly within the app.
+- **Weather**: Real-time weather updates based on your location.
+- **Sounds**: Typing and feedback sounds to enhance the listening experience.
+- **History**: Listen history and weekly analytics.
+- **Browser Integration**: Native messaging for browser media extensions.
 
-[![Version](https://img.shields.io/badge/version-1.2.2-111111?style=flat-square)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2010%2F11-22c55e?style=flat-square)](#prebuilt-downloads)
-[![Rust](https://img.shields.io/badge/daemon-Rust%20%2B%20Tokio-f97316?style=flat-square)](#project-architecture)
+## Screenshots
 
-[Promo Film](#launch-promo-video) · [Showcase](#visual-showcase) · [Architecture](#project-architecture) · [Downloads](#prebuilt-downloads) · [Build](#building-from-source) · [Shortcuts](#controls--shortcuts)
-
-</div>
-
----
-
-## Launch Promo Video
-
-<div align="center">
-
-<a href="verse-remotion/out/verse-promo.mp4">
-  <img src="assets/promo/verse-promo-preview.gif" alt="Verse 33-second launch promo preview — click to watch the full 1080p 60fps video with sound" width="840" />
-</a>
-
-**Click the preview above to watch the full 1080p 60fps promo with sound (`0:33`).**
-
-| Asset | Format | Resolution | Size / Notes |
-|---|---|---|---|
-| [Promo Film (16:9)](verse-remotion/out/verse-promo.mp4) | MP4 (H.264 + AAC) | `1920×1080` · 60 fps | `33 MB` — full Remotion render |
-| [Promo Film (Vertical)](verse-remotion/out/verse-promo-whatsapp.mp4) | MP4 (H.264 + AAC) | `1080×1920` · 60 fps | `33 MB` — 9:16 mobile / WhatsApp cut |
-| [Multi-Song Lyric Reel](verse-remotion/public/assets/verse-lyrics-reel.mp4) | MP4 | `16:9` | Recorded cycle across 6 tracks & modes |
-| [StandBy Mode Reel](verse-remotion/public/assets/verse-standby-reel.mp4) | MP4 | `16:9` | Split Lyrics, Sleeve, Turntable & Cover |
-
-<sub>Promo chapters: `0:00` Meet Verse · `0:03` Audio & FFT · `0:09` Live Studio · `0:15` 11 Engines · `0:23` Rust Core · `0:29` Outro</sub>
-
-</div>
-
----
-
-## Highlights
-
-- **11 Synchronized Kinetic Lyric Engines**: *Big Words*, *Visual*, *Codestyle*, *Ship*, *Branches*, *Messages*, *Fisheye (Lens)*, *Stars*, *Lines*, *Web*, and *Cosmos* — driven by LRC / word-sync timestamps with album-extracted color tints.
-- **Dynamic Notch & Floating Pill HUD**: Classic top-edge **Notch** docked flush to the top center with concave shoulders, miniature album art, track title, timestamp, and live equalizer bars — or detachable **Floating Pill** you can drag anywhere. Both expand smoothly into a full transport & weather deck alongside Verse Studio.
-- **StandBy Mode**: Fullscreen ambient listening views (*Cover*, *Split Lyrics*, *Vinyl Sleeve*, and *Turntable*) with clock, Lumn perimeter glow, and transport pill.
-- **Liquid Glass Now Playing Widgets**: Repositionable *Minimal Pill*, *Vinyl Corner*, *Vinyl*, *Turntable*, and *Sleeve* widgets with persistent placement.
-- **Real-Time Audio Reactivity**: PipeWire (Linux) and WASAPI (Windows) loopback monitoring with a 2048-point FFT driving beat pulses and edge glow.
-- **Extras**: GeoClue2 / MET Norway weather forecasts, typing feedback sounds, local listening diary, and browser media extension bridge.
-
----
-
-## Visual Showcase
-
-### Dynamic Notch, Island HUD & Studio
+### Main Modes
 
 <div align="center">
 
-<img src="assets/screenshots/island_notch.png" alt="Verse Top-Edge Dynamic Notch HUD" width="460" />
-
-**Top-Edge Dynamic Notch (`classic` shape)** — Docks flush to the top center edge of your display with concave shoulders, displaying miniature album art, the active track title, live timestamp, and audio-reactive equalizer bars. Switch between **Notch** and **Floating Pill** modes anytime; hovering or clicking expands smoothly into the full **Player & Weather** HUD.
-
-| Compact Floating Pill | Expanded Player | Verse Settings & Styles |
+| Visual Lyric Modes | Ship Mode | Branches Mode |
 |:---:|:---:|:---:|
-| <img src="assets/screenshots/island_compact.png" alt="Compact Dynamic Island" width="300" /> | <img src="assets/screenshots/island_expanded.png" alt="Expanded Dynamic Island Player" width="300" /> | <img src="assets/screenshots/island_settings.png" alt="Verse Settings Drawer" width="300" /> |
+| <img src="assets/screenshots/lyrics_visual.jpg" alt="Visual lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_ship.jpg" alt="Ship lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_branches.jpg" alt="Branches spline lyric mode" width="300" /> |
 
-| Dynamic Island Desktop Stage | Verse Studio & Live Preview |
-|:---:|:---:|
-| <img src="assets/screenshots/island_hero.png" alt="Verse Dynamic Island Hero Stage" width="440" /> | <img src="assets/screenshots/studio_preview.png" alt="Verse Studio Live Preview" width="440" /> |
-
-</div>
-
-### Synchronized Kinetic Lyrics
-
-<div align="center">
-
-| Big Words Mode | Visual Mode | Codestyle (Terminal) Mode |
+| Messages Mode | Fisheye (Lens) Mode | Stars Space Mode |
 |:---:|:---:|:---:|
-| <img src="assets/screenshots/lyrics_big_words.jpg" alt="Big Words lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_visual.jpg" alt="Visual lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_terminal.jpg" alt="Codestyle terminal lyric mode" width="300" /> |
+| <img src="assets/screenshots/lyrics_bubble.jpg" alt="Messages bubble lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_lens.jpg" alt="Fisheye lens lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_stars.jpg" alt="Stars constellation lyric mode" width="300" /> |
 
-| Ship Mode | Branches Mode | Messages Mode |
+| Lines Stage Mode | StandBy Cover | StandBy Split Lyrics |
 |:---:|:---:|:---:|
-| <img src="assets/screenshots/lyrics_ship.jpg" alt="Ship lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_branches.jpg" alt="Branches spline lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_bubble.jpg" alt="Messages bubble lyric mode" width="300" /> |
-
-| Fisheye (Lens) Mode | Stars Space Mode | Lines Stage Mode |
-|:---:|:---:|:---:|
-| <img src="assets/screenshots/lyrics_lens.jpg" alt="Fisheye lens lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_stars.jpg" alt="Stars constellation lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_lines.jpg" alt="Lines stage lyric mode" width="300" /> |
-
-</div>
-
-### StandBy Mode
-
-<div align="center">
-
-| StandBy Cover | StandBy Split Lyrics |
-|:---:|:---:|
-| <img src="assets/screenshots/standby_cover.png" alt="StandBy Cover mode" width="440" /> | <img src="assets/screenshots/standby_split.jpg" alt="StandBy Split Lyrics mode" width="440" /> |
+| <img src="assets/screenshots/lyrics_lines.jpg" alt="Lines stage lyric mode" width="300" /> | <img src="assets/screenshots/standby_cover.png" alt="StandBy Cover mode" width="440" /> | <img src="assets/screenshots/standby_split.jpg" alt="StandBy Split Lyrics mode" width="440" /> |
 
 </div>
 
@@ -235,15 +170,20 @@ cargo build --release --bin aurastaged
 
 - **Drag Pill / Island**: Reposition the floating widget anywhere on screen; position persists per widget style.
 - **Settings Gear (`S`)**: Open the quick settings drawer or launch **Verse Studio** from the drawer / system tray.
-- **Move & Resize Lyrics (`M`)**: Toggle interactive resize handles, drag-box positioning, and size presets (*Compact*, *Medium*, *Large*, *Full*).
-- **Playback Shortcuts**: `Space` (play/pause), `ArrowLeft` / `ArrowRight` (`-5s` / `+5s` seek, or `Shift` + Arrow for previous/next track), `E` (expand/collapse), `F` (fullscreen), `1`–`0` (switch lyrics style), `Esc` (close drawer / exit edit mode).
+- **Move & Resize Lyrics (`M`)**: Adjust the position and size of the lyrics display.
+- **Play/Pause (`Space`)**: Control playback.
+- **Next/Previous (`Left/Right`)**: Navigate between tracks.
+- **Volume (`Up/Down`)**: Adjust the volume.
+- **Fullscreen (`F11`)**: Toggle fullscreen mode.
+
+## Contributing
+
+Contributions are welcome! Please read the [CONTRIBUTING.md](CONTRIBUTING.md) file for details on how to contribute.
+
+## License
+
+Verse is licensed under the MIT License. See the [LICENSE](LICENSE) file for more information.
 
 ---
 
-## Community & License
-
-- [Changelog](CHANGELOG.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security Policy](SECURITY.md)
-
-Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
+Verse aims to provide a seamless and immersive multimedia experience, combining audio and visual elements to enhance your entertainment. Whether you're a casual listener or a music enthusiast, Verse offers a range of features to make your listening experience more enjoyable.

@@ -7,6 +7,8 @@ import {
   FS_BLUR,
   FS_GLASS,
   FS_GLASS_RIM,
+  FS_LIQUID_GLASS,
+  FS_LIQUID_GLASS_RIM,
   VS_QUAD,
   computeCropUvTransform,
 } from '../src/components/Chrome/WebGLLiquidGlass.ts';
@@ -46,4 +48,33 @@ test('WebGL Liquid Glass GLSL shaders define required refraction, blur, chromati
   assert.match(FS_GLASS, /u_fresnel/);
   assert.match(FS_GLASS, /u_spec/);
   assert.match(FS_GLASS_RIM, /rrSDF/);
+});
+
+test('gnome-liquid-glass notch shaders define superellipse profile, Snell refraction, top-flat SDF, RGSS, SCB, and screen blend', () => {
+  // Superellipse volume profile & top-flat notch bevel SDF
+  assert.match(FS_LIQUID_GLASS, /profileHeight/);
+  assert.match(FS_LIQUID_GLASS, /u_profileN/);
+  assert.match(FS_LIQUID_GLASS, /sdBevelShape/);
+  assert.match(FS_LIQUID_GLASS, /u_topFlat/);
+  // Snell's law refraction & stabilized UV edge protection
+  assert.match(FS_LIQUID_GLASS, /refract\(viewDir,\s*normal,\s*eta\)/);
+  assert.match(FS_LIQUID_GLASS, /u_ior/);
+  assert.match(FS_LIQUID_GLASS, /stabilizedUV/);
+  // RGSS 4-tap anti-aliasing & SCB color grading
+  assert.match(FS_LIQUID_GLASS, /0\.375/);
+  assert.match(FS_LIQUID_GLASS, /applySCB/);
+  // Inner AO depth & screen-blend hue-preserving clamp
+  assert.match(FS_LIQUID_GLASS, /u_aoIntensity/);
+  assert.match(FS_LIQUID_GLASS, /baseColor \+ addedLight - \(baseColor \* addedLight\)/);
+  assert.match(FS_LIQUID_GLASS, /maxChannel/);
+  // Rim-only fallback shader supports top-flat notch geometry & superellipse normals
+  assert.match(FS_LIQUID_GLASS_RIM, /sdBevelShape/);
+  assert.match(FS_LIQUID_GLASS_RIM, /profileHeight/);
+  assert.match(FS_LIQUID_GLASS_RIM, /u_topFlat/);
+  assert.match(FS_LIQUID_GLASS_RIM, /u_shoulder/);
+  assert.match(FS_LIQUID_GLASS_RIM, /u_rimIntensity/);
+  // Unified concave shoulder fillet SDF fused seamlessly with notch walls
+  assert.match(FS_LIQUID_GLASS, /u_shoulder/);
+  assert.match(FS_LIQUID_GLASS, /u_scrimTop/);
+  assert.match(FS_LIQUID_GLASS, /dTip/);
 });

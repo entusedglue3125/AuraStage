@@ -12,6 +12,7 @@ import { BranchesMode } from './BranchesMode';
 import { WebMode } from './WebMode';
 import { ConstellationMode } from './ConstellationMode';
 import { BubbleMode } from './BubbleMode';
+import { GlyphsMode } from './GlyphsMode';
 
 interface LyricsStageProps {
   lines: LyricLine[];
@@ -206,6 +207,17 @@ export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
           lines={lines}
           currentTimeMs={currentTimeMs}
           track={track}
+          palette={effectivePalette}
+          spectrum={spectrum}
+        />
+      )}
+
+      {settings.style === 'glyphs' && (
+        <GlyphsMode
+          lines={lines}
+          currentTimeMs={currentTimeMs}
+          trackTitle={track.title}
+          settings={settings}
           palette={effectivePalette}
           spectrum={spectrum}
         />

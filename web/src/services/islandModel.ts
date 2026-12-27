@@ -26,6 +26,7 @@ export const ISLAND_STYLE_LABELS: Record<LyricStyle, string> = {
   web: 'Web',
   constellation: 'Cosmos',
   bubble: 'Messages',
+  glyphs: 'Glyphs',
 };
 
 export interface IslandClockDisplay {

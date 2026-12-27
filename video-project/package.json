@@ -1,0 +1,36 @@
+{
+  "name": "verse-explainer-video",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "node render_final.mjs",
+    "qa": "node render_qa_frames.mjs",
+    "still": "remotion still"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.7.7",
+    "@react-three/fiber": "^9.4.0",
+    "@react-three/rapier": "^2.1.0",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/cli": "4.0.551",
+    "@remotion/google-fonts": "4.0.551",
+    "@remotion/media-utils": "4.0.551",
+    "@remotion/renderer": "4.0.551",
+    "@remotion/shapes": "4.0.551",
+    "@remotion/three": "4.0.551",
+    "@remotion/transitions": "4.0.551",
+    "lucide-react": "^0.511.0",
+    "pixelfx": "github:patch-gg/pixelfx",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "remotion": "4.0.551",
+    "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.175.0",
+    "typescript": "~5.8.2"
+  }
+}

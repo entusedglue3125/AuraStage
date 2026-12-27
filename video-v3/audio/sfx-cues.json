@@ -1,0 +1,68 @@
+[
+  {
+    "name": "white_box_shatter",
+    "time_s": 4.0
+  },
+  {
+    "name": "glass_shimmer",
+    "time_s": 18.8
+  },
+  {
+    "name": "bass_kick_pulse",
+    "time_s": 38.8
+  },
+  {
+    "name": "needle_drop",
+    "time_s": 45.2
+  },
+  {
+    "name": "key_1",
+    "time_s": 23.8,
+    "file": "letter-down-01.ogg"
+  },
+  {
+    "name": "key_5",
+    "time_s": 26.9,
+    "file": "letter-down-02.ogg"
+  },
+  {
+    "name": "key_6",
+    "time_s": 28.4,
+    "file": "letter-down-03.ogg"
+  },
+  {
+    "name": "key_8",
+    "time_s": 29.7,
+    "file": "letter-down-04.ogg"
+  },
+  {
+    "name": "key_9",
+    "time_s": 30.8,
+    "file": "letter-down-05.ogg"
+  },
+  {
+    "name": "key_0",
+    "time_s": 32.0,
+    "file": "letter-down-06.ogg"
+  },
+  {
+    "name": "tap_b",
+    "time_s": 42.1,
+    "file": "letter-down-07.ogg"
+  },
+  {
+    "name": "studio_font",
+    "time_s": 50.8,
+    "file": "letter-down-08.ogg"
+  },
+  {
+    "name": "studio_col",
+    "time_s": 52.6,
+    "file": "letter-down-09.ogg"
+  },
+  {
+    "name": "pause_click",
+    "time_s": 66.2,
+    "file": "letter-down-10.ogg"
+  }
+]

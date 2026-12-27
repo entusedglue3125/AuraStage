@@ -19,6 +19,29 @@ export interface LiquidGlassSurfaceProps {
   tintColor?: string;
   tintStrength?: number;
   backdropBrightness?: number;
+  /** 'liquid' enables gnome-liquid-glass superellipse + Snell's law optical shader */
+  glassStyle?: 'standard' | 'liquid';
+  /** Flat top edge flush with screen bezel (disables top corner rounding/bevel/rim) */
+  topFlat?: boolean;
+  /** Concave top shoulder fillet radius fused into the WebGL SDF (requires topFlat) */
+  shoulderPx?: number;
+  /** Optional subtle translucent scrim drawn inside the unified WebGL SDF */
+  scrimTopAlpha?: number;
+  scrimBottomAlpha?: number;
+  /** Called whenever WebGL shader readiness changes (useful for SDF-only geometry fallbacks) */
+  onWebglReadyChange?: (ready: boolean) => void;
+  ior?: number;
+  profileN?: number;
+  displacementPx?: number;
+  rimWidth?: number;
+  shininess?: number;
+  lightAngleDeg?: number;
+  aoIntensity?: number;
+  aoRadius?: number;
+  contrast?: number;
+  sheenIntensity?: number;
+  edgeSmoothing?: number;
+  maxZ?: number;
   className?: string;
   style?: React.CSSProperties;
   contentClassName?: string;
@@ -68,6 +91,24 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   tintColor,
   tintStrength = 0.08,
   backdropBrightness = 0.0,
+  glassStyle = 'standard',
+  topFlat = false,
+  shoulderPx = 0,
+  scrimTopAlpha = 0,
+  scrimBottomAlpha = 0,
+  onWebglReadyChange,
+  ior,
+  profileN,
+  displacementPx,
+  rimWidth,
+  shininess,
+  lightAngleDeg,
+  aoIntensity,
+  aoRadius,
+  contrast,
+  sheenIntensity,
+  edgeSmoothing,
+  maxZ,
   className = '',
   style,
   contentClassName = 'w-full h-full',
@@ -117,11 +158,67 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const preferScreenRef = useRef(false);
   const screenRectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const windowPosRef = useRef<{ x: number; y: number } | null>(ipcService.getCurrentWindowPos());
+  const renderParamsRef = useRef({
+    cornerRadius,
+    blurAmount,
+    saturation,
+    tintStrength,
+    backdropBrightness,
+    glassStyle,
+    topFlat,
+    shoulderPx,
+    scrimTopAlpha,
+    scrimBottomAlpha,
+    ior,
+    profileN,
+    displacementPx,
+    rimWidth,
+    shininess,
+    lightAngleDeg,
+    aoIntensity,
+    aoRadius,
+    contrast,
+    sheenIntensity,
+    edgeSmoothing,
+    maxZ,
+    isElectronHost,
+    variant,
+  });
+  renderParamsRef.current = {
+    cornerRadius,
+    blurAmount,
+    saturation,
+    tintStrength,
+    backdropBrightness,
+    glassStyle,
+    topFlat,
+    shoulderPx,
+    scrimTopAlpha,
+    scrimBottomAlpha,
+    ior,
+    profileN,
+    displacementPx,
+    rimWidth,
+    shininess,
+    lightAngleDeg,
+    aoIntensity,
+    aoRadius,
+    contrast,
+    sheenIntensity,
+    edgeSmoothing,
+    maxZ,
+    isElectronHost,
+    variant,
+  };
   const [displayedBackdropUrl, setDisplayedBackdropUrl] = useState<string | undefined>(undefined);
   const [webglHasBackdrop, setWebglHasBackdrop] = useState(false);
   const [webglHasScreenBackdrop, setWebglHasScreenBackdrop] = useState(false);
   const [webglReady, setWebglReady] = useState(false);
   const [backdropRect, setBackdropRect] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+
+  useEffect(() => {
+    onWebglReadyChange?.(webglReady);
+  }, [webglReady, onWebglReadyChange]);
 
   useEffect(() => {
     if (!isStandaloneGlass) return;
@@ -296,9 +393,11 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       ps.y += (ps.targetY - ps.y) * 0.42;
       ps.hover += (ps.targetHover - ps.hover) * 0.36;
 
+      const rp = renderParamsRef.current;
       const minHalf = Math.min(r.width, r.height) * 0.5;
-      const effectiveRadius = Math.min(cornerRadius, minHalf);
-      const isElectronPill = isElectronHost && variant === 'standalone';
+      const effectiveRadius = Math.min(rp.cornerRadius, minHalf);
+      const isElectronPill = rp.isElectronHost && rp.variant === 'standalone';
+      const isLiquid = rp.glassStyle === 'liquid';
       const rendererInstance = glRendererRef.current;
       const sr = screenRectRef.current;
       const wp = windowPosRef.current;
@@ -315,21 +414,38 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         height: r.height,
         dpr: typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1,
         cornerRadius: effectiveRadius,
-        blurAmount,
+        blurAmount: rp.blurAmount,
         refraction: 0.62,
-        chromAberration: isElectronPill ? 0.08 : 0.06,
-        edgeHighlight: isElectronPill ? 0.58 : 0.40,
-        specular: isElectronPill ? 0.48 : 0.34,
-        fresnel: isElectronPill ? 0.84 : 0.68,
-        saturation: Math.max(0.20, (saturation - 100) / 100),
-        brightness: backdropBrightness,
-        tintStrength,
+        chromAberration: isLiquid ? 0.08 : isElectronPill ? 0.08 : 0.06,
+        edgeHighlight: isLiquid ? 0.90 : isElectronPill ? 0.58 : 0.40,
+        specular: isLiquid ? 1.15 : isElectronPill ? 0.48 : 0.34,
+        fresnel: isLiquid ? 0.92 : isElectronPill ? 0.84 : 0.68,
+        saturation: Math.max(0.20, (rp.saturation - 100) / 100),
+        brightness: rp.backdropBrightness,
+        tintStrength: rp.tintStrength,
         zRadius: Math.min(11, Math.max(5, effectiveRadius * 0.62)),
         pointerX: ps.x,
         pointerY: ps.y,
         hoverBoost: ps.hover,
         hasBackdrop: isStandaloneGlass,
         preferScreenBackdrop: useScreen,
+        glassStyle: rp.glassStyle,
+        topFlat: rp.topFlat,
+        shoulderPx: rp.shoulderPx,
+        scrimTopAlpha: rp.scrimTopAlpha,
+        scrimBottomAlpha: rp.scrimBottomAlpha,
+        ior: rp.ior,
+        profileN: rp.profileN,
+        displacementPx: rp.displacementPx,
+        rimWidth: rp.rimWidth,
+        shininess: rp.shininess,
+        lightAngleDeg: rp.lightAngleDeg,
+        aoIntensity: rp.aoIntensity,
+        aoRadius: rp.aoRadius,
+        contrast: rp.contrast,
+        sheenIntensity: rp.sheenIntensity,
+        edgeSmoothing: rp.edgeSmoothing,
+        maxZ: rp.maxZ,
         panelRect: useScreen && sr && wp
           ? { left: wp.x + r.left - sr.x, top: wp.y + r.top - sr.y, width: r.width, height: r.height }
           : { left: r.left, top: r.top, width: r.width, height: r.height },
@@ -372,7 +488,35 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       setWebglReady(false);
       setWebglHasScreenBackdrop(false);
     };
-  }, [useWebGLGlass, cornerRadius, blurAmount, saturation, isStandaloneGlass, tintStrength, backdropBrightness]);
+  }, [useWebGLGlass, isStandaloneGlass]);
+
+  // Repaint existing WebGL context cleanly when optical props animate (no context teardown/flicker)
+  useEffect(() => {
+    glRenderFnRef.current?.();
+  }, [
+    cornerRadius,
+    blurAmount,
+    saturation,
+    tintStrength,
+    backdropBrightness,
+    glassStyle,
+    topFlat,
+    shoulderPx,
+    scrimTopAlpha,
+    scrimBottomAlpha,
+    ior,
+    profileN,
+    displacementPx,
+    rimWidth,
+    shininess,
+    lightAngleDeg,
+    aoIntensity,
+    aoRadius,
+    contrast,
+    sheenIntensity,
+    edgeSmoothing,
+    maxZ,
+  ]);
 
   useLayoutEffect(() => {
     if (!isStandaloneGlass) return;
@@ -486,12 +630,17 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     );
   }
 
-  const blurPx = Math.round((overLight ? 10 : 7) + blurAmount * 36);
+  const isLiquidStyle = glassStyle === 'liquid';
+  const blurPx = Math.round((overLight ? 10 : isLiquidStyle ? 9 : 7) + blurAmount * 36);
   const backdropCss = isWindowsIslandWindow
     ? undefined
+    : isLiquidStyle
+    ? `blur(${blurPx}px) saturate(${Math.max(175, saturation)}%) contrast(105%) brightness(104%)`
     : `blur(${blurPx}px) saturate(${Math.max(155, saturation)}%) brightness(102%)`;
   const defaultTint = isWindowsIslandWindow
     ? 'linear-gradient(155deg, rgb(24, 28, 40) 0%, rgb(15, 18, 28) 55%, rgb(28, 34, 48) 100%)'
+    : isLiquidStyle
+    ? 'linear-gradient(165deg, rgba(255, 255, 255, 0.11) 0%, rgba(18, 24, 38, 0.08) 52%, rgba(255, 255, 255, 0.06) 100%)'
     : isElectronHost && variant === 'standalone'
     ? 'linear-gradient(155deg, rgba(28, 34, 52, 0.34) 0%, rgba(12, 16, 26, 0.44) 55%, rgba(36, 44, 66, 0.28) 100%)'
     : 'linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, rgba(16, 22, 32, 0.04) 50%, rgba(255, 255, 255, 0.05) 100%)';
@@ -520,20 +669,32 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       onClick={onClick}
       className={`aura-liquid-glass ${hasCustomPosition ? '' : 'relative'} ${interactiveScaleClass} ${className}`}
       style={{
-        borderRadius: `${cornerRadius}px`,
+        borderRadius:
+          shoulderPx > 0 && topFlat && webglReady
+            ? '0px'
+            : topFlat
+            ? `0px 0px ${cornerRadius}px ${cornerRadius}px`
+            : `${cornerRadius}px`,
         border: style?.border || (!tintColor && !webglReady ? '1px solid rgba(255, 255, 255, 0.54)' : undefined),
+        borderTop: topFlat && !style?.borderTop ? 'none' : style?.borderTop,
         boxShadow:
           style?.boxShadow ||
-          (omitOuterShadow
-            ? (webglReady ? undefined : 'inset 0 1.5px 1px rgba(255, 255, 255, 0.72), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.34)')
+          (omitOuterShadow || (shoulderPx > 0 && topFlat && webglReady)
+            ? (webglReady
+                ? undefined
+                : topFlat
+                ? 'inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.34), inset 1px 0 1px rgba(255, 255, 255, 0.24), inset -1px 0 1px rgba(255, 255, 255, 0.24)'
+                : 'inset 0 1.5px 1px rgba(255, 255, 255, 0.72), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.34)')
             : webglReady
             ? '0 10px 24px -4px rgba(0, 0, 0, 0.32), 0 3px 10px -2px rgba(0, 0, 0, 0.18)'
+            : topFlat
+            ? '0 10px 24px -4px rgba(0, 0, 0, 0.28), 0 3px 10px -2px rgba(0, 0, 0, 0.16), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.34), inset 1px 0 1px rgba(255, 255, 255, 0.26), inset -1px 0 1px rgba(255, 255, 255, 0.26)'
             : '0 10px 24px -4px rgba(0, 0, 0, 0.28), 0 3px 10px -2px rgba(0, 0, 0, 0.16), inset 0 1.5px 1px rgba(255, 255, 255, 0.74), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.36)'),
         ...style,
       }}
     >
-      {/* Optional Chromium-only subtle SVG displacement backdrop filter */}
-      {canSvgRefract && !isWindowsIslandWindow && (
+      {/* Optional Chromium-only subtle SVG displacement backdrop filter (skipped in liquid mode so Snell refraction stays optically crisp) */}
+      {canSvgRefract && !isWindowsIslandWindow && !isLiquidStyle && (
         <svg
           width="0"
           height="0"
@@ -602,7 +763,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
             background: resolvedTint,
             backdropFilter: backdropUrl ? undefined : backdropCss,
             WebkitBackdropFilter: backdropUrl ? undefined : backdropCss,
-            ...(canSvgRefract && !backdropUrl && !isWindowsIslandWindow ? { filter: `url(#aura-lg-${filterUid})` } : {}),
+            ...(canSvgRefract && !backdropUrl && !isWindowsIslandWindow && !isLiquidStyle ? { filter: `url(#aura-lg-${filterUid})` } : {}),
           }}
         />
       )}
@@ -615,8 +776,9 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
           style={{
             borderRadius: 'inherit',
             zIndex: 1,
-            background:
-              'linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.0) 65%)',
+            background: topFlat
+              ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(255, 255, 255, 0.0) 78%)'
+              : 'linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.0) 65%)',
           }}
         />
       )}
@@ -638,6 +800,12 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
             style={{
               borderRadius: 'inherit',
               zIndex: 2,
+              ...(topFlat
+                ? {
+                    boxShadow:
+                      'inset 1px 0 1.5px rgba(255, 255, 255, 0.36), inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.34), inset -1px 0 1.5px rgba(255, 255, 255, 0.28)',
+                  }
+                : {}),
             }}
           />
         </>

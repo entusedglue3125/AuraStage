@@ -1,0 +1,244 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #060608;
+      font-family: "Outfit", sans-serif;
+    }
+    .b7-glow {
+      position: absolute;
+      inset: -15%;
+      background:
+        radial-gradient(circle at 28% 36%, rgba(255, 85, 0, 0.16) 0%, transparent 48%),
+        radial-gradient(circle at 75% 68%, rgba(0, 240, 255, 0.14) 0%, transparent 50%);
+    }
+    .b7-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 86px 154px;
+      gap: 28px;
+    }
+    .b7-head-slot {
+      position: relative;
+      height: 78px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .b7-head {
+      position: absolute;
+      font-size: 64px;
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      color: #ffffff;
+    }
+    .b7-head em {
+      font-family: "Playfair Display", Georgia, serif;
+      font-style: italic;
+      font-weight: 400;
+      color: #00f0ff;
+    }
+
+    /* Full-Scale Verse Studio Frame (82% viewport) */
+    .b7-studio-frame {
+      position: relative;
+      width: 1500px;
+      height: 780px;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #0b0c12;
+      box-shadow: 0 44px 120px rgba(0, 0, 0, 0.92);
+    }
+    .b7-studio-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Phase 2: Dedicated Focused Zoom on ±2.00s Per-Song Sync Nudge Slider (ONE focal point!) */
+    .b7-sync-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 5, 8, 0.90);
+      padding: 96px 180px;
+      gap: 44px;
+    }
+    .b7-sync-card {
+      width: 1120px;
+      padding: 64px 76px;
+      border-radius: 34px;
+      background: linear-gradient(155deg, rgba(24, 26, 38, 0.92), rgba(10, 11, 16, 0.96));
+      box-shadow: 0 46px 130px rgba(0, 0, 0, 0.92), inset 0 1.5px 0 rgba(255, 255, 255, 0.24);
+    }
+    .b7-sync-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+    .b7-sync-title {
+      font-size: 46px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+    }
+    .b7-sync-val {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 64px;
+      font-weight: 800;
+      color: #ff6b2b;
+      font-variant-numeric: tabular-nums;
+    }
+    .b7-track {
+      position: relative;
+      margin-top: 52px;
+      height: 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .b7-fill {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 22.5%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #00f0ff, #ff5500);
+    }
+    .b7-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 44px;
+      height: 44px;
+      margin-left: -22px;
+      margin-top: -22px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 5px solid #ff5500;
+      box-shadow: 0 0 34px rgba(255, 85, 0, 0.72);
+    }
+    .b7-scale-row {
+      margin-top: 26px;
+      display: flex;
+      justify-content: space-between;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 20px;
+      color: #8f99ad;
+    }
+    .b7-reset-msg {
+      color: #22c55e;
+      font-weight: 700;
+    }
+    .b7-cursor {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 44px;
+      height: 44px;
+      pointer-events: none;
+      filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.75));
+      z-index: 40;
+    }
+  </style>
+
+  <div id="root" data-composition-id="beat7-studio" data-start="0" data-duration="12.56" data-width="1920" data-height="1080">
+    <div class="b7-glow" data-layout-allow-overflow></div>
+
+    <div id="b7-wrap" class="b7-wrap">
+      <div class="b7-head-slot">
+        <div id="b7-h1" class="b7-head">VERSE <em>STUDIO</em></div>
+      </div>
+      <div id="b7-frame" class="b7-studio-frame">
+        <img id="b7-img" src="assets/screenshots/studio_preview.png" alt="Verse Studio" />
+      </div>
+    </div>
+
+    <!-- Focused Hero Shot for Per-Song Sync Offset Slider (starts at 7.95s) -->
+    <div id="b7-sync" class="b7-sync-stage">
+      <div id="b7-h2" class="b7-head" style="position: relative">&#x00B1;2.00s <em>SYNC NUDGE</em></div>
+      <div id="b7-card" class="b7-sync-card">
+        <div class="b7-sync-top">
+          <div class="b7-sync-title">Per-Song Sync Offset</div>
+          <div id="b7-num" class="b7-sync-val">0.00s</div>
+        </div>
+        <div class="b7-track">
+          <div id="b7-fill" class="b7-fill"></div>
+          <div id="b7-knob" class="b7-knob"></div>
+        </div>
+        <div class="b7-scale-row">
+          <span>-2.00s</span>
+          <span id="b7-rst" class="b7-reset-msg">Auto-resets on next track</span>
+          <span>+2.00s</span>
+        </div>
+      </div>
+    </div>
+
+    <svg id="b7-cur" class="b7-cursor" viewBox="0 0 24 24">
+      <path d="M5 3.2 19 12l-6.4 1.3L9.4 19.6z" fill="#0B0C10" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round" />
+    </svg>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    gsap.set("#b7-h1", { opacity: 0, y: 26 });
+    gsap.set("#b7-frame", { clipPath: "inset(0% 42% 0% 42% round 26px)", scale: 1.06 });
+    gsap.set("#b7-sync", { opacity: 0, scale: 0.94 });
+    gsap.set("#b7-rst", { opacity: 0.35 });
+    gsap.set("#b7-fill", { scaleX: 0, transformOrigin: "0% 50%" });
+    gsap.set("#b7-cur", { x: 1460, y: 740, opacity: 0 });
+
+    // 0.00s: Jitter The Edit: Split Reveal opens full-scale Verse Studio
+    tl.to("#b7-h1", { opacity: 1, y: 0, duration: 0.36, ease: "expo.out" }, 0.04);
+    tl.to("#b7-frame", { clipPath: "inset(0% 0% 0% 0% round 26px)", scale: 1, duration: 0.44, ease: "expo.out" }, 0.0);
+
+    // 3.50s ("tweaking fonts, monitors, and colors"): Cursor sweeps across Font / Aesthetics top popovers
+    tl.to("#b7-cur", { opacity: 1, x: 1320, y: 236, duration: 0.72, ease: "power3.out" }, 3.10);
+    tl.to("#b7-cur", { x: 1525, y: 236, duration: 0.90, ease: "power2.inOut" }, 4.20);
+    tl.to("#b7-img", { scale: 1.04, duration: 6.5, ease: "none" }, 0.60);
+
+    // 7.90s ("Nudge the per-song sync slider up to two seconds. It auto-resets on the next track.")
+    tl.to("#b7-h1", { opacity: 0, duration: 0.20, ease: "power2.in" }, 7.75);
+    tl.to("#b7-sync", { opacity: 1, scale: 1, duration: 0.36, ease: "expo.out" }, 7.85);
+    tl.to("#b7-cur", { x: 960, y: 632, duration: 0.55, ease: "power3.out" }, 8.05);
+
+    const state = { v: 0 };
+    const syncReadout = () => {
+      const n = state.v;
+      const el = document.getElementById("b7-num");
+      el.textContent = (n >= 0 ? "+" : "") + n.toFixed(2) + "s";
+    };
+
+    // Drag slider smoothly 0.00s -> +0.45s (8.75s - 10.25s)
+    tl.to(state, { v: 0.45, duration: 1.45, ease: "power2.inOut", onUpdate: syncReadout }, 8.75);
+    tl.to("#b7-knob", { x: 220, duration: 1.45, ease: "power2.inOut" }, 8.75);
+    tl.to("#b7-fill", { scaleX: 1, duration: 1.45, ease: "power2.inOut" }, 8.75);
+    tl.to("#b7-cur", { x: 1180, duration: 1.45, ease: "power2.inOut" }, 8.75);
+
+    // 11.05s ("It auto-resets on the next track"): Crisp snap back to 0.00s!
+    tl.to(state, { v: 0, duration: 0.40, ease: "expo.out", onUpdate: syncReadout }, 11.05);
+    tl.to("#b7-knob", { x: 0, duration: 0.40, ease: "expo.out" }, 11.05);
+    tl.to("#b7-fill", { scaleX: 0, duration: 0.40, ease: "expo.out" }, 11.05);
+    tl.to("#b7-rst", { opacity: 1, scale: 1.06, duration: 0.30, ease: "back.out(1.5)" }, 11.05);
+
+    // Clean exit into Beat 8 editorial black (12.56s end)
+    tl.to("#b7-sync", { opacity: 0, scale: 1.05, duration: 0.24, ease: "power4.in" }, 12.32);
+    tl.to("#b7-cur", { opacity: 0, duration: 0.16 }, 12.20);
+
+    window.__timelines["beat7-studio"] = tl;
+    tl.seek(0);
+  </script>
+</template>

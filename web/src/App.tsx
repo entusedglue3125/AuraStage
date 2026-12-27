@@ -320,7 +320,7 @@ export const App: React.FC = () => {
           motionSync.broadcastSettings(updated);
           ipcService.saveSettings(updated);
         }
-      } else if (['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].includes(e.key)) {
+      } else if (['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-'].includes(e.key)) {
         const styleMap: Record<string, LyricStyle> = {
           '1': 'big_words',
           '2': 'lines',
@@ -332,6 +332,7 @@ export const App: React.FC = () => {
           '8': 'branches',
           '9': 'constellation',
           '0': 'bubble',
+          '-': 'glyphs',
         };
         const nextStyle = styleMap[e.key];
         if (nextStyle) {

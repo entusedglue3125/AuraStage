@@ -145,6 +145,7 @@ const STYLE_LABELS = {
   bubble: 'Messages Bubble',
   flow: 'Kinetic Flow',
   web: 'Orbital Web',
+  glyphs: 'Glyphs',
 };
 
 let daemonProc = null;

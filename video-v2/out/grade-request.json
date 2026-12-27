@@ -1,0 +1,33 @@
+{
+  "schema": "color-grading/request@1",
+  "project": {
+    "project_id": "verse-v2-obsidian-finish",
+    "source": {
+      "source_id": "raw_master",
+      "path": "out/verse-v2-raw.mp4"
+    },
+    "operations": [
+      {
+        "op_id": "obsidian_polish",
+        "type": "PRIMARY_CORRECTION",
+        "input": "source",
+        "parameters": {
+          "contrast": 1.03,
+          "saturation": 1.04,
+          "gamma": 0.99,
+          "crf": 15,
+          "preset": "medium"
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "output_id": "graded_master",
+        "operation": "op:obsidian_polish",
+        "path": "out/verse-v2-graded.mp4",
+        "format": "mp4",
+        "overwrite": true
+      }
+    ]
+  }
+}

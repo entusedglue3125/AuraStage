@@ -1,0 +1,261 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #000000;
+      font-family: "Outfit", sans-serif;
+    }
+    .b6-glow {
+      position: absolute;
+      inset: -15%;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(255, 85, 0, 0.16) 0%, transparent 50%),
+        radial-gradient(circle at 78% 28%, rgba(123, 44, 191, 0.22) 0%, transparent 48%);
+    }
+    .b6-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 86px 154px;
+      gap: 28px;
+    }
+    .b6-head-slot {
+      position: relative;
+      height: 78px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .b6-head {
+      position: absolute;
+      font-size: 64px;
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      color: #ffffff;
+    }
+    .b6-head em {
+      font-family: "Playfair Display", Georgia, serif;
+      font-style: italic;
+      font-weight: 400;
+      color: #ff8547;
+    }
+
+    /* Full-Scale Stack Stage (80% width) */
+    .b6-stack {
+      position: relative;
+      width: 1480px;
+      height: 780px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .b6-card {
+      position: absolute;
+      inset: 0;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #08080a;
+      box-shadow: 0 42px 120px rgba(0, 0, 0, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .b6-card img.full {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .b6-sleeve-img {
+      width: 720px;
+      height: auto;
+      display: block;
+    }
+
+    /* Pure 2D Animated Hero Turntable (33 1/3 RPM platter + articulated tonearm) */
+    .b6-tt-deck {
+      position: relative;
+      width: 660px;
+      height: 660px;
+      border-radius: 48px;
+      background: linear-gradient(145deg, #1b1c24 0%, #0d0e13 60%, #15161d 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 48px 140px rgba(0, 0, 0, 0.92), inset 0 1.5px 0 rgba(255, 255, 255, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .b6-platter-well {
+      position: relative;
+      width: 548px;
+      height: 548px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #181920 0%, #09090c 100%);
+      box-shadow: inset 0 10px 30px rgba(0, 0, 0, 0.88);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .b6-vinyl {
+      position: relative;
+      width: 512px;
+      height: 512px;
+      border-radius: 50%;
+      background: repeating-radial-gradient(circle, #0e0e12 0px, #0e0e12 3px, #1b1b24 4.5px, #111116 6.5px);
+      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .b6-label {
+      width: 204px;
+      height: 204px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 32%, #ff6b2b 0%, #7b2cbf 62%, #181024 100%);
+      border: 5px solid #09090c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .b6-label-mark {
+      width: 96px;
+      height: 96px;
+      opacity: 0.92;
+    }
+    .b6-spindle {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f4f4f6 0%, #8d919c 70%, #3d4047 100%);
+      border: 2px solid #050507;
+    }
+    .b6-tonearm {
+      position: absolute;
+      top: 44px;
+      right: 44px;
+      width: 170px;
+      height: 410px;
+      pointer-events: none;
+    }
+    .b6-key-b {
+      position: absolute;
+      right: 112px;
+      bottom: 92px;
+      width: 96px;
+      height: 96px;
+      border-radius: 20px;
+      background: #ffffff;
+      color: #000000;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 46px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+      z-index: 30;
+    }
+  </style>
+
+  <div id="root" data-composition-id="beat6-standby" data-start="0" data-duration="10.03" data-width="1920" data-height="1080">
+    <div class="b6-glow"></div>
+
+    <div id="b6-wrap" class="b6-wrap">
+      <div class="b6-head-slot">
+        <div id="b6-h1" class="b6-head">STANDBY <em>MODE</em></div>
+        <div id="b6-h2" class="b6-head">33&#x2153; RPM <em>SYNC</em></div>
+      </div>
+
+      <div class="b6-stack">
+        <!-- Card 1: Big Cover -->
+        <div id="b6-c1" class="b6-card">
+          <img class="full" src="assets/screenshots/standby_cover.png" alt="StandBy Cover" />
+        </div>
+
+        <!-- Card 2: Vinyl Sleeve -->
+        <div id="b6-c2" class="b6-card">
+          <img class="b6-sleeve-img" src="assets/screenshots/widget_sleeve.png" alt="Vinyl Sleeve" />
+        </div>
+
+        <!-- Card 3: Split Lyrics -->
+        <div id="b6-c3" class="b6-card">
+          <img class="full" src="assets/screenshots/standby_split.jpg" alt="StandBy Split Lyrics" />
+        </div>
+
+        <!-- Card 4: Hero 2D Animated Turntable -->
+        <div id="b6-c4" class="b6-card">
+          <div class="b6-tt-deck">
+            <div class="b6-platter-well">
+              <div id="b6-vinyl" class="b6-vinyl">
+                <div class="b6-label">
+                  <img class="b6-label-mark" src="assets/verse-logo.svg" alt="Label" />
+                </div>
+                <div class="b6-spindle"></div>
+              </div>
+            </div>
+            <!-- Articulated Tonearm SVG pivoting cleanly at (130, 56) -->
+            <svg id="b6-arm" class="b6-tonearm" viewBox="0 0 170 410">
+              <circle cx="130" cy="56" r="32" fill="#2d313d" stroke="#8a91a4" stroke-width="4" />
+              <circle cx="130" cy="56" r="13" fill="#0d0e13" />
+              <rect x="124" y="80" width="12" height="240" rx="6" fill="#d4d8e2" transform="rotate(9 130 80)" />
+              <rect x="64" y="310" width="32" height="58" rx="7" fill="#ff5500" transform="rotate(24 80 338)" />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="b6-keyb" class="b6-key-b">B</div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    gsap.set("#b6-h1", { opacity: 0, y: 28 });
+    gsap.set("#b6-h2", { opacity: 0, y: 28 });
+    gsap.set("#b6-c1", { clipPath: "inset(100% 0% 0% 0% round 26px)", scaleY: 1.18, transformOrigin: "50% 100%" });
+    gsap.set(["#b6-c2", "#b6-c3", "#b6-c4"], { y: 120, scale: 0.92, opacity: 0 });
+    gsap.set("#b6-keyb", { scale: 0.4, opacity: 0 });
+    gsap.set("#b6-arm", { rotation: -22, transformOrigin: "130px 56px" });
+
+    // 0.00s: Image Stretch into StandBy Cover ("Step away from the keyboard, tap B...")
+    tl.to("#b6-h1", { opacity: 1, y: 0, duration: 0.34, ease: "expo.out" }, 0.05);
+    tl.to("#b6-c1", { clipPath: "inset(0% 0% 0% 0% round 26px)", scaleY: 1, duration: 0.42, ease: "expo.inOut" }, 0.0);
+    tl.to("#b6-keyb", { scale: 1, opacity: 1, duration: 0.24, ease: "back.out(1.6)" }, 1.10);
+    tl.to("#b6-keyb", { scale: 0.86, duration: 0.08 }, 1.36);
+    tl.to("#b6-keyb", { scale: 1, opacity: 0, duration: 0.24 }, 1.95);
+
+    // Exact VO word locks: Cover@2.84s | Sleeve@3.83s | Split@4.22s | turntable@5.26s | tonearm@6.21s
+    // 3.70s: The Stack deals Vinyl Sleeve
+    tl.to("#b6-c1", { scale: 0.92, y: -32, opacity: 0.25, duration: 0.34, ease: "expo.out" }, 3.68);
+    tl.to("#b6-c2", { y: 0, scale: 1, opacity: 1, duration: 0.36, ease: "expo.out" }, 3.70);
+
+    // 4.22s: The Stack deals Split Lyrics
+    tl.to("#b6-c2", { scale: 0.92, y: -32, opacity: 0.2, duration: 0.32, ease: "expo.out" }, 4.22);
+    tl.to("#b6-c3", { y: 0, scale: 1, opacity: 1, duration: 0.36, ease: "expo.out" }, 4.24);
+
+    // 5.22s: Hero 2D Turntable rises in & headline swaps to 33 1/3 RPM SYNC
+    tl.to("#b6-h1", { y: -26, opacity: 0, duration: 0.20, ease: "power3.in" }, 5.14);
+    tl.to("#b6-h2", { y: 0, opacity: 1, duration: 0.32, ease: "expo.out" }, 5.26);
+    tl.to("#b6-c3", { scale: 0.92, y: -32, opacity: 0, duration: 0.32, ease: "expo.out" }, 5.22);
+    tl.to("#b6-c4", { y: 0, scale: 1, opacity: 1, duration: 0.42, ease: "expo.out" }, 5.25);
+
+    // 6.15s ("where the tonearm drops when you press play"): Articulated tonearm swings onto record & vinyl spins at 33 1/3 RPM (200 deg/s)!
+    tl.to("#b6-arm", { rotation: 14, duration: 0.58, ease: "power3.inOut" }, 6.12);
+    tl.to("#b6-vinyl", { rotation: 680, duration: 3.4, ease: "none" }, 6.55);
+
+    // Smooth exit into Beat 7 Split Reveal (10.03s end)
+    tl.to("#b6-wrap", { scale: 1.06, opacity: 0, duration: 0.24, ease: "power4.in" }, 9.79);
+
+    window.__timelines["beat6-standby"] = tl;
+    tl.seek(0);
+  </script>
+</template>

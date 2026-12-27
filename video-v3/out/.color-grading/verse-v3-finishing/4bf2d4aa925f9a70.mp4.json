@@ -1,0 +1,77 @@
+{
+  "artifact": {
+    "codec": "h264",
+    "color_primaries": "bt709",
+    "color_range": "tv",
+    "color_space": "bt709",
+    "color_transfer": "bt709",
+    "dolby_vision": false,
+    "duration": 82.346,
+    "hdr": false,
+    "height": 1080,
+    "path": "/home/chakradhar/Downloads/lyrics/video-v3/out/.color-grading/verse-v3-finishing/4bf2d4aa925f9a70.mp4",
+    "pix_fmt": "yuv420p",
+    "sha256": "95b214c3447f56842fb9b18d1fbac4c7d63e69ce6a36dfd130a6a45a8f2eaf32",
+    "size": 35415621,
+    "width": 1920
+  },
+  "dropped_non_av_streams": false,
+  "input_hash": "2e027670844372bc4de381f18fc5b8bdf07acae0937874a19b76ee50d194678c",
+  "lut": null,
+  "measurements": {
+    "input": {
+      "looks_like_log": false,
+      "note": "contrast and saturation look like normal display-referred SDR",
+      "saturation_avg": 5.1,
+      "scale": "8-bit equivalent",
+      "y_avg": 36.7,
+      "y_high_p95": 221.0,
+      "y_low_p5": 16.0,
+      "y_max": 252.0,
+      "y_min": 0.0
+    },
+    "output": {
+      "looks_like_log": false,
+      "note": "contrast and saturation look like normal display-referred SDR",
+      "saturation_avg": 5.1,
+      "scale": "8-bit equivalent",
+      "y_avg": 33.0,
+      "y_high_p95": 224.0,
+      "y_low_p5": 12.0,
+      "y_max": 255.0,
+      "y_min": 0.0
+    }
+  },
+  "operation_id": "4bf2d4aa925f9a70b5228e86c54d73e18d073b66a23653afbf21099d2912f1ef",
+  "parameters": {
+    "audio_stream": 0,
+    "contrast": 1.03,
+    "crf": 15,
+    "curves": null,
+    "exposure": 0.0,
+    "gain": 0.0,
+    "gamma": 0.99,
+    "levels_in_black": 0,
+    "levels_in_white": 255,
+    "levels_out_black": 0,
+    "levels_out_white": 255,
+    "lift": 0.0,
+    "preset": "medium",
+    "saturation": 1.04,
+    "temperature": 6500.0,
+    "tint": 0.0
+  },
+  "reencoded": null,
+  "retagged": null,
+  "schema": "color-grading/manifest@1",
+  "skill": "color-grading",
+  "skill_version": "1.2.1",
+  "tool": "ffmpeg-skill/color",
+  "tool_versions": {
+    "ffmpeg": "n8.0.1-48-g0592be14ff-20260116",
+    "ffmpeg-skill": "4.40.44",
+    "ffmpeg-skill_contract": "2.0",
+    "ffprobe": "n8.0.1-48-g0592be14ff-20260116"
+  },
+  "type": "PRIMARY_CORRECTION"
+}

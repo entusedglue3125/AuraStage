@@ -1,0 +1,256 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "verse-video-v3",
+  "target": "Verse (AuraStage v1.2.3) Pure-2D 60fps Explainer",
+  "sources": {
+    "jitterReference": "Verified Jitter easing & transition recipes adapted via reanimate easing equivalents (~/.gemini/config/skills/reanimate/references/implementation.md) and Verse native spring/bezier tokens (web/src/services/springEngine.ts, web/src/services/islandModel.ts)",
+    "skedulAIBorrowed": "2.5D CSS perspective card tilt (rotateX/rotateY inside perspective: 1200-1600px), diagonal scan-line light sweeps, and smooth Bezier cursor micro-interactions with press squash",
+    "videoShotcraftLocal": "~/motion-tools/video-shotcraft/references/shots/ (verified local shot cards listed below)",
+    "hyperframesRegistry": "Local offline catalog (~452 items via npx hyperframes catalog) queried for ripple, split, cursor, and scanline motion patterns",
+    "zero3D": true,
+    "zeroCssTransitions": true
+  },
+  "chromeRenderPath": {
+    "verified": true,
+    "path": "/home/chakradhar/.cache/hyperframes/chrome/chrome-headless-shell/linux-158.0.8127.107/chrome-headless-shell-linux64/chrome-headless-shell",
+    "version": "158.0.8127.107",
+    "concurrency": 1,
+    "videoImageFormat": "png"
+  },
+  "curves": {
+    "jitterExpoOut": {
+      "bezier": [0.16, 1, 0.3, 1],
+      "css": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "role": "Primary snappy entrance (Jitter standard deceleration, matches Verse wordReveal & modalEnter)"
+    },
+    "jitterDramaticInOut": {
+      "bezier": [0.76, 0, 0.24, 1],
+      "css": "cubic-bezier(0.76, 0, 0.24, 1)",
+      "role": "High-contrast split reveals, curtain wipes, and image stretch transitions"
+    },
+    "jitterQuintOut": {
+      "bezier": [0.22, 1, 0.36, 1],
+      "css": "cubic-bezier(0.22, 1, 0.36, 1)",
+      "role": "Soft secondary settle (matches Verse bubbleSlideUp & nodeEnterSoft)"
+    },
+    "jitterIsleSpringApprox": {
+      "bezier": [0.22, 1.12, 0.36, 1],
+      "css": "cubic-bezier(0.22, 1.12, 0.36, 1)",
+      "role": "Notch expansion (~3.5% overshoot matching web/src/services/islandModel.ts ISLE_SPRING_EASING)"
+    },
+    "jitterSharpIn": {
+      "bezier": [0.7, 0, 0.84, 0],
+      "css": "cubic-bezier(0.7, 0, 0.84, 0)",
+      "role": "Accelerating mid-motion seam exit (pairs with jitterExpoOut for cut-the-curve continuity)"
+    },
+    "jitterCardFlipAccel": {
+      "bezier": [0.55, 0, 0.3, 1],
+      "css": "cubic-bezier(0.55, 0, 0.3, 1)",
+      "role": "Card flip swing curve from shotcraft card-flip-reveal"
+    }
+  },
+  "springs": {
+    "criticallyDampedWord": {
+      "stiffness": 230,
+      "damping": 27,
+      "mass": 1,
+      "overshootClamping": true,
+      "source": "web/src/services/springEngine.ts DEFAULT_WORD_SPRING"
+    },
+    "pillMorph": {
+      "stiffness": 380,
+      "damping": 31,
+      "mass": 1,
+      "overshootClamping": false,
+      "source": "web/src/services/springEngine.ts PILL_MORPH_SPRING"
+    },
+    "isleNotch": {
+      "stiffness": 155,
+      "damping": 18,
+      "mass": 1,
+      "overshootClamping": false,
+      "source": "web/src/services/islandModel.ts (3.5% overshoot, ~570ms settle)"
+    },
+    "jitterSnappy": {
+      "stiffness": 320,
+      "damping": 28,
+      "mass": 0.9,
+      "overshootClamping": false,
+      "source": "Jitter snappy UI micro-interaction preset"
+    },
+    "keycapTactile": {
+      "stiffness": 460,
+      "damping": 24,
+      "mass": 0.7,
+      "overshootClamping": false,
+      "source": "Crisp mechanical key press recoil"
+    },
+    "heavySettle": {
+      "stiffness": 180,
+      "damping": 24,
+      "mass": 1.15,
+      "overshootClamping": true,
+      "source": "Hero frame & end-card calm arrival"
+    }
+  },
+  "staggers": {
+    "wordFrames60fps": 4,
+    "charFrames60fps": 1.5,
+    "cardFrames60fps": 7,
+    "chipFrames60fps": 5,
+    "maxTotalStaggerFrames60fps": 30,
+    "note": "Total cascade stays <= 500ms (30f @ 60fps) per motion-doctrine timing rules"
+  },
+  "timingRules60fps": {
+    "singleEntryMaxFrames": 48,
+    "exitRatio": 0.75,
+    "stillnessBeforeClimaxFrames": [18, 45],
+    "brandHoldMinFrames": 60,
+    "bpmReference": 128,
+    "framesPerBeat": 28.125,
+    "seamVectorCurrent": "LEFT"
+  },
+  "recipes": [
+    {
+      "id": "snappy-text-stretch",
+      "jitterName": "Snappy Text Stretch",
+      "primitive": "SnappyTextStretch",
+      "curve": "jitterExpoOut",
+      "durationFrames": 26,
+      "mechanics": "Word-by-word masked rise (translateY 110% -> 0) paired with subtle horizontal scaleX stretch (1.18 -> 1.0) and scaleY compression (0.88 -> 1.0) settling crisply with zero blur flash.",
+      "usedInBeats": [1, 2, 4, 9]
+    },
+    {
+      "id": "morph-inflating-text",
+      "jitterName": "Morph: Inflating Text",
+      "primitive": "SnappyTextStretch (inflate variant)",
+      "curve": "jitterIsleSpringApprox",
+      "durationFrames": 32,
+      "mechanics": "Headline glyph weight/scale swell (scale 0.84 -> 1.04 -> 1.0, letterSpacing 0.14em -> -0.02em) driven by spring overshoot for single-word punchlines like STOP.",
+      "usedInBeats": [1, 4]
+    },
+    {
+      "id": "the-track-product-reveal",
+      "jitterName": "The Track: Product Reveal",
+      "primitive": "SplitRevealMask + AmbientBackdrop",
+      "curve": "jitterExpoOut",
+      "durationFrames": 48,
+      "mechanics": "Horizontal carrier track opens outward from a center rule into the full desktop stage composition, matching Verse Notch anchor at top center.",
+      "usedInBeats": [2]
+    },
+    {
+      "id": "the-edit-split-reveal",
+      "jitterName": "The Edit: Split Reveal",
+      "primitive": "SplitRevealMask",
+      "curve": "jitterDramaticInOut",
+      "durationFrames": 34,
+      "mechanics": "Dual-axis clip-path inset mask revealing headlines and UI slices cleanly with matched velocity and optional scan-line edge sweep.",
+      "usedInBeats": [2, 3, 7, 8]
+    },
+    {
+      "id": "the-edit-nested-images",
+      "jitterName": "The Edit: Nested Images",
+      "primitive": "ImageStretchTransition",
+      "curve": "jitterDramaticInOut",
+      "durationFrames": 36,
+      "mechanics": "Inner cover art scales oppositely (1.14 -> 1.0) inside an expanding rounded clip frame (inset 18% -> 0%), producing fluid editorial parallax.",
+      "usedInBeats": [6, 7]
+    },
+    {
+      "id": "card-flip",
+      "jitterName": "Card Flip",
+      "primitive": "CSS 2.5D perspective rotateY",
+      "curve": "jitterCardFlipAccel",
+      "durationFrames": 44,
+      "mechanics": "Adapted from shotcraft card-flip-reveal: perspective 1600px, 6f windup (-10deg), 26f swing to 194deg, damped spring settle at 180deg, grazing light streak peaking at 90deg edge-on.",
+      "usedInBeats": [6, 8]
+    },
+    {
+      "id": "the-stack",
+      "jitterName": "The Stack",
+      "primitive": "Spring-driven z-order card fan",
+      "curve": "pillMorph",
+      "durationFrames": 36,
+      "mechanics": "Overlapping pure-2D UI cards cascade along Y with subtle scale step (0.94 -> 1.0) and opacity falloff so only the foreground card owns focus.",
+      "usedInBeats": [4, 7]
+    },
+    {
+      "id": "image-stretch-transition",
+      "jitterName": "Image Stretch Transition",
+      "primitive": "ImageStretchTransition",
+      "curve": "jitterDramaticInOut",
+      "durationFrames": 30,
+      "mechanics": "Directional clip-path wipe + transient directional scale stretch (1.18 -> 1.0) to bridge Beat cuts while preserving the film's momentum vector.",
+      "usedInBeats": [3, 4, 6]
+    },
+    {
+      "id": "blur-swirl",
+      "jitterName": "Blur: Swirl",
+      "primitive": "AmbientBackdrop + radial rotation",
+      "curve": "jitterQuintOut",
+      "durationFrames": 54,
+      "mechanics": "Soft radial ambient color lobes rotate gently and cross-shift hue (accent -> secondary -> dominant) under deep obsidian scrim; strictly subtle atmospheric depth, never idle strobe.",
+      "usedInBeats": [2, 6, 9]
+    },
+    {
+      "id": "ripple-effect",
+      "jitterName": "Ripple Effect",
+      "primitive": "RippleRing",
+      "curve": "jitterExpoOut",
+      "durationFrames": 36,
+      "mechanics": "Concentric expanding crisp ring emitted on cursor clicks, keycap taps, and 128 BPM kick transients with radius 8 -> 110px and stroke opacity 0.72 -> 0.",
+      "usedInBeats": [1, 3, 4, 5, 6, 7]
+    }
+  ],
+  "skedulAiBlends": {
+    "perspectiveCardTilt": {
+      "perspectivePx": 1400,
+      "maxRotateXDeg": 8,
+      "maxRotateYDeg": 12,
+      "rule": "Pure-2D CSS transform perspective only (no WebGL/Three.js). Specular sheen tracks tilt angle."
+    },
+    "scanLineLightSweep": {
+      "primitive": "ScanLineSweep",
+      "coreWidthPx": 2,
+      "trailWidthPx": 110,
+      "angleDeg": 24,
+      "blend": "screen",
+      "source": "shotcraft scan-bracket-sweep + Skedul.AI card sheen"
+    },
+    "smoothCursor": {
+      "primitive": "SmoothCursor",
+      "curve": "jitterExpoOut",
+      "clickSquashScale": 0.86,
+      "rippleEmitOnClick": true,
+      "source": "shotcraft collab-cursor-moves + hyperframes agent-cursor"
+    }
+  },
+  "reusableBlocksCatalog": {
+    "videoShotcraft": [
+      "references/shots/transition/card-flip-reveal.md",
+      "references/shots/effects/scan-bracket-sweep.md",
+      "references/shots/interaction/collab-cursor-moves.md",
+      "references/shots/interaction/segmented-thumb-hero.md",
+      "references/shots/interaction/glass-pill-dictation-typing.md",
+      "references/shots/typography/vertical-word-roll-blur-cycle.md",
+      "references/shots/typography/marker-underline-title.md",
+      "references/shots/outro/logo-shrink-wordmark-lockup.md",
+      "references/shots/ui-entrance/card-stack.md",
+      "references/shots/effects/radial-ripple-phone-chips.md"
+    ],
+    "hyperframesRegistry": [
+      "ripple-waves (block: concentric ripple wave transition reference)",
+      "chromatic-radial-split (block: radial chromatic split reference)",
+      "ripples (block: concentric rings motif reference)",
+      "agent-cursor (component: oversized cursor micro-interaction pattern)",
+      "caption-editorial-emphasis (component: high-contrast emphasis typography)",
+      "before-after-wipe (component: split wipe reveal reference)"
+    ],
+    "motionDoctrine": [
+      "One dominant current (LEFT); match exit and entry vectors across every seam",
+      "Zero idle wobble: every hold phase uses staged reveals, UI life, or cursor-led action",
+      "Stillness before climax (0.3-0.75s) before major reveals",
+      "Zero crossfades between unrelated scenes; use carrier elements or cut-the-curve"
+    ]
+  }
+}

@@ -136,6 +136,23 @@
   animation: nodeEnterSoft 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes glyphExitDissolve {
+  from {
+    opacity: 0.62;
+    transform: scale(1) translateZ(0);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95) translateZ(0);
+    filter: blur(5px);
+  }
+}
+
+.animate-glyph-exit {
+  animation: glyphExitDissolve 0.135s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
 /* ── Lines Mode Scroll Container ─────────────────────────────────────────── */
 .aura-lines-scroll {
   scroll-behavior: auto;

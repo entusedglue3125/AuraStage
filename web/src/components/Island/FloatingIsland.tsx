@@ -153,6 +153,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   const [isDesktopMode, setIsDesktopMode] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [scrubPosSec, setScrubPosSec] = useState<number | null>(null);
+  const [webglReady, setWebglReady] = useState(false);
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const hoverOpenTimerRef = useRef<number | null>(null);
@@ -540,7 +541,12 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
       ? 16
       : 999;
   const shoulderPx = !isNotch ? 0 : presentation === 'expanded' ? 16 : presentation === 'peek' ? 12 : 10;
-  const shoulderFill = isGlass ? 'rgba(14, 16, 24, 0.72)' : '#050507';
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  const webglGlassActive = isGlass && !reduceMotion && !prefersReducedMotion && !isWindowsHost && webglReady;
+  const glassShoulderPx = webglGlassActive && isNotch ? shoulderPx : 0;
+  const shoulderFill = '#050507';
 
   const tabs = resolveIslandTabs(settings.weatherEnabled);
   const pinnedStyles = settings.pinnedStyles && settings.pinnedStyles.length > 0 ? settings.pinnedStyles : DEFAULT_PINNED_STYLES;
@@ -583,8 +589,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
               : `width ${ISLE_SPRING_DURATION_MS}ms ${ISLE_SPRING_EASING}, height ${ISLE_SPRING_DURATION_MS}ms ${ISLE_SPRING_EASING}`,
         }}
       >
-        {/* Isle Concave Notch Shoulders (when Island Shape === 'classic') */}
-        {isNotch && shoulderPx > 0 && (
+        {/* Isle Concave Notch Shoulders (solid OLED Black mode only; Glass mode fuses ears directly inside the WebGL SDF) */}
+        {isNotch && !isGlass && shoulderPx > 0 && (
           <>
             <svg
               aria-hidden="true"
@@ -624,48 +630,98 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
         <LiquidGlassSurface
           enabled={isGlass}
           variant={isStandaloneWindow ? 'standalone' : 'stage'}
+          glassStyle="liquid"
+          topFlat={isNotch}
+          shoulderPx={glassShoulderPx}
+          onWebglReadyChange={setWebglReady}
+          scrimTopAlpha={expanded ? 0.08 : 0.11}
+          scrimBottomAlpha={expanded ? (isStandaloneWindow ? 0.36 : 0.28) : (isStandaloneWindow ? 0.22 : 0.16)}
           cornerRadius={cornerRadiusPx}
-          displacementScale={52}
-          blurAmount={0.14}
-          saturation={152}
+          displacementScale={56}
+          displacementPx={presentation === 'expanded' ? 28 : 20}
+          ior={1.72}
+          profileN={presentation === 'expanded' ? 4.0 : 3.4}
+          maxZ={presentation === 'expanded' ? 24 : 18}
+          rimWidth={presentation === 'expanded' ? 3.4 : 2.8}
+          shininess={28}
+          lightAngleDeg={315}
+          aoIntensity={0.08}
+          aoRadius={presentation === 'expanded' ? 14 : 10}
+          contrast={1.08}
+          sheenIntensity={0.14}
+          backdropBrightness={0.16}
+          blurAmount={0.12}
+          saturation={178}
+          tintStrength={0.10}
           elasticity={isDragging || isStandaloneWindow ? 0.03 : 0.09}
           isDragging={isDragging}
-          className={`relative w-full h-full overflow-hidden ${
-            isNotch ? 'rounded-t-none' : ''
+          className={`${glassShoulderPx > 0 ? 'absolute top-0 bottom-0 overflow-visible' : 'relative w-full h-full overflow-hidden'} ${
+            isNotch && glassShoulderPx === 0 ? 'rounded-t-none' : ''
           } ${isGlass ? '' : 'bg-[#050507]'}`}
           contentClassName="w-full h-full"
           style={{
-            borderRadius: isNotch
-              ? `0px 0px ${cornerRadiusPx}px ${cornerRadiusPx}px`
-              : `${cornerRadiusPx}px`,
+            ...(glassShoulderPx > 0
+              ? {
+                  left: `-${glassShoulderPx}px`,
+                  right: `-${glassShoulderPx}px`,
+                  borderRadius: '0px',
+                  border: 'none',
+                  boxShadow: 'none',
+                  filter: expanded
+                    ? `drop-shadow(0 18px 28px rgba(0, 0, 0, 0.48)) drop-shadow(0 0 18px ${palette.accent}24)`
+                    : `drop-shadow(0 10px 20px rgba(0, 0, 0, 0.40)) drop-shadow(0 0 12px ${palette.accent}18)`,
+                }
+              : {
+                  borderRadius: isNotch
+                    ? `0px 0px ${cornerRadiusPx}px ${cornerRadiusPx}px`
+                    : `${cornerRadiusPx}px`,
+                  boxShadow: isGlass
+                    ? expanded
+                      ? `0 22px 54px -12px rgba(0, 0, 0, 0.7), 0 0 28px -6px ${palette.accent}2c`
+                      : `0 12px 28px -8px rgba(0, 0, 0, 0.55), 0 0 16px -4px ${palette.accent}1f`
+                    : expanded
+                    ? `0 24px 60px -12px rgba(0, 0, 0, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.14), inset 1px 0 0 rgba(255, 255, 255, 0.07), inset -1px 0 0 rgba(255, 255, 255, 0.07), ${isNotch ? '' : 'inset 0 1px 0 rgba(255, 255, 255, 0.14), '}0 0 30px -6px ${palette.accent}24`
+                    : `0 12px 30px -8px rgba(0, 0, 0, 0.72), inset 0 -1px 0 rgba(255, 255, 255, 0.11), inset 1px 0 0 rgba(255, 255, 255, 0.06), inset -1px 0 0 rgba(255, 255, 255, 0.06)${isNotch ? '' : ', inset 0 1px 0 rgba(255, 255, 255, 0.12)'}`,
+                }),
             transition:
               isDragging || reduceMotion
                 ? 'none'
-                : `border-radius ${ISLE_SPRING_DURATION_MS}ms ${ISLE_SPRING_EASING}, box-shadow 260ms ease-out`,
-            boxShadow: isGlass
-              ? expanded
-                ? `0 22px 54px -12px rgba(0, 0, 0, 0.7), 0 0 28px -6px ${palette.accent}2c`
-                : `0 12px 28px -8px rgba(0, 0, 0, 0.55), 0 0 16px -4px ${palette.accent}1f`
-              : expanded
-              ? `0 24px 60px -12px rgba(0, 0, 0, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.14), inset 1px 0 0 rgba(255, 255, 255, 0.07), inset -1px 0 0 rgba(255, 255, 255, 0.07), ${isNotch ? '' : 'inset 0 1px 0 rgba(255, 255, 255, 0.14), '}0 0 30px -6px ${palette.accent}24`
-              : `0 12px 30px -8px rgba(0, 0, 0, 0.72), inset 0 -1px 0 rgba(255, 255, 255, 0.11), inset 1px 0 0 rgba(255, 255, 255, 0.06), inset -1px 0 0 rgba(255, 255, 255, 0.06)${isNotch ? '' : ', inset 0 1px 0 rgba(255, 255, 255, 0.12)'}`,
+                : `border-radius ${ISLE_SPRING_DURATION_MS}ms ${ISLE_SPRING_EASING}, box-shadow 260ms ease-out, filter 260ms ease-out, left ${ISLE_SPRING_DURATION_MS}ms ${ISLE_SPRING_EASING}, right ${ISLE_SPRING_DURATION_MS}ms ${ISLE_SPRING_EASING}`,
             willChange: isDragging ? 'auto' : 'border-radius, box-shadow',
             transform: 'translateZ(0)',
             backfaceVisibility: 'hidden',
           }}
         >
-          {/* Isle smoked-glass readability scrim (guarantees high contrast over bright windows/wallpapers) */}
-          {isGlass && (
+          {/* Floating pill / Reduce Glass fallback scrim (notch WebGL glass scrim is rendered inside the unified SDF) */}
+          {isGlass && glassShoulderPx === 0 && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0"
               style={{
-                background: isStandaloneWindow
-                  ? 'linear-gradient(160deg, rgba(12, 14, 22, 0.80) 0%, rgba(7, 9, 14, 0.86) 100%)'
-                  : 'linear-gradient(160deg, rgba(12, 14, 22, 0.50) 0%, rgba(7, 9, 14, 0.60) 100%)',
+                background: expanded
+                  ? isStandaloneWindow
+                    ? 'linear-gradient(165deg, rgba(16, 20, 32, 0.22) 0%, rgba(12, 16, 28, 0.34) 45%, rgba(8, 11, 20, 0.46) 100%)'
+                    : 'linear-gradient(165deg, rgba(16, 20, 32, 0.18) 0%, rgba(12, 16, 28, 0.26) 45%, rgba(8, 11, 20, 0.38) 100%)'
+                  : isNotch
+                  ? isStandaloneWindow
+                    ? 'linear-gradient(180deg, rgba(16, 20, 32, 0.14) 0%, rgba(14, 18, 30, 0.22) 55%, rgba(8, 11, 20, 0.32) 100%)'
+                    : 'linear-gradient(180deg, rgba(16, 20, 32, 0.10) 0%, rgba(14, 18, 30, 0.18) 55%, rgba(8, 11, 20, 0.26) 100%)'
+                  : isStandaloneWindow
+                  ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(20, 26, 42, 0.16) 55%, rgba(8, 11, 20, 0.26) 100%)'
+                  : 'linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(20, 26, 42, 0.12) 55%, rgba(8, 11, 20, 0.20) 100%)',
+                transition: reduceMotion ? 'none' : `background ${ISLE_SPRING_DURATION_MS}ms ease-out`,
               }}
             />
           )}
+
+          {/* Inner content inset keeps layout aligned to exact body width while WebGL glass extends seamlessly into concave ears */}
+          <div
+            className="relative h-full"
+            style={{
+              marginLeft: `${glassShoulderPx}px`,
+              marginRight: `${glassShoulderPx}px`,
+            }}
+          >
 
           {/* ── 1. COMPACT STATE (Isle Closed Notch/Pill) ─────────────────────── */}
           <div
@@ -1349,6 +1405,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                 </div>
               );
             })()}
+          </div>
           </div>
         </LiquidGlassSurface>
       </div>

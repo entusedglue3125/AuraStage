@@ -371,7 +371,7 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
     style = data.get("style") or data.get("lyrics_style") or DEFAULT_MOTION_SETTINGS["style"]
     valid_styles = (
         "big_words", "lines", "lens", "stars", "terminal",
-        "constellation", "flow", "ship", "visual", "branches", "web", "bubble",
+        "constellation", "flow", "ship", "visual", "branches", "web", "bubble", "glyphs",
     )
     if style not in valid_styles:
         style = DEFAULT_MOTION_SETTINGS["style"]
@@ -544,7 +544,7 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
 def _norm_pinned_styles(raw: Any) -> List[str]:
     valid_styles = (
         "big_words", "lines", "lens", "stars", "terminal",
-        "constellation", "flow", "ship", "visual", "branches", "web", "bubble",
+        "constellation", "flow", "ship", "visual", "branches", "web", "bubble", "glyphs",
     )
     if not isinstance(raw, list):
         return list(DEFAULT_MOTION_SETTINGS["pinnedStyles"])

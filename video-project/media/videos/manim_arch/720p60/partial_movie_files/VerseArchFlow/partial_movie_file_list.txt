@@ -1,0 +1,8 @@
+# This file records the segment order used by Manim.
+file 'file:/home/chakradhar/Downloads/lyrics/video-project/media/videos/manim_arch/720p60/partial_movie_files/VerseArchFlow/409bbbc6223a6f10ed10683df83c011ba91543ede4707f00a9d297c28302ca68.mp4'
+file 'file:/home/chakradhar/Downloads/lyrics/video-project/media/videos/manim_arch/720p60/partial_movie_files/VerseArchFlow/3f16114f8ff1bbde5e7d23f06e99bba0d2dcb309113ff96e07ef442827aa851c.mp4'
+file 'file:/home/chakradhar/Downloads/lyrics/video-project/media/videos/manim_arch/720p60/partial_movie_files/VerseArchFlow/1c841bc61276ccb3bbc2dd4d95638a6cc29aa36046bee363d7f77429b1fa7d6b.mp4'
+file 'file:/home/chakradhar/Downloads/lyrics/video-project/media/videos/manim_arch/720p60/partial_movie_files/VerseArchFlow/4c9b76247881f91ac395a03b626842ded2c6681695fb55f22e07e500647a9af1.mp4'
+file 'file:/home/chakradhar/Downloads/lyrics/video-project/media/videos/manim_arch/720p60/partial_movie_files/VerseArchFlow/7c4578037b593d27e6033d342a59da2a4fd1cbbf11dad82256ab9fe5587f97c3.mp4'
+file 'file:/home/chakradhar/Downloads/lyrics/video-project/media/videos/manim_arch/720p60/partial_movie_files/VerseArchFlow/08dbbdc1aaf61c142b8101844fb3c5ad7a371f87575efad7af6c3ba7047128f3.mp4'
+file 'file:/home/chakradhar/Downloads/lyrics/video-project/media/videos/manim_arch/720p60/partial_movie_files/VerseArchFlow/89dfb8e4736bac2175a4b79732ccf6c174bc30d078b239218c07046a752381ef.mp4'

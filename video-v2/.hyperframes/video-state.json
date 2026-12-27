@@ -1,0 +1,1469 @@
+{
+  "version": 1,
+  "historyId": "129b699f-cdca-4061-a0f8-315a15d7d816",
+  "currentRevision": "bef99625-b3be-4744-9e7c-92dbfac7ece0",
+  "pendingChanges": false,
+  "files": {
+    "AGENTS.md": {
+      "hash": "7aceedd0bf70429a92b51b3574c17287dd1fad5cf5f820bf4bf2807ba6f44fd8",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/7a/7aceedd0bf70429a92b51b3574c17287dd1fad5cf5f820bf4bf2807ba6f44fd8"
+    },
+    "CLAUDE.md": {
+      "hash": "90a2f8510f7b1bd050abdcb843fd702e4618d17ee3209b92e0406c9c5330b1bc",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/90/90a2f8510f7b1bd050abdcb843fd702e4618d17ee3209b92e0406c9c5330b1bc"
+    },
+    "assets/audio/vo/beat1_hook_raw.mp3": {
+      "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/e3/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "assets/screenshots/island_compact.png": {
+      "hash": "a755976ce3d7533e95748ed40029af2b712c0b7c18d61c261751ed9785e059a3",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/a7/a755976ce3d7533e95748ed40029af2b712c0b7c18d61c261751ed9785e059a3"
+    },
+    "assets/screenshots/island_expanded.png": {
+      "hash": "dd4a477a229b52095075d367af0a573acfdf52e0cecdf9989eedc83c59a2fec2",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/dd/dd4a477a229b52095075d367af0a573acfdf52e0cecdf9989eedc83c59a2fec2"
+    },
+    "assets/screenshots/island_hero.png": {
+      "hash": "ae3c78cb635689015f340c66ef95e3ca8aa701759d9113d8695a68ac25c480c2",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ae/ae3c78cb635689015f340c66ef95e3ca8aa701759d9113d8695a68ac25c480c2"
+    },
+    "assets/screenshots/island_notch.png": {
+      "hash": "46975e5aa54c9436fb4c2fad496cd89970c30c70565c000be8d33ab17ed8c5ea",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/46/46975e5aa54c9436fb4c2fad496cd89970c30c70565c000be8d33ab17ed8c5ea"
+    },
+    "assets/screenshots/island_settings.png": {
+      "hash": "5ade62709777a85bac861c91f3f51bbee15e4dcdf9f6cd41130e6b55b982c35f",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/5a/5ade62709777a85bac861c91f3f51bbee15e4dcdf9f6cd41130e6b55b982c35f"
+    },
+    "assets/screenshots/lyrics_big_words.jpg": {
+      "hash": "3ea1fb3362d577d6487d0fa3405124d0c632a55c4879003aab182de6f6adbb04",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/3e/3ea1fb3362d577d6487d0fa3405124d0c632a55c4879003aab182de6f6adbb04"
+    },
+    "assets/screenshots/lyrics_branches.jpg": {
+      "hash": "ad33665d074017db8e75fe218cd05fd35801eaac29eef46e6710318ee87b0ea5",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ad/ad33665d074017db8e75fe218cd05fd35801eaac29eef46e6710318ee87b0ea5"
+    },
+    "assets/screenshots/lyrics_bubble.jpg": {
+      "hash": "e0748d8d42c77cb2e8d8d7dad97d953c4301d4974133883b2853e3d798585180",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/e0/e0748d8d42c77cb2e8d8d7dad97d953c4301d4974133883b2853e3d798585180"
+    },
+    "assets/screenshots/lyrics_lens.jpg": {
+      "hash": "4a6e2fd93b799d763c53438ca9738bfd7cfe2e582213c69894d0035aa10c1c07",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/4a/4a6e2fd93b799d763c53438ca9738bfd7cfe2e582213c69894d0035aa10c1c07"
+    },
+    "assets/screenshots/lyrics_lines.jpg": {
+      "hash": "47a536acac44e1ad27648f172634e67702b9bdb48ea4f22550f1b6780a2f0d5b",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/47/47a536acac44e1ad27648f172634e67702b9bdb48ea4f22550f1b6780a2f0d5b"
+    },
+    "assets/screenshots/lyrics_ship.jpg": {
+      "hash": "08e79204f203e4f1b0382882897cfa48186980835fa736d6b4ae5c714fa3de9a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/08/08e79204f203e4f1b0382882897cfa48186980835fa736d6b4ae5c714fa3de9a"
+    },
+    "assets/screenshots/lyrics_stars.jpg": {
+      "hash": "b7d256a25b3d5927863168f167b100bf853469c77f3dd4d8bc7099b7012e354d",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/b7/b7d256a25b3d5927863168f167b100bf853469c77f3dd4d8bc7099b7012e354d"
+    },
+    "assets/screenshots/lyrics_terminal.jpg": {
+      "hash": "bdc143415a5a91484230159606f26e5f3ac16b36efd7f09d055077f08d03e842",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/bd/bdc143415a5a91484230159606f26e5f3ac16b36efd7f09d055077f08d03e842"
+    },
+    "assets/screenshots/lyrics_visual.jpg": {
+      "hash": "4944d77bc05621eebb2c2f795f2e7e65c2f96ee3c7ede6db7df612af54e9013a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/49/4944d77bc05621eebb2c2f795f2e7e65c2f96ee3c7ede6db7df612af54e9013a"
+    },
+    "assets/screenshots/standby_cover.png": {
+      "hash": "393d96a3c05b44ddcb4cde1ac81bd429621931d9237df0aed66f894f5f2131be",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/39/393d96a3c05b44ddcb4cde1ac81bd429621931d9237df0aed66f894f5f2131be"
+    },
+    "assets/screenshots/standby_split.jpg": {
+      "hash": "3659aad5a36885defce49cfb13e6f6a91bb5bc24b0c85fa65bd2981cee4bff4e",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/36/3659aad5a36885defce49cfb13e6f6a91bb5bc24b0c85fa65bd2981cee4bff4e"
+    },
+    "assets/screenshots/studio_preview.png": {
+      "hash": "dc1c80826ba7ff23cc74edc4d6cf2e0f30749922ef4915e9030aa043aa528a54",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/dc/dc1c80826ba7ff23cc74edc4d6cf2e0f30749922ef4915e9030aa043aa528a54"
+    },
+    "assets/screenshots/widget_minimal_pill.png": {
+      "hash": "c86e019b5cc5fcdd50238ce7a1fa2d4a6730d41835e7710ed920a508a1923767",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/c8/c86e019b5cc5fcdd50238ce7a1fa2d4a6730d41835e7710ed920a508a1923767"
+    },
+    "assets/screenshots/widget_sleeve.png": {
+      "hash": "8e29c39c4a57e8dc9c63c7da7762e190ee706ad5a6e9f8be13973c22516e1173",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/8e/8e29c39c4a57e8dc9c63c7da7762e190ee706ad5a6e9f8be13973c22516e1173"
+    },
+    "assets/screenshots/widget_turntable.png": {
+      "hash": "9683e1a71bcdfb1b6524d6f5a05a9ab18a52c546b7cb99c80317e58aecb6f253",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/96/9683e1a71bcdfb1b6524d6f5a05a9ab18a52c546b7cb99c80317e58aecb6f253"
+    },
+    "assets/screenshots/widget_vinyl.png": {
+      "hash": "12f2aeea30688c8b0c67e8c747bb3ff891d56a8bd805d554c5a5c07ccbb2e296",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/12/12f2aeea30688c8b0c67e8c747bb3ff891d56a8bd805d554c5a5c07ccbb2e296"
+    },
+    "assets/screenshots/widget_vinyl_corner.png": {
+      "hash": "47d37cb7e8d2312ab9933d34d43693187650adcde4211835c5a387c1d57778d2",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/47/47d37cb7e8d2312ab9933d34d43693187650adcde4211835c5a387c1d57778d2"
+    },
+    "assets/sfx/letter-down-01.ogg": {
+      "hash": "db8a503b31dc81351f39da37f82f5a9e81b54055a810a8eb1c305dbfa9f3f0e6",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/db/db8a503b31dc81351f39da37f82f5a9e81b54055a810a8eb1c305dbfa9f3f0e6"
+    },
+    "assets/sfx/letter-down-05.ogg": {
+      "hash": "b5ffa9c7d0222a55c7bf265e2d889b51d65399b5a20c011da2f0ef7b004fb288",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/b5/b5ffa9c7d0222a55c7bf265e2d889b51d65399b5a20c011da2f0ef7b004fb288"
+    },
+    "assets/sfx/letter-down-12.ogg": {
+      "hash": "0d731445931d94ccee4ef760972723ab9e24f121fe54a98d247caff63fb21a9a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/0d/0d731445931d94ccee4ef760972723ab9e24f121fe54a98d247caff63fb21a9a"
+    },
+    "assets/sfx/letter-up-01.ogg": {
+      "hash": "f722fc9a218e20d1052ccada0d1f3fc4f9186fe0ff7b608efa6c4e0d3f88e8a3",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f7/f722fc9a218e20d1052ccada0d1f3fc4f9186fe0ff7b608efa6c4e0d3f88e8a3"
+    },
+    "assets/sfx/office-key-1.ogg": {
+      "hash": "db8a503b31dc81351f39da37f82f5a9e81b54055a810a8eb1c305dbfa9f3f0e6",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/db/db8a503b31dc81351f39da37f82f5a9e81b54055a810a8eb1c305dbfa9f3f0e6"
+    },
+    "assets/sfx/office-key-2.ogg": {
+      "hash": "b5ffa9c7d0222a55c7bf265e2d889b51d65399b5a20c011da2f0ef7b004fb288",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/b5/b5ffa9c7d0222a55c7bf265e2d889b51d65399b5a20c011da2f0ef7b004fb288"
+    },
+    "assets/sfx/office-key-3.ogg": {
+      "hash": "0d731445931d94ccee4ef760972723ab9e24f121fe54a98d247caff63fb21a9a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/0d/0d731445931d94ccee4ef760972723ab9e24f121fe54a98d247caff63fb21a9a"
+    },
+    "assets/sfx/retro-key-down.ogg": {
+      "hash": "ae592b25fef5101bad2196daa3bb9e8e9d81857ded5e91bf128f0db5d3277296",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ae/ae592b25fef5101bad2196daa3bb9e8e9d81857ded5e91bf128f0db5d3277296"
+    },
+    "assets/sfx/retro-key-up.ogg": {
+      "hash": "f722fc9a218e20d1052ccada0d1f3fc4f9186fe0ff7b608efa6c4e0d3f88e8a3",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f7/f722fc9a218e20d1052ccada0d1f3fc4f9186fe0ff7b608efa6c4e0d3f88e8a3"
+    },
+    "assets/verse-logo.svg": {
+      "hash": "96c6d298e4e686d622b65ef9af43b2baf3856381333ad36ff55e400209ff086b",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/96/96c6d298e4e686d622b65ef9af43b2baf3856381333ad36ff55e400209ff086b"
+    },
+    "generate_vo.py": {
+      "hash": "97f3a87a50fc29f024ac9faf476757e5d43812cc5ee0bc98d9273a9872042461",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/97/97f3a87a50fc29f024ac9faf476757e5d43812cc5ee0bc98d9273a9872042461"
+    },
+    "hyperframes.json": {
+      "hash": "db007025d904f2ef9afb3e6136e90be9f815337f153904693ee5324fa4c167c8",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/db/db007025d904f2ef9afb3e6136e90be9f815337f153904693ee5324fa4c167c8"
+    },
+    "index.html": {
+      "hash": "82c5afdb3c692f9e9390aadd4c3d5db068261e4a65cd3009da49589f8b3d77a7",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/82/82c5afdb3c692f9e9390aadd4c3d5db068261e4a65cd3009da49589f8b3d77a7"
+    },
+    "meta.json": {
+      "hash": "56d904eaf406dfb1e95db302f949b970cbf404a8b6572ecd44baf122ff023c67",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/56/56d904eaf406dfb1e95db302f949b970cbf404a8b6572ecd44baf122ff023c67"
+    },
+    "package.json": {
+      "hash": "927bab532b70233e6b6aa3e4d532aa0dfb8a55c76a985c42ed261e7c6386bd36",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/92/927bab532b70233e6b6aa3e4d532aa0dfb8a55c76a985c42ed261e7c6386bd36"
+    },
+    "compositions/components/press-ripple.html": {
+      "hash": "db9edeff080d126609c103d880c166b7aafa5bbb9f0d92fc52c6aa72407d6104",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/db/db9edeff080d126609c103d880c166b7aafa5bbb9f0d92fc52c6aa72407d6104"
+    },
+    "hyperframes.lock.json": {
+      "hash": "d0a94e456b58d2e6835d5311c6c56b75d59b3a4b21783d7a9c585528925c77ca",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d0/d0a94e456b58d2e6835d5311c6c56b75d59b3a4b21783d7a9c585528925c77ca"
+    },
+    "compositions/components/cursor-text-select.html": {
+      "hash": "a80b90330f132f337d3c1a606b52dfae34468d170dc32162895822494039ce47",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/a8/a80b90330f132f337d3c1a606b52dfae34468d170dc32162895822494039ce47"
+    },
+    "compositions/components/directional-wipe.html": {
+      "hash": "1630a4c974ba6d9ea9a23fdb84627ee464c1447cd7b6b963defe4c5bf9867a48",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/16/1630a4c974ba6d9ea9a23fdb84627ee464c1447cd7b6b963defe4c5bf9867a48"
+    },
+    "compositions/components/soft-blur-in.html": {
+      "hash": "9b732bb33aead010102a79d2f63039aaa20108619e567a0d14435c0489fcb9b2",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/9b/9b732bb33aead010102a79d2f63039aaa20108619e567a0d14435c0489fcb9b2"
+    },
+    "__pycache__/manim_iir.cpython-312.pyc": {
+      "hash": "7d6ad38ae6bdd24100683b825f90cf3c9bdfa2848f1a40e7af7b0621267cf9b7",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/7d/7d6ad38ae6bdd24100683b825f90cf3c9bdfa2848f1a40e7af7b0621267cf9b7"
+    },
+    "assets/audio/mix-master.wav": {
+      "hash": "348fd98f872b4657cb03e389a58c2db1c3975cd919148d00a8f3698cbc315e51",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/34/348fd98f872b4657cb03e389a58c2db1c3975cd919148d00a8f3698cbc315e51"
+    },
+    "assets/audio/vo-master.wav": {
+      "hash": "f9510ac709622ebf8fb11859137ed7c1e63a3727f0be9bae504fba5ec6c5ec49",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f9/f9510ac709622ebf8fb11859137ed7c1e63a3727f0be9bae504fba5ec6c5ec49"
+    },
+    "assets/audio/vo/beat1_hook_raw.wav": {
+      "hash": "9b2812254394d578fc9685a22f73aaee93f84e55662fcbca263b3e4b2b169ebe",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/9b/9b2812254394d578fc9685a22f73aaee93f84e55662fcbca263b3e4b2b169ebe"
+    },
+    "assets/audio/vo/beat1_hook.wav": {
+      "hash": "215efd4d206f0ab5bea565a11cc805eebfe345b2676c7ebed8a3ab7337376e82",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/21/215efd4d206f0ab5bea565a11cc805eebfe345b2676c7ebed8a3ab7337376e82"
+    },
+    "assets/audio/vo/beat2_reveal_raw.wav": {
+      "hash": "b2f7317976eefd14093fc80ac89fb7cfb1d764a81a5a001cff708e1d450836d5",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/b2/b2f7317976eefd14093fc80ac89fb7cfb1d764a81a5a001cff708e1d450836d5"
+    },
+    "assets/audio/vo/beat2_reveal.wav": {
+      "hash": "902bb515a7737f3b63e4bccc1315873dda8931aa6b4baadf5fd95d3bce00fafb",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/90/902bb515a7737f3b63e4bccc1315873dda8931aa6b4baadf5fd95d3bce00fafb"
+    },
+    "assets/audio/vo/beat3_notch_glass_raw.wav": {
+      "hash": "15a43ebef39da29bd486b0be9b610dc4fd0a67f463fe0c0edba7ee4f148ecb6f",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/15/15a43ebef39da29bd486b0be9b610dc4fd0a67f463fe0c0edba7ee4f148ecb6f"
+    },
+    "assets/audio/vo/beat3_notch_glass.wav": {
+      "hash": "868842b63504f36bae933b00cb418f1908845158e0efdccc50bdd0b44140c8b4",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/86/868842b63504f36bae933b00cb418f1908845158e0efdccc50bdd0b44140c8b4"
+    },
+    "assets/audio/vo/beat4_engines_raw.wav": {
+      "hash": "3ab5491be7d1d2cb8da64dee7fe8a873cad9d7b950fd98dc287af134dd294846",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/3a/3ab5491be7d1d2cb8da64dee7fe8a873cad9d7b950fd98dc287af134dd294846"
+    },
+    "assets/audio/vo/beat4_engines.wav": {
+      "hash": "05cdd1779935b27f44dd240620daf51c732d242df372536f886da087519c1c9f",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/05/05cdd1779935b27f44dd240620daf51c732d242df372536f886da087519c1c9f"
+    },
+    "assets/audio/vo/beat5_clickthrough_raw.wav": {
+      "hash": "526db6a605c4618b7c9d817bbd96cfc8d8d57b78b6d494ad899bd1cd55e8ce08",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/52/526db6a605c4618b7c9d817bbd96cfc8d8d57b78b6d494ad899bd1cd55e8ce08"
+    },
+    "assets/audio/vo/beat5_clickthrough.wav": {
+      "hash": "cdffbd3168ba58b8074cb72189e4e291d5149aca405aaf789a483c749dc5085e",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/cd/cdffbd3168ba58b8074cb72189e4e291d5149aca405aaf789a483c749dc5085e"
+    },
+    "assets/audio/vo/beat6_standby_raw.wav": {
+      "hash": "2d438aa915ce2acb9c869ce37e6927c84dddc56a58226df2166f29ca7090711d",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/2d/2d438aa915ce2acb9c869ce37e6927c84dddc56a58226df2166f29ca7090711d"
+    },
+    "assets/audio/vo/beat6_standby.wav": {
+      "hash": "cbed5feae0bf645e0f8cd217e2c195bad941dd17563402dd14c3d18cad1b0c43",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/cb/cbed5feae0bf645e0f8cd217e2c195bad941dd17563402dd14c3d18cad1b0c43"
+    },
+    "assets/audio/vo/beat7_studio_raw.wav": {
+      "hash": "37d29a87c9968b935c444d010bc2b537a8eac170bde43cb00361caad76c1c9ec",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/37/37d29a87c9968b935c444d010bc2b537a8eac170bde43cb00361caad76c1c9ec"
+    },
+    "assets/audio/vo/beat7_studio.wav": {
+      "hash": "66be4af4c44e4c9ff212407f0ba6e643455f3c9299420c3bec2cce7e7ccaf92a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/66/66be4af4c44e4c9ff212407f0ba6e643455f3c9299420c3bec2cce7e7ccaf92a"
+    },
+    "assets/audio/vo/beat8_underhood_raw.wav": {
+      "hash": "a1397dd09dd5d9c6c8e6414a2b7f71d0396e9ad83db9251601f4500a57c3d8d6",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/a1/a1397dd09dd5d9c6c8e6414a2b7f71d0396e9ad83db9251601f4500a57c3d8d6"
+    },
+    "assets/audio/vo/beat8_underhood.wav": {
+      "hash": "290d5992cbd43c9d7f6420534d55140f5e229bac8efab662688674955684da86",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/29/290d5992cbd43c9d7f6420534d55140f5e229bac8efab662688674955684da86"
+    },
+    "assets/audio/vo/beat9_outro_raw.wav": {
+      "hash": "d2cce0e38523bf6a49882211a81c4986615c32cfc563384c01d90f82cb9dc472",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d2/d2cce0e38523bf6a49882211a81c4986615c32cfc563384c01d90f82cb9dc472"
+    },
+    "assets/audio/vo/beat9_outro.wav": {
+      "hash": "56e30be238785539d7cb939d28ad44c83facbc8efe8a0a7af3de08bcf5842913",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/56/56e30be238785539d7cb939d28ad44c83facbc8efe8a0a7af3de08bcf5842913"
+    },
+    "assets/manim/iir_wave.mp4": {
+      "hash": "ab007ecd7029158a863bfe628deb855b1f0e18a433de93d4cb6eb09ba8020d47",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ab/ab007ecd7029158a863bfe628deb855b1f0e18a433de93d4cb6eb09ba8020d47"
+    },
+    "assets/pixelfx/hit-spark.png": {
+      "hash": "b62009d28a6d2b2eb960b5a1461ffc4aa801c6aba8b87d1788481ee4ce6355f0",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/b6/b62009d28a6d2b2eb960b5a1461ffc4aa801c6aba8b87d1788481ee4ce6355f0"
+    },
+    "build_audio_mix.py": {
+      "hash": "7b8b9f5e702085ec8cc51c314762f3c4754528b164f827a07988e8e38622dd2c",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/7b/7b8b9f5e702085ec8cc51c314762f3c4754528b164f827a07988e8e38622dd2c"
+    },
+    "compositions/beat1-hook.html": {
+      "hash": "f21e08ac4f7d178a3469b43d85d0aae0503d24be007ffce8e94940fe0b7bbc1a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f2/f21e08ac4f7d178a3469b43d85d0aae0503d24be007ffce8e94940fe0b7bbc1a"
+    },
+    "compositions/beat2-reveal.html": {
+      "hash": "557b25b0a9353b629e96b67ae9960a1dfe9e9df4aaa96027e50c312e8510f08a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/55/557b25b0a9353b629e96b67ae9960a1dfe9e9df4aaa96027e50c312e8510f08a"
+    },
+    "compositions/beat3-notch-glass.html": {
+      "hash": "6c4c2ab414c8a7f1f75e0602c106ba8c717adad55ba6f34d2b271ddcba92a9a6",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/6c/6c4c2ab414c8a7f1f75e0602c106ba8c717adad55ba6f34d2b271ddcba92a9a6"
+    },
+    "compositions/beat4-engines.html": {
+      "hash": "159c9d98ed666f27430199ba4f97f40305bff38a906e21151200d05d9a5eac0c",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/15/159c9d98ed666f27430199ba4f97f40305bff38a906e21151200d05d9a5eac0c"
+    },
+    "compositions/beat5-clickthrough.html": {
+      "hash": "df5e5056f183e69b6ec9c0bb7c29a146641ab7283dafcdaf134dd440fbff8236",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/df/df5e5056f183e69b6ec9c0bb7c29a146641ab7283dafcdaf134dd440fbff8236"
+    },
+    "compositions/beat6-standby.html": {
+      "hash": "c36898e49796f3803574202e62f489f816f0e4168363095e744b8d8e7eb2eb9a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/c3/c36898e49796f3803574202e62f489f816f0e4168363095e744b8d8e7eb2eb9a"
+    },
+    "compositions/beat7-studio.html": {
+      "hash": "8be4636e702e78df9f677544c362df6667c33b27b358c5343132f52da60f603a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/8b/8be4636e702e78df9f677544c362df6667c33b27b358c5343132f52da60f603a"
+    },
+    "compositions/beat8-underhood.html": {
+      "hash": "4645aceeeeb2753fcd5072d24de5f6e70d27555faf402880302cff5eb00fafe0",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/46/4645aceeeeb2753fcd5072d24de5f6e70d27555faf402880302cff5eb00fafe0"
+    },
+    "compositions/beat9-outro.html": {
+      "hash": "15bebcc1a1f578526b9dc6b490a1696745106fea88df46aeac70c42bf8fbdff3",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/15/15bebcc1a1f578526b9dc6b490a1696745106fea88df46aeac70c42bf8fbdff3"
+    },
+    "jitter-motion-spec.md": {
+      "hash": "d507590055ad5f975dd90b09ccba6d53e39cfa1197e1510c9666b3257336579f",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d5/d507590055ad5f975dd90b09ccba6d53e39cfa1197e1510c9666b3257336579f"
+    },
+    "manim_iir.py": {
+      "hash": "e57bf15180d825fca313ad3589e57d1cfac6b83592a7725dd3d597cfcc0af07f",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/e5/e57bf15180d825fca313ad3589e57d1cfac6b83592a7725dd3d597cfcc0af07f"
+    },
+    "media/texts/a1ae677ff0a35f7d.svg": {
+      "hash": "ba8a8d462c2b458e966c2852a23a1d1185716a9dabbaa30653f01578b4fa4233",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ba/ba8a8d462c2b458e966c2852a23a1d1185716a9dabbaa30653f01578b4fa4233"
+    },
+    "media/texts/bf60765d6e7fb389.svg": {
+      "hash": "ddad505c2aec49a114472e739ece0a5fc1961ed6730a063211df202021208e3f",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/dd/ddad505c2aec49a114472e739ece0a5fc1961ed6730a063211df202021208e3f"
+    },
+    "media/texts/ed5713661e86c119.svg": {
+      "hash": "cd93641e38b31eeaaa6d10d291d73a46a623dac637823764733ee60e0ece5f33",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/cd/cd93641e38b31eeaaa6d10d291d73a46a623dac637823764733ee60e0ece5f33"
+    },
+    "media/videos/manim_iir/1080p60/iir_wave.mp4": {
+      "hash": "ab007ecd7029158a863bfe628deb855b1f0e18a433de93d4cb6eb09ba8020d47",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ab/ab007ecd7029158a863bfe628deb855b1f0e18a433de93d4cb6eb09ba8020d47"
+    },
+    "media/videos/manim_iir/1080p60/partial_movie_files/IIRBandpassWave/cb33402dcf4a93804594a9d0e3e0557b673f006366f98d88ed0dd8fa09d343ff.mp4": {
+      "hash": "3f96caa2a05489c8b5fc658aa9f53b457116366ea9f612bccf60bd5113603095",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/3f/3f96caa2a05489c8b5fc658aa9f53b457116366ea9f612bccf60bd5113603095"
+    },
+    "media/videos/manim_iir/1080p60/partial_movie_files/IIRBandpassWave/e6f8094faedf3c27045dc5da968e0b6bdc1b87d044d092f01f11cef91968b4e7.mp4": {
+      "hash": "6e3fc77d114fd9ffe1eef71d875ff5158cad2782a43f236aadb782b940c858df",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/6e/6e3fc77d114fd9ffe1eef71d875ff5158cad2782a43f236aadb782b940c858df"
+    },
+    "media/videos/manim_iir/1080p60/partial_movie_files/IIRBandpassWave/partial_movie_file_list.txt": {
+      "hash": "ff53211f59e890a322adaf2590b87c372b8ef768d42911ade957c8c80672671f",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ff/ff53211f59e890a322adaf2590b87c372b8ef768d42911ade957c8c80672671f"
+    },
+    "qa-frames/manim-iir-preview.png": {
+      "hash": "12c3aac6983af3e09538f94af98fa478ae2e8884a90f3de7c1c65b3b586a62ad",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/12/12c3aac6983af3e09538f94af98fa478ae2e8884a90f3de7c1c65b3b586a62ad"
+    },
+    "vo-timings.json": {
+      "hash": "4a61272e085f2f5d77dc1b0cc2d24acbfe67a57c9d6da59c069810db0424a5d8",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/4a/4a61272e085f2f5d77dc1b0cc2d24acbfe67a57c9d6da59c069810db0424a5d8"
+    },
+    "qa-frames/contact-sheet-1.jpg": {
+      "hash": "d6a535d55fedb8aa3fb45e92d3a88f88794e78e0d245825cb83b52b9318f50d9",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d6/d6a535d55fedb8aa3fb45e92d3a88f88794e78e0d245825cb83b52b9318f50d9"
+    },
+    "qa-frames/contact-sheet-2.jpg": {
+      "hash": "0dbeccfdbb0f3d966d3c7013fb0c7c8fd2a4bf83cf2dbcbf1ab8a46219478404",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/0d/0dbeccfdbb0f3d966d3c7013fb0c7c8fd2a4bf83cf2dbcbf1ab8a46219478404"
+    },
+    "qa-frames/frame-00-at-1.4s.png": {
+      "hash": "ebbad4f7379048afba343eb6d6bd0cc2f8154c0b44a28b41f5f8a02fb372ce9e",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/eb/ebbad4f7379048afba343eb6d6bd0cc2f8154c0b44a28b41f5f8a02fb372ce9e"
+    },
+    "qa-frames/frame-01-at-3.5s.png": {
+      "hash": "76f64e10e697eb76d52749070d47990915aa17d96f57061a8f885d769d2402c6",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/76/76f64e10e697eb76d52749070d47990915aa17d96f57061a8f885d769d2402c6"
+    },
+    "qa-frames/frame-02-at-4.6s.png": {
+      "hash": "58f34da119177b43bc268654a1443b8e3e049875298cda61ada05308bf2473d9",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/58/58f34da119177b43bc268654a1443b8e3e049875298cda61ada05308bf2473d9"
+    },
+    "qa-frames/frame-03-at-6.2s.png": {
+      "hash": "f6b79b8c9113aa09f8b8d4cf984cbba3b00c8ad504ada30637f2fdd98f53a036",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f6/f6b79b8c9113aa09f8b8d4cf984cbba3b00c8ad504ada30637f2fdd98f53a036"
+    },
+    "qa-frames/frame-04-at-10.2s.png": {
+      "hash": "91ad4b4278d27a49754f83e5a212b0b12709ac20c361cb6004945fbb06e5ce19",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/91/91ad4b4278d27a49754f83e5a212b0b12709ac20c361cb6004945fbb06e5ce19"
+    },
+    "qa-frames/frame-05-at-16.8s.png": {
+      "hash": "30d0d0f3cf327399639d8cb772c77fe64c042640afb86e7690184b333691925b",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/30/30d0d0f3cf327399639d8cb772c77fe64c042640afb86e7690184b333691925b"
+    },
+    "qa-frames/frame-06-at-22.2s.png": {
+      "hash": "c3fc38894cadcda640a30b90b62a4d5fb4ebfd35c43cd05234ad5408a9b83a4a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/c3/c3fc38894cadcda640a30b90b62a4d5fb4ebfd35c43cd05234ad5408a9b83a4a"
+    },
+    "qa-frames/frame-07-at-30s.png": {
+      "hash": "d7d26919813c293b55abe8103b7d3e6a702b70303a3a744d1b6610c32fb5d30a",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d7/d7d26919813c293b55abe8103b7d3e6a702b70303a3a744d1b6610c32fb5d30a"
+    },
+    "qa-frames/frame-08-at-33.2s.png": {
+      "hash": "feb8e44a3f5237567f1893bf464b807edf0a09bca7ebdbc2f2345fb255193acc",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/fe/feb8e44a3f5237567f1893bf464b807edf0a09bca7ebdbc2f2345fb255193acc"
+    },
+    "qa-frames/frame-09-at-40s.png": {
+      "hash": "4e2f7f6f06b96fa2386465d63155112ea2247f4605299f8ddccf12601b0373ba",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/4e/4e2f7f6f06b96fa2386465d63155112ea2247f4605299f8ddccf12601b0373ba"
+    },
+    "qa-frames/frame-10-at-45.2s.png": {
+      "hash": "8c35337a7e1f8125e88db6b16da310c5f79041e2630abf89d4c74ca753ed2bcc",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/8c/8c35337a7e1f8125e88db6b16da310c5f79041e2630abf89d4c74ca753ed2bcc"
+    },
+    "qa-frames/frame-11-at-47.8s.png": {
+      "hash": "ac395b2ff85b5d4420cf24b714771c8c0ad066888a69b3a8d562cd4c569764ac",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ac/ac395b2ff85b5d4420cf24b714771c8c0ad066888a69b3a8d562cd4c569764ac"
+    },
+    "qa-frames/frame-12-at-58s.png": {
+      "hash": "0e2c46b2bf869a3adbb6ad5d620069b324f78d6ffb458226410740b274c5496e",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/0e/0e2c46b2bf869a3adbb6ad5d620069b324f78d6ffb458226410740b274c5496e"
+    },
+    "qa-frames/frame-13-at-70s.png": {
+      "hash": "8460ea4cb60b2ed4da71a403429673fd4bc095ee35a25bc234ea8a7f7a3ab61b",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/84/8460ea4cb60b2ed4da71a403429673fd4bc095ee35a25bc234ea8a7f7a3ab61b"
+    },
+    "qa-frames/frame-14-at-89.8s.png": {
+      "hash": "f51612ba965faff97cd6224324cee737cab27003d9725726bba510ce380ce2e4",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f5/f51612ba965faff97cd6224324cee737cab27003d9725726bba510ce380ce2e4"
+    },
+    "qa-frames/frame-15-at-94.8s.png": {
+      "hash": "2ca72208d5a1a494e28e0d677c244e4a3438cbf47b6c64b13180fd199b4d6bd2",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/2c/2ca72208d5a1a494e28e0d677c244e4a3438cbf47b6c64b13180fd199b4d6bd2"
+    },
+    "qa-frames/frame-16-at-101.8s.png": {
+      "hash": "97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/97/97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac"
+    },
+    "qa-frames/frame-17-at-103s.png": {
+      "hash": "97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/97/97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac"
+    },
+    "qa-frames-v2/frame-00-at-40s.png": {
+      "hash": "fcfa4f92c065e26bd4963a60ededd7ab1e514a6897ac0b1e48de50bea6ebde69",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/fc/fcfa4f92c065e26bd4963a60ededd7ab1e514a6897ac0b1e48de50bea6ebde69"
+    },
+    "qa-frames-v2/frame-01-at-45.2s.png": {
+      "hash": "f046002032f663e8354f589368bcc2402e3c5373886b31b52f057dcf2122d6f2",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f0/f046002032f663e8354f589368bcc2402e3c5373886b31b52f057dcf2122d6f2"
+    },
+    "qa-frames-v2/frame-02-at-47.8s.png": {
+      "hash": "ce247f082bada87db85092b8a40a96af87545c8f775b8a1c63009ed6b7ea2e23",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ce/ce247f082bada87db85092b8a40a96af87545c8f775b8a1c63009ed6b7ea2e23"
+    },
+    "qa-frames-v2/frame-03-at-70s.png": {
+      "hash": "d961727c5d403da6465286ec3614489bedb4225a372c85d4a6f6ac77509935ec",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d9/d961727c5d403da6465286ec3614489bedb4225a372c85d4a6f6ac77509935ec"
+    },
+    "qa-frames-v2/frame-04-at-103s.png": {
+      "hash": "97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/97/97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac"
+    },
+    "qa-frames-v2/contact-sheet.jpg": {
+      "hash": "0a39d34f1af56db5faff10b426538d8439ad9dbd3329cdda7484d03310a539a8",
+      "content": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/0a/0a39d34f1af56db5faff10b426538d8439ad9dbd3329cdda7484d03310a539a8"
+    }
+  },
+  "revisions": {
+    "ffb731db-37ad-4797-942f-251c1920f206": {
+      "actor": {
+        "kind": "person",
+        "name": "You"
+      },
+      "label": "hyperframes add press-ripple",
+      "startedAt": 1798321591263,
+      "endedAt": 1798321591672,
+      "files": {
+        "compositions/components/press-ripple.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/db/db9edeff080d126609c103d880c166b7aafa5bbb9f0d92fc52c6aa72407d6104"
+        },
+        "hyperframes.json": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/53/53dbce1e19aa713cbb12ee0bc4d206143b45ab15e6ffbfcaa8f69572d4d24d50",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/fa/fa9e5edc503290777ffb53db916970a5348155d769848e26982fe7830b1da8c8"
+        },
+        "hyperframes.lock.json": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/38/38c7e3cc5efbbe9aab776e42ac787621b6d6dd0cac40e5996dadd1e384245c31"
+        }
+      }
+    },
+    "a74366cb-a636-4759-abdc-4d6308ad02da": {
+      "actor": {
+        "kind": "person",
+        "name": "You"
+      },
+      "label": "hyperframes add cursor-text-select",
+      "startedAt": 1798321594322,
+      "endedAt": 1798321594746,
+      "files": {
+        "compositions/components/cursor-text-select.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/a8/a80b90330f132f337d3c1a606b52dfae34468d170dc32162895822494039ce47"
+        },
+        "hyperframes.json": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/fa/fa9e5edc503290777ffb53db916970a5348155d769848e26982fe7830b1da8c8",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/c4/c4d621bc032f2a80f593753a404eb3ed62f6a7952043693c26bf61cafb700617"
+        },
+        "hyperframes.lock.json": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/38/38c7e3cc5efbbe9aab776e42ac787621b6d6dd0cac40e5996dadd1e384245c31",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/dd/ddc5ac767c0c0221e1290e782da2dde43e95201376611f7a8e5fd319667aa594"
+        }
+      }
+    },
+    "4bc0a858-9f89-4be1-814e-841427e4b861": {
+      "actor": {
+        "kind": "person",
+        "name": "You"
+      },
+      "label": "hyperframes add directional-wipe",
+      "startedAt": 1798321597432,
+      "endedAt": 1798321597916,
+      "files": {
+        "compositions/components/directional-wipe.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/16/1630a4c974ba6d9ea9a23fdb84627ee464c1447cd7b6b963defe4c5bf9867a48"
+        },
+        "hyperframes.json": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/c4/c4d621bc032f2a80f593753a404eb3ed62f6a7952043693c26bf61cafb700617",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/87/87f14a4d354bbf6a05e0dc37af96256e35101488e8adef04629a87239da527a4"
+        },
+        "hyperframes.lock.json": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/dd/ddc5ac767c0c0221e1290e782da2dde43e95201376611f7a8e5fd319667aa594",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/41/41d78c794357be50ec82a644aea526b446b85da01ff3896d892ea31695c3055d"
+        }
+      }
+    },
+    "c8301cdf-487d-4e8f-b333-9c23ba788226": {
+      "actor": {
+        "kind": "person",
+        "name": "You"
+      },
+      "label": "hyperframes add soft-blur-in",
+      "startedAt": 1798321600815,
+      "endedAt": 1798321601250,
+      "files": {
+        "compositions/components/soft-blur-in.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/9b/9b732bb33aead010102a79d2f63039aaa20108619e567a0d14435c0489fcb9b2"
+        },
+        "hyperframes.json": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/87/87f14a4d354bbf6a05e0dc37af96256e35101488e8adef04629a87239da527a4",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/db/db007025d904f2ef9afb3e6136e90be9f815337f153904693ee5324fa4c167c8"
+        },
+        "hyperframes.lock.json": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/41/41d78c794357be50ec82a644aea526b446b85da01ff3896d892ea31695c3055d",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d0/d0a94e456b58d2e6835d5311c6c56b75d59b3a4b21783d7a9c585528925c77ca"
+        }
+      }
+    },
+    "a7086b1b-a170-4349-a51a-e6aea4c4e1de": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1798322204670,
+      "endedAt": 1798322204854,
+      "files": {
+        "__pycache__/manim_iir.cpython-312.pyc": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/7d/7d6ad38ae6bdd24100683b825f90cf3c9bdfa2848f1a40e7af7b0621267cf9b7"
+        },
+        "assets/audio/mix-master.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/34/348fd98f872b4657cb03e389a58c2db1c3975cd919148d00a8f3698cbc315e51"
+        },
+        "assets/audio/vo-master.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f9/f9510ac709622ebf8fb11859137ed7c1e63a3727f0be9bae504fba5ec6c5ec49"
+        },
+        "assets/audio/vo/beat1_hook_raw.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/9b/9b2812254394d578fc9685a22f73aaee93f84e55662fcbca263b3e4b2b169ebe"
+        },
+        "assets/audio/vo/beat1_hook.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/21/215efd4d206f0ab5bea565a11cc805eebfe345b2676c7ebed8a3ab7337376e82"
+        },
+        "assets/audio/vo/beat2_reveal_raw.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/b2/b2f7317976eefd14093fc80ac89fb7cfb1d764a81a5a001cff708e1d450836d5"
+        },
+        "assets/audio/vo/beat2_reveal.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/90/902bb515a7737f3b63e4bccc1315873dda8931aa6b4baadf5fd95d3bce00fafb"
+        },
+        "assets/audio/vo/beat3_notch_glass_raw.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/15/15a43ebef39da29bd486b0be9b610dc4fd0a67f463fe0c0edba7ee4f148ecb6f"
+        },
+        "assets/audio/vo/beat3_notch_glass.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/86/868842b63504f36bae933b00cb418f1908845158e0efdccc50bdd0b44140c8b4"
+        },
+        "assets/audio/vo/beat4_engines_raw.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/3a/3ab5491be7d1d2cb8da64dee7fe8a873cad9d7b950fd98dc287af134dd294846"
+        },
+        "assets/audio/vo/beat4_engines.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/05/05cdd1779935b27f44dd240620daf51c732d242df372536f886da087519c1c9f"
+        },
+        "assets/audio/vo/beat5_clickthrough_raw.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/52/526db6a605c4618b7c9d817bbd96cfc8d8d57b78b6d494ad899bd1cd55e8ce08"
+        },
+        "assets/audio/vo/beat5_clickthrough.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/cd/cdffbd3168ba58b8074cb72189e4e291d5149aca405aaf789a483c749dc5085e"
+        },
+        "assets/audio/vo/beat6_standby_raw.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/2d/2d438aa915ce2acb9c869ce37e6927c84dddc56a58226df2166f29ca7090711d"
+        },
+        "assets/audio/vo/beat6_standby.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/cb/cbed5feae0bf645e0f8cd217e2c195bad941dd17563402dd14c3d18cad1b0c43"
+        },
+        "assets/audio/vo/beat7_studio_raw.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/37/37d29a87c9968b935c444d010bc2b537a8eac170bde43cb00361caad76c1c9ec"
+        },
+        "assets/audio/vo/beat7_studio.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/66/66be4af4c44e4c9ff212407f0ba6e643455f3c9299420c3bec2cce7e7ccaf92a"
+        },
+        "assets/audio/vo/beat8_underhood_raw.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/a1/a1397dd09dd5d9c6c8e6414a2b7f71d0396e9ad83db9251601f4500a57c3d8d6"
+        },
+        "assets/audio/vo/beat8_underhood.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/29/290d5992cbd43c9d7f6420534d55140f5e229bac8efab662688674955684da86"
+        },
+        "assets/audio/vo/beat9_outro_raw.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d2/d2cce0e38523bf6a49882211a81c4986615c32cfc563384c01d90f82cb9dc472"
+        },
+        "assets/audio/vo/beat9_outro.wav": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/56/56e30be238785539d7cb939d28ad44c83facbc8efe8a0a7af3de08bcf5842913"
+        },
+        "assets/manim/iir_wave.mp4": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ab/ab007ecd7029158a863bfe628deb855b1f0e18a433de93d4cb6eb09ba8020d47"
+        },
+        "assets/pixelfx/hit-spark.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/b6/b62009d28a6d2b2eb960b5a1461ffc4aa801c6aba8b87d1788481ee4ce6355f0"
+        },
+        "build_audio_mix.py": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/7b/7b8b9f5e702085ec8cc51c314762f3c4754528b164f827a07988e8e38622dd2c"
+        },
+        "compositions/beat1-hook.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f2/f21e08ac4f7d178a3469b43d85d0aae0503d24be007ffce8e94940fe0b7bbc1a"
+        },
+        "compositions/beat2-reveal.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/55/557b25b0a9353b629e96b67ae9960a1dfe9e9df4aaa96027e50c312e8510f08a"
+        },
+        "compositions/beat3-notch-glass.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/6c/6c4c2ab414c8a7f1f75e0602c106ba8c717adad55ba6f34d2b271ddcba92a9a6"
+        },
+        "compositions/beat4-engines.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/3a/3a99079509a4175239b529da983736aca0382dc5f7f71ca1e6f1bca7515b4dad"
+        },
+        "compositions/beat5-clickthrough.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f3/f3d97a7b16a7a580bc25ad09bf8942ba53a2ddb3c4640d8d72ba4660da3e3639"
+        },
+        "compositions/beat6-standby.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/c3/c36898e49796f3803574202e62f489f816f0e4168363095e744b8d8e7eb2eb9a"
+        },
+        "compositions/beat7-studio.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/49/4942cb2201a2a83b541abde79e08861e5e65a30d87bf685d674f46d56a2aefa0"
+        },
+        "compositions/beat8-underhood.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/88/88afe39e3b99b384b7f953d862c352302fd7149f9e486dd440b8566ce5caee2e"
+        },
+        "compositions/beat9-outro.html": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/b3/b3282e2a846de0c2abf390e3e278c716fd77030202dd91306e924a7d5c9ee164"
+        },
+        "generate_vo.py": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/8b/8be5bcd481586e02499354cc1c44dd0f00d28ca8e327fe761e79f4aaf9a85101",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/97/97f3a87a50fc29f024ac9faf476757e5d43812cc5ee0bc98d9273a9872042461"
+        },
+        "index.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/bb/bb26a8f483c4b8ed34f95e1a3fd8bd97e06440351dcb1c24c71d2abdbb1a1d15",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/82/82c5afdb3c692f9e9390aadd4c3d5db068261e4a65cd3009da49589f8b3d77a7"
+        },
+        "jitter-motion-spec.md": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d5/d507590055ad5f975dd90b09ccba6d53e39cfa1197e1510c9666b3257336579f"
+        },
+        "manim_iir.py": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/e5/e57bf15180d825fca313ad3589e57d1cfac6b83592a7725dd3d597cfcc0af07f"
+        },
+        "media/texts/a1ae677ff0a35f7d.svg": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ba/ba8a8d462c2b458e966c2852a23a1d1185716a9dabbaa30653f01578b4fa4233"
+        },
+        "media/texts/bf60765d6e7fb389.svg": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/dd/ddad505c2aec49a114472e739ece0a5fc1961ed6730a063211df202021208e3f"
+        },
+        "media/texts/ed5713661e86c119.svg": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/cd/cd93641e38b31eeaaa6d10d291d73a46a623dac637823764733ee60e0ece5f33"
+        },
+        "media/videos/manim_iir/1080p60/iir_wave.mp4": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ab/ab007ecd7029158a863bfe628deb855b1f0e18a433de93d4cb6eb09ba8020d47"
+        },
+        "media/videos/manim_iir/1080p60/partial_movie_files/IIRBandpassWave/cb33402dcf4a93804594a9d0e3e0557b673f006366f98d88ed0dd8fa09d343ff.mp4": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/3f/3f96caa2a05489c8b5fc658aa9f53b457116366ea9f612bccf60bd5113603095"
+        },
+        "media/videos/manim_iir/1080p60/partial_movie_files/IIRBandpassWave/e6f8094faedf3c27045dc5da968e0b6bdc1b87d044d092f01f11cef91968b4e7.mp4": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/6e/6e3fc77d114fd9ffe1eef71d875ff5158cad2782a43f236aadb782b940c858df"
+        },
+        "media/videos/manim_iir/1080p60/partial_movie_files/IIRBandpassWave/partial_movie_file_list.txt": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ff/ff53211f59e890a322adaf2590b87c372b8ef768d42911ade957c8c80672671f"
+        },
+        "qa-frames/manim-iir-preview.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/12/12c3aac6983af3e09538f94af98fa478ae2e8884a90f3de7c1c65b3b586a62ad"
+        },
+        "vo-timings.json": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/4a/4a61272e085f2f5d77dc1b0cc2d24acbfe67a57c9d6da59c069810db0424a5d8"
+        }
+      }
+    },
+    "0718a043-7930-432f-a4a6-e6802eb3c244": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1798322387814,
+      "endedAt": 1798322387864,
+      "files": {
+        "compositions/beat4-engines.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/3a/3a99079509a4175239b529da983736aca0382dc5f7f71ca1e6f1bca7515b4dad",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/15/159c9d98ed666f27430199ba4f97f40305bff38a906e21151200d05d9a5eac0c"
+        },
+        "compositions/beat5-clickthrough.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f3/f3d97a7b16a7a580bc25ad09bf8942ba53a2ddb3c4640d8d72ba4660da3e3639",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/df/df5e5056f183e69b6ec9c0bb7c29a146641ab7283dafcdaf134dd440fbff8236"
+        },
+        "compositions/beat7-studio.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/49/4942cb2201a2a83b541abde79e08861e5e65a30d87bf685d674f46d56a2aefa0",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/8b/8be4636e702e78df9f677544c362df6667c33b27b358c5343132f52da60f603a"
+        },
+        "compositions/beat8-underhood.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/88/88afe39e3b99b384b7f953d862c352302fd7149f9e486dd440b8566ce5caee2e",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/46/4645aceeeeb2753fcd5072d24de5f6e70d27555faf402880302cff5eb00fafe0"
+        },
+        "compositions/beat9-outro.html": {
+          "before": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/b3/b3282e2a846de0c2abf390e3e278c716fd77030202dd91306e924a7d5c9ee164",
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/15/15bebcc1a1f578526b9dc6b490a1696745106fea88df46aeac70c42bf8fbdff3"
+        },
+        "qa-frames/contact-sheet-1.jpg": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d6/d6a535d55fedb8aa3fb45e92d3a88f88794e78e0d245825cb83b52b9318f50d9"
+        },
+        "qa-frames/contact-sheet-2.jpg": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/0d/0dbeccfdbb0f3d966d3c7013fb0c7c8fd2a4bf83cf2dbcbf1ab8a46219478404"
+        },
+        "qa-frames/frame-00-at-1.4s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/eb/ebbad4f7379048afba343eb6d6bd0cc2f8154c0b44a28b41f5f8a02fb372ce9e"
+        },
+        "qa-frames/frame-01-at-3.5s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/76/76f64e10e697eb76d52749070d47990915aa17d96f57061a8f885d769d2402c6"
+        },
+        "qa-frames/frame-02-at-4.6s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/58/58f34da119177b43bc268654a1443b8e3e049875298cda61ada05308bf2473d9"
+        },
+        "qa-frames/frame-03-at-6.2s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f6/f6b79b8c9113aa09f8b8d4cf984cbba3b00c8ad504ada30637f2fdd98f53a036"
+        },
+        "qa-frames/frame-04-at-10.2s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/91/91ad4b4278d27a49754f83e5a212b0b12709ac20c361cb6004945fbb06e5ce19"
+        },
+        "qa-frames/frame-05-at-16.8s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/30/30d0d0f3cf327399639d8cb772c77fe64c042640afb86e7690184b333691925b"
+        },
+        "qa-frames/frame-06-at-22.2s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/c3/c3fc38894cadcda640a30b90b62a4d5fb4ebfd35c43cd05234ad5408a9b83a4a"
+        },
+        "qa-frames/frame-07-at-30s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d7/d7d26919813c293b55abe8103b7d3e6a702b70303a3a744d1b6610c32fb5d30a"
+        },
+        "qa-frames/frame-08-at-33.2s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/fe/feb8e44a3f5237567f1893bf464b807edf0a09bca7ebdbc2f2345fb255193acc"
+        },
+        "qa-frames/frame-09-at-40s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/4e/4e2f7f6f06b96fa2386465d63155112ea2247f4605299f8ddccf12601b0373ba"
+        },
+        "qa-frames/frame-10-at-45.2s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/8c/8c35337a7e1f8125e88db6b16da310c5f79041e2630abf89d4c74ca753ed2bcc"
+        },
+        "qa-frames/frame-11-at-47.8s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ac/ac395b2ff85b5d4420cf24b714771c8c0ad066888a69b3a8d562cd4c569764ac"
+        },
+        "qa-frames/frame-12-at-58s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/0e/0e2c46b2bf869a3adbb6ad5d620069b324f78d6ffb458226410740b274c5496e"
+        },
+        "qa-frames/frame-13-at-70s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/84/8460ea4cb60b2ed4da71a403429673fd4bc095ee35a25bc234ea8a7f7a3ab61b"
+        },
+        "qa-frames/frame-14-at-89.8s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f5/f51612ba965faff97cd6224324cee737cab27003d9725726bba510ce380ce2e4"
+        },
+        "qa-frames/frame-15-at-94.8s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/2c/2ca72208d5a1a494e28e0d677c244e4a3438cbf47b6c64b13180fd199b4d6bd2"
+        },
+        "qa-frames/frame-16-at-101.8s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/97/97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac"
+        },
+        "qa-frames/frame-17-at-103s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/97/97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac"
+        }
+      }
+    },
+    "bef99625-b3be-4744-9e7c-92dbfac7ece0": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1798322496926,
+      "endedAt": 1798322496933,
+      "files": {
+        "qa-frames-v2/contact-sheet.jpg": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/0a/0a39d34f1af56db5faff10b426538d8439ad9dbd3329cdda7484d03310a539a8"
+        },
+        "qa-frames-v2/frame-00-at-40s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/fc/fcfa4f92c065e26bd4963a60ededd7ab1e514a6897ac0b1e48de50bea6ebde69"
+        },
+        "qa-frames-v2/frame-01-at-45.2s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/f0/f046002032f663e8354f589368bcc2402e3c5373886b31b52f057dcf2122d6f2"
+        },
+        "qa-frames-v2/frame-02-at-47.8s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/ce/ce247f082bada87db85092b8a40a96af87545c8f775b8a1c63009ed6b7ea2e23"
+        },
+        "qa-frames-v2/frame-03-at-70s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/d9/d961727c5d403da6465286ec3614489bedb4225a372c85d4a6f6ac77509935ec"
+        },
+        "qa-frames-v2/frame-04-at-103s.png": {
+          "before": null,
+          "after": "/home/chakradhar/.cache/hyperframes/history/129b699f-cdca-4061-a0f8-315a15d7d816/blobs/97/97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac"
+        }
+      }
+    }
+  },
+  "checks": {
+    "latest": null,
+    "revisions": {
+      "a7086b1b-a170-4349-a51a-e6aea4c4e1de": [
+        {
+          "id": "a40ad22a-a262-430b-8452-2203572865a4",
+          "scope": "project",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "faces": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1798322271036,
+          "contentHash": "86a1a0406f978c535ca0c0c23d0e9b126b210acc43883c63adeba59eb2180cbd",
+          "revision": "a7086b1b-a170-4349-a51a-e6aea4c4e1de",
+          "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "73c736e6-52e0-4092-b274-49055acf1f76"
+        }
+      ],
+      "0718a043-7930-432f-a4a6-e6802eb3c244": [
+        {
+          "id": "e91ea281-89f3-44e8-bbe5-35c6f5eda0ac",
+          "scope": "project",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "faces": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1798322455459,
+          "contentHash": "f555bef85ea39a991335338112baee0fe317c7fb1f1e461b035424aba75ddf52",
+          "revision": "0718a043-7930-432f-a4a6-e6802eb3c244",
+          "inputFingerprint": "72ee6d89b19ac6114e2e39903d8de067ee207d13cad41235b798b633fca52763",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "73c736e6-52e0-4092-b274-49055acf1f76"
+        }
+      ]
+    },
+    "unversioned": []
+  },
+  "snapshots": {
+    "latest": {
+      "revision": null,
+      "id": "1fdef86c-9330-4890-97d9-9be4e5eade6f-4"
+    },
+    "revisions": {},
+    "unversioned": [
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-0",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-00-at-1.4s.png",
+        "time": 1.4,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "ebbad4f7379048afba343eb6d6bd0cc2f8154c0b44a28b41f5f8a02fb372ce9e",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-1",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-01-at-3.5s.png",
+        "time": 3.5,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "76f64e10e697eb76d52749070d47990915aa17d96f57061a8f885d769d2402c6",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-2",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-02-at-4.6s.png",
+        "time": 4.6,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "58f34da119177b43bc268654a1443b8e3e049875298cda61ada05308bf2473d9",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-3",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-03-at-6.2s.png",
+        "time": 6.2,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "f6b79b8c9113aa09f8b8d4cf984cbba3b00c8ad504ada30637f2fdd98f53a036",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-4",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-04-at-10.2s.png",
+        "time": 10.2,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "91ad4b4278d27a49754f83e5a212b0b12709ac20c361cb6004945fbb06e5ce19",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-5",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-05-at-16.8s.png",
+        "time": 16.8,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "30d0d0f3cf327399639d8cb772c77fe64c042640afb86e7690184b333691925b",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-6",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-06-at-22.2s.png",
+        "time": 22.2,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "c3fc38894cadcda640a30b90b62a4d5fb4ebfd35c43cd05234ad5408a9b83a4a",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-7",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-07-at-30s.png",
+        "time": 30,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "d7d26919813c293b55abe8103b7d3e6a702b70303a3a744d1b6610c32fb5d30a",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-8",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-08-at-33.2s.png",
+        "time": 33.2,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "feb8e44a3f5237567f1893bf464b807edf0a09bca7ebdbc2f2345fb255193acc",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-9",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-09-at-40s.png",
+        "time": 40,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "4e2f7f6f06b96fa2386465d63155112ea2247f4605299f8ddccf12601b0373ba",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-10",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-10-at-45.2s.png",
+        "time": 45.2,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "8c35337a7e1f8125e88db6b16da310c5f79041e2630abf89d4c74ca753ed2bcc",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-11",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-11-at-47.8s.png",
+        "time": 47.8,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "ac395b2ff85b5d4420cf24b714771c8c0ad066888a69b3a8d562cd4c569764ac",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-12",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-12-at-58s.png",
+        "time": 58,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "0e2c46b2bf869a3adbb6ad5d620069b324f78d6ffb458226410740b274c5496e",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-13",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-13-at-70s.png",
+        "time": 70,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "8460ea4cb60b2ed4da71a403429673fd4bc095ee35a25bc234ea8a7f7a3ab61b",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-14",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-14-at-89.8s.png",
+        "time": 89.8,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "f51612ba965faff97cd6224324cee737cab27003d9725726bba510ce380ce2e4",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-15",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-15-at-94.8s.png",
+        "time": 94.8,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "2ca72208d5a1a494e28e0d677c244e4a3438cbf47b6c64b13180fd199b4d6bd2",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-16",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-16-at-101.8s.png",
+        "time": 101.8,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "85c544b9-dc08-4b05-8eda-1eb89d4d4c0d-17",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames/frame-17-at-103s.png",
+        "time": 103,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322283326,
+        "contentHash": "97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac",
+        "revision": null,
+        "inputFingerprint": "31b2e3c082c0b58dc4ec7ef6ca4cf0b2e42289c2ed9e6dfe5835f071344d9117",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "1fdef86c-9330-4890-97d9-9be4e5eade6f-0",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames-v2/frame-00-at-40s.png",
+        "time": 40,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322464579,
+        "contentHash": "fcfa4f92c065e26bd4963a60ededd7ab1e514a6897ac0b1e48de50bea6ebde69",
+        "revision": null,
+        "inputFingerprint": "72ee6d89b19ac6114e2e39903d8de067ee207d13cad41235b798b633fca52763",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "1fdef86c-9330-4890-97d9-9be4e5eade6f-1",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames-v2/frame-01-at-45.2s.png",
+        "time": 45.2,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322464579,
+        "contentHash": "f046002032f663e8354f589368bcc2402e3c5373886b31b52f057dcf2122d6f2",
+        "revision": null,
+        "inputFingerprint": "72ee6d89b19ac6114e2e39903d8de067ee207d13cad41235b798b633fca52763",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "1fdef86c-9330-4890-97d9-9be4e5eade6f-2",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames-v2/frame-02-at-47.8s.png",
+        "time": 47.8,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322464580,
+        "contentHash": "ce247f082bada87db85092b8a40a96af87545c8f775b8a1c63009ed6b7ea2e23",
+        "revision": null,
+        "inputFingerprint": "72ee6d89b19ac6114e2e39903d8de067ee207d13cad41235b798b633fca52763",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "1fdef86c-9330-4890-97d9-9be4e5eade6f-3",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames-v2/frame-03-at-70s.png",
+        "time": 70,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322464580,
+        "contentHash": "d961727c5d403da6465286ec3614489bedb4225a372c85d4a6f6ac77509935ec",
+        "revision": null,
+        "inputFingerprint": "72ee6d89b19ac6114e2e39903d8de067ee207d13cad41235b798b633fca52763",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      },
+      {
+        "scope": "full",
+        "id": "1fdef86c-9330-4890-97d9-9be4e5eade6f-4",
+        "image": "/home/chakradhar/Downloads/lyrics/video-v2/qa-frames-v2/frame-04-at-103s.png",
+        "time": 103,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1798322464580,
+        "contentHash": "97d7a28aa0351b3c3dbf16bd62d047fa324226f28c3e195f8720ab6a1260aaac",
+        "revision": null,
+        "inputFingerprint": "72ee6d89b19ac6114e2e39903d8de067ee207d13cad41235b798b633fca52763",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
+      }
+    ]
+  },
+  "renders": {
+    "latest": {
+      "id": "73c736e6-52e0-4092-b274-49055acf1f76",
+      "completedAt": 1798322602209,
+      "output": "/home/chakradhar/Downloads/lyrics/video-v2/out/verse-v2-raw.mp4",
+      "status": "completed",
+      "revision": "bef99625-b3be-4744-9e7c-92dbfac7ece0"
+    },
+    "retainedRevisions": [
+      "bef99625-b3be-4744-9e7c-92dbfac7ece0"
+    ]
+  },
+  "pendingArtifactCleanup": []
+}

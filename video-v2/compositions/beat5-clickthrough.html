@@ -1,0 +1,269 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #060608;
+      font-family: "Outfit", sans-serif;
+    }
+    .b5-bezel-glow {
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 110px rgba(255, 85, 0, 0.55), inset 0 0 44px rgba(123, 44, 191, 0.38);
+      pointer-events: none;
+      z-index: 40;
+    }
+    .b5-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 86px 154px;
+      gap: 28px;
+    }
+    .b5-head-slot {
+      position: relative;
+      height: 76px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .b5-head {
+      position: absolute;
+      font-size: 62px;
+      font-weight: 800;
+      letter-spacing: -0.035em;
+      color: #ffffff;
+    }
+    .b5-head span {
+      color: #ff6b2b;
+    }
+
+    /* Full-scale Dark Code Editor Window with Click-Through Floating Lyrics over it */
+    .b5-editor {
+      position: relative;
+      width: 1500px;
+      height: 760px;
+      border-radius: 22px;
+      background: #0d0e14;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 40px 120px rgba(0, 0, 0, 0.90);
+      padding: 58px 72px;
+      overflow: hidden;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 23px;
+      line-height: 1.85;
+      color: #8b95a9;
+    }
+    .b5-kw { color: #c084fc; }
+    .b5-fn { color: #38bdf8; }
+    .b5-num { color: #fb923c; }
+    .b5-sel-line {
+      position: relative;
+      display: inline-block;
+    }
+    .b5-sel-bg {
+      position: absolute;
+      left: -6px;
+      top: 4px;
+      bottom: 4px;
+      width: 740px;
+      border-radius: 6px;
+      background: rgba(0, 240, 255, 0.24);
+      pointer-events: none;
+    }
+
+    /* Translucent Click-Through Floating Lyrics Box (resizes on M!) */
+    .b5-lyric-box {
+      position: absolute;
+      left: 50%;
+      top: 56%;
+      width: 1160px;
+      height: 220px;
+      margin-left: -580px;
+      margin-top: -110px;
+      border-radius: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      border: 2px solid transparent;
+    }
+    .b5-lyric-text {
+      font-family: "Outfit", sans-serif;
+      font-size: 86px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      color: rgba(255, 255, 255, 0.94);
+      text-shadow: 0 14px 48px rgba(0, 0, 0, 0.85);
+      text-align: center;
+      white-space: nowrap;
+    }
+    .b5-lyric-text span {
+      color: #ff6b2b;
+    }
+    .b5-handle {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      background: #ffffff;
+      border: 2.5px solid #ff5500;
+      opacity: 0;
+    }
+    .b5-h-tl { left: -9px; top: -9px; }
+    .b5-h-tr { right: -9px; top: -9px; }
+    .b5-h-bl { left: -9px; bottom: -9px; }
+    .b5-h-br { right: -9px; bottom: -9px; }
+
+    /* Keycap Pop "M" */
+    .b5-key-m {
+      position: absolute;
+      right: 110px;
+      bottom: 92px;
+      width: 96px;
+      height: 96px;
+      border-radius: 20px;
+      background: #ff5500;
+      color: #000000;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 46px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 24px 60px rgba(255, 85, 0, 0.45);
+      z-index: 35;
+    }
+
+    /* Ripple rings on cursor click-through */
+    .b5-ring {
+      position: absolute;
+      left: 335px;
+      top: 376px;
+      width: 64px;
+      height: 64px;
+      margin-left: -32px;
+      margin-top: -32px;
+      border-radius: 50%;
+      border: 2.5px solid #00f0ff;
+      pointer-events: none;
+      z-index: 32;
+    }
+    .b5-cursor {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 44px;
+      height: 44px;
+      pointer-events: none;
+      filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.78));
+      z-index: 38;
+    }
+  </style>
+
+  <div id="root" data-composition-id="beat5-clickthrough" data-start="0" data-duration="8.68" data-width="1920" data-height="1080">
+    <div id="b5-wrap" class="b5-wrap">
+      <div class="b5-head-slot">
+        <div id="b5-h1" class="b5-head">CLICK-<span>THROUGH</span></div>
+        <div id="b5-h2" class="b5-head">PRESS <span>M</span> TO RESIZE</div>
+        <div id="b5-h3" class="b5-head">BEAT <span>GLOW</span></div>
+      </div>
+
+      <div id="b5-editor" class="b5-editor">
+        <div><span class="b5-kw">pub fn</span> <span class="b5-fn">process_beat</span>(&amp;<span class="b5-kw">mut</span> self, pcm: &amp;[f32]) -&gt; DetectorFrame &#123;</div>
+        <div>&nbsp;&nbsp;<span class="b5-kw">let</span> frame = <span class="b5-fn">analyze_pcm_chunk</span>(pcm, <span class="b5-num">44100.0</span>);</div>
+        <div>
+          &nbsp;&nbsp;<span class="b5-sel-line"><span id="b5-sel" class="b5-sel-bg"></span>self.peak_bass = (self.peak_bass * <span class="b5-num">0.992</span>).max(frame.bass);</span>
+        </div>
+        <div>&nbsp;&nbsp;<span class="b5-kw">let</span> env = self.envelope.<span class="b5-fn">push</span>(frame.bass / self.peak_bass);</div>
+        <div>&nbsp;&nbsp;<span class="b5-kw">return</span> DetectorFrame &#123; beat_env: env, active_capture: <span class="b5-kw">true</span>, frame &#125;;</div>
+        <div>&#125;</div>
+
+        <div id="b5-lbox" class="b5-lyric-box">
+          <div class="b5-handle b5-h-tl"></div>
+          <div class="b5-handle b5-h-tr"></div>
+          <div class="b5-handle b5-h-bl"></div>
+          <div class="b5-handle b5-h-br"></div>
+          <div id="b5-ltxt" class="b5-lyric-text">chasing <span>signals</span> in the light</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="b5-ring1" class="b5-ring"></div>
+    <div id="b5-ring2" class="b5-ring"></div>
+    <div id="b5-keym" class="b5-key-m">M</div>
+    <div id="b5-glow" class="b5-bezel-glow"></div>
+
+    <svg id="b5-cur" class="b5-cursor" viewBox="0 0 24 24">
+      <path d="M5 3.2 19 12l-6.4 1.3L9.4 19.6z" fill="#0B0C10" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round" />
+    </svg>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    gsap.set("#b5-wrap", { y: 40, opacity: 0 });
+    gsap.set("#b5-h1", { opacity: 1, y: 0 });
+    gsap.set(["#b5-h2", "#b5-h3"], { opacity: 0, y: 26 });
+    gsap.set(["#b5-ring1", "#b5-ring2"], { scale: 0.2, opacity: 0 });
+    gsap.set("#b5-keym", { scale: 0.4, opacity: 0 });
+    gsap.set("#b5-glow", { opacity: 0.16 });
+    gsap.set("#b5-sel", { scaleX: 0, transformOrigin: "0% 50%" });
+    gsap.set("#b5-cur", { x: 1220, y: 760, opacity: 0 });
+
+    // 0.00s: Enter smooth
+    tl.to("#b5-wrap", { y: 0, opacity: 1, duration: 0.36, ease: "expo.out" }, 0.0);
+
+    // 1.45s - 3.60s: Cursor glides straight through floating lyrics onto line 3, clicks (Ripple Effect), and drags selection!
+    tl.to("#b5-cur", { opacity: 1, x: 335, y: 376, duration: 0.72, ease: "power3.out" }, 1.25);
+    tl.to("#b5-cur", { scale: 0.84, duration: 0.08 }, 2.15);
+    tl.to("#b5-cur", { scale: 1, duration: 0.10 }, 2.23);
+    tl.fromTo("#b5-ring1", { scale: 0.25, opacity: 0.9 }, { scale: 2.9, opacity: 0, duration: 0.46, ease: "expo.out" }, 2.20);
+    tl.fromTo("#b5-ring2", { scale: 0.25, opacity: 0.7 }, { scale: 3.4, opacity: 0, duration: 0.52, ease: "expo.out" }, 2.28);
+    // Drag selection directly along real code line 3 beneath the floating lyrics
+    tl.to("#b5-cur", { x: 1065, duration: 1.05, ease: "power2.inOut" }, 2.35);
+    tl.to("#b5-sel", { scaleX: 1, duration: 1.05, ease: "power2.inOut" }, 2.35);
+
+    // 4.30s ("Hit M, drag a corner, pick a preset, done.")
+    tl.to("#b5-h1", { y: -24, opacity: 0, duration: 0.20, ease: "power3.in" }, 4.20);
+    tl.to("#b5-h2", { y: 0, opacity: 1, duration: 0.30, ease: "expo.out" }, 4.32);
+    tl.to("#b5-keym", { scale: 1, opacity: 1, duration: 0.26, ease: "back.out(1.6)" }, 4.35);
+    tl.to("#b5-keym", { scale: 0.88, duration: 0.08 }, 4.65);
+    tl.to("#b5-keym", { scale: 1, duration: 0.12 }, 4.73);
+    tl.to("#b5-lbox", { borderColor: "rgba(255, 85, 0, 0.85)", backgroundColor: "rgba(255, 85, 0, 0.08)", duration: 0.22 }, 4.65);
+    tl.to(".b5-handle", { opacity: 1, duration: 0.18 }, 4.68);
+
+    // Preset size snaps: Compact -> Large -> Full (keeps all text comfortably inside handles)
+    tl.to("#b5-cur", { x: 1510, y: 710, duration: 0.40, ease: "power3.out" }, 4.85);
+    tl.to("#b5-lbox", { scale: 0.82, duration: 0.30, ease: "expo.out" }, 5.15);
+    tl.to("#b5-lbox", { scale: 1.06, duration: 0.36, ease: "expo.out" }, 5.58);
+    tl.to("#b5-lbox", { scale: 1.16, duration: 0.34, ease: "expo.out" }, 6.08);
+    tl.to(["#b5-keym", ".b5-handle"], { opacity: 0, duration: 0.20 }, 6.65);
+    tl.to("#b5-lbox", { borderColor: "transparent", backgroundColor: "transparent", duration: 0.22 }, 6.65);
+
+    // 6.90s ("And the whole monitor bezel breathes with the kick drum.")
+    tl.to("#b5-h2", { y: -24, opacity: 0, duration: 0.20, ease: "power3.in" }, 6.85);
+    tl.to("#b5-h3", { y: 0, opacity: 1, duration: 0.30, ease: "expo.out" }, 6.96);
+    tl.to("#b5-wrap", { scale: 0.93, duration: 0.55, ease: "expo.out" }, 6.95);
+    // Rhythmic kick-drum glow breaths
+    tl.to("#b5-glow", { opacity: 1, duration: 0.18, ease: "power2.out" }, 7.05);
+    tl.to("#b5-glow", { opacity: 0.38, duration: 0.30, ease: "power2.inOut" }, 7.23);
+    tl.to("#b5-glow", { opacity: 1, duration: 0.18, ease: "power2.out" }, 7.55);
+    tl.to("#b5-glow", { opacity: 0.42, duration: 0.30, ease: "power2.inOut" }, 7.73);
+    tl.to("#b5-glow", { opacity: 0.95, duration: 0.18, ease: "power2.out" }, 8.05);
+
+    // Exit upward stretch into Beat 6 StandBy (8.68s end)
+    tl.to("#b5-wrap", { y: -80, scaleY: 1.12, opacity: 0, duration: 0.24, ease: "power4.in" }, 8.44);
+    tl.to("#b5-cur", { opacity: 0, duration: 0.16 }, 8.35);
+
+    window.__timelines["beat5-clickthrough"] = tl;
+    tl.seek(0);
+  </script>
+</template>
