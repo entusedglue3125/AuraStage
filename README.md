@@ -90,12 +90,21 @@ Additional docs: [Architecture](docs/ARCHITECTURE.md) · [Implementation Plan](d
 
 ## Prebuilt Downloads
 
-### Linux (`linux/`)
+Download the latest prebuilt binaries for **Linux** and **Windows** from [GitHub Releases](https://github.com/entusedglue3125/AuraStage/releases/latest):
 
-A self-contained `x86_64` archive is available at [`linux/Verse-Linux-x86_64.tar.xz`](linux/Verse-Linux-x86_64.tar.xz) (includes `aurastaged`, Python GTK4/WebKitGTK host, compiled `web/dist`, Verse icons/desktop entry, and preconfigured settings in `linux/config/`):
+| Platform | Asset | Notes |
+|---|---|---|
+| **Linux (x86_64)** | `Verse-Linux-x86_64.tar.xz` | Self-contained archive (`aurastaged`, Python GTK4/WebKitGTK host, compiled `web/dist`, icons, desktop entry, and default config) |
+| **Windows 10 / 11 (x64)** | `AuraStage-Setup-x64.exe` | GUI installer (automatically bundles VC++ 2015–2022 Redistributable if needed) |
+| **Windows 10 / 11 (x64)** | `AuraStage-Portable-x64.zip` | Portable Electron + `aurastaged.exe` ZIP bundle |
+| **Checksums** | `SHA256SUMS.txt` | SHA-256 verification hashes for all release assets |
+
+### Linux
+
+After downloading `Verse-Linux-x86_64.tar.xz` from the [latest release](https://github.com/entusedglue3125/AuraStage/releases/latest):
 
 ```bash
-tar -xJf linux/Verse-Linux-x86_64.tar.xz
+tar -xJf Verse-Linux-x86_64.tar.xz
 cd Verse
 
 # Option 1: Run directly (portable)
@@ -111,12 +120,9 @@ To rebuild the Linux `.tar.xz` archive from source:
 ./linux/package_linux.sh
 ```
 
-### Windows 10 / 11 (`windows/`)
+### Windows 10 / 11
 
-Prebuilt Windows x64 packages (Electron + `aurastaged.exe`) are available in `windows/`:
-
-- **Installer**: [`windows/AuraStage-Setup-x64.exe`](windows/AuraStage-Setup-x64.exe) (automatically bundles VC++ 2015–2022 Redistributable if needed)
-- **Portable**: [`windows/AuraStage-Portable-x64.7z`](windows/AuraStage-Portable-x64.7z)
+Download **`AuraStage-Setup-x64.exe`** (installer) or **`AuraStage-Portable-x64.zip`** (portable) from the [latest release](https://github.com/entusedglue3125/AuraStage/releases/latest), and optionally verify the checksum against **`SHA256SUMS.txt`**.
 
 ---
 
