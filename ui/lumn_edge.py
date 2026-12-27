@@ -334,10 +334,15 @@ class LumnEdgeController:
         # Snap immediately so the cached mask never churns mid-transition while WebKit animates
         self._state["cur_notch"] = dict(clean) if clean is not None else None
 
+        prev_h = float(prev_target.get("h", 0.0)) if prev_target else 0.0
+        new_h = float(clean.get("h", 0.0)) if clean else 0.0
+        if new_h < prev_h:
+            self._state["pending_strip_shrink_at"] = time.monotonic() + 0.45
+        else:
+            self._state["pending_strip_shrink_at"] = None
+
         if self._sync_notch_fn:
             # Delay shrink slightly when collapsing so the CSS transition isn't clipped
-            prev_h = float(prev_target.get("h", 0.0)) if prev_target else 0.0
-            new_h = float(clean.get("h", 0.0)) if clean else 0.0
             self._sync_notch_fn(allow_shrink=(new_h >= prev_h))
 
         for item in self.strips:
@@ -381,6 +386,12 @@ class LumnEdgeController:
         target_thickness = max(8, min(96, int(settings.get("edgeThickness", 40))))
         if self._resize_fn and target_thickness != self._state.get("thickness", 40):
             self._resize_fn(target_thickness)
+
+        pending_shrink_at = self._state.get("pending_strip_shrink_at")
+        if pending_shrink_at is not None and time.monotonic() >= pending_shrink_at:
+            self._state["pending_strip_shrink_at"] = None
+            if self._sync_notch_fn:
+                self._sync_notch_fn(allow_shrink=True)
 
         fs_map = self._state.get("fullscreen_by_monitor", {})
         any_visible = False
@@ -510,6 +521,7 @@ def create_lumn_edge_overlay(
         "fade_alpha": 0.0,
         "cur_notch": None,
         "target_notch": None,
+        "pending_strip_shrink_at": None,
         "timer_id": None,
         "last_tick": time.monotonic(),
     }
@@ -929,6 +941,8 @@ def create_lumn_edge_overlay(
             def make_reassert(item_ref=entry):
                 def _schedule():
                     def _run():
+                        if not item_ref["win"].get_visible():
+                            return False
                         apply_empty_gdk_input_region(item_ref["win"], cairo)
                         if item_ref["xid"] and disp and x11:
                             apply_click_through(item_ref["xid"])
@@ -1073,7 +1087,15 @@ def create_lumn_edge_overlay(
         tgt_n = state.get("target_notch")
         if cur_n != tgt_n:
             state["cur_notch"] = dict(tgt_n) if tgt_n is not None else None
+            state["pending_strip_shrink_at"] = None
             _sync_top_strip_heights(allow_shrink=True)
+        pending_shrink_at = state.get("pending_strip_shrink_at")
+        if pending_shrink_at is not None:
+            if now >= pending_shrink_at:
+                state["pending_strip_shrink_at"] = None
+                _sync_top_strip_heights(allow_shrink=True)
+            else:
+                notch_settled = False
 
         beat_env = float(state.get("beat_env", 0.0))
         is_playing = bool(state.get("playing", False))
@@ -1108,6 +1130,9 @@ def create_lumn_edge_overlay(
 
         if target == 0.0 and alpha <= 0.005:
             state["fade_alpha"] = 0.0
+            if state.get("pending_strip_shrink_at") is not None:
+                state["pending_strip_shrink_at"] = None
+                _sync_top_strip_heights(allow_shrink=True)
             for item in strips:
                 item["win"].set_visible(False)
             state["timer_id"] = None

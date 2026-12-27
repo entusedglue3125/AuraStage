@@ -103,7 +103,9 @@ jobs:
           } elseif ("${env:INPUT_TAG}") {
             ("${env:INPUT_TAG}" -replace '^v', '') | Set-Content -NoNewline VERSION
           }
-          Get-Content VERSION
+          $ver = (Get-Content -Raw VERSION).Trim().TrimStart('v', 'V')
+          $ver
+          node -e "const fs=require('fs'),v=process.argv[1];for(const p of ['windows/electron/package.json','web/package.json']){if(fs.existsSync(p)){const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=v;fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');}}" "$ver"
 
       - name: Build Windows Setup & Portable ZIP
         shell: pwsh

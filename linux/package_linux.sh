@@ -18,58 +18,7 @@ cargo build --release --bin aurastaged
 echo "-> Building web frontend..."
 (cd "${REPO_ROOT}/web" && npm run build)
 
-# 2. Prepare sanitized portable Linux settings snapshot (never copying transient tokens/PIDs
-#    or machine-specific monitor names / off-screen multi-monitor coordinates)
-mkdir -p "${BUNDLED_CONFIG_DIR}"
-if [ "${1:-}" = "--sync-local-config" ]; then
-    for cfg in motion_settings.json settings.json island.json lyrics_window.json; do
-        if [ -f "${SYSTEM_CONFIG_DIR}/${cfg}" ]; then
-            cp -f "${SYSTEM_CONFIG_DIR}/${cfg}" "${BUNDLED_CONFIG_DIR}/${cfg}"
-        fi
-    done
-fi
-python3 - <<PYEOF
-import json, os
-
-cfg_dir = "${BUNDLED_CONFIG_DIR}"
-ms_path = os.path.join(cfg_dir, "motion_settings.json")
-if os.path.exists(ms_path):
-    with open(ms_path, "r", encoding="utf-8") as f:
-        ms = json.load(f)
-    ms["monitorSelection"] = "all"
-    ms["enabledMonitors"] = []
-    ms["syncOffsetTrackKey"] = ""
-    with open(ms_path, "w", encoding="utf-8") as f:
-        json.dump(ms, f, indent=2)
-
-s_path = os.path.join(cfg_dir, "settings.json")
-if os.path.exists(s_path):
-    with open(s_path, "r", encoding="utf-8") as f:
-        s = json.load(f)
-    s["monitor_selection"] = "all"
-    s["enabled_monitors"] = []
-    s["sync_offset_track_key"] = ""
-    with open(s_path, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=2)
-
-isl_path = os.path.join(cfg_dir, "island.json")
-with open(isl_path, "w", encoding="utf-8") as f:
-    json.dump({
-        "x": 780,
-        "y": 14,
-        "widgets": {
-            "vinyl_corner": {"x": 24, "y": 906},
-            "minimal_pill": {"x": 620, "y": 940},
-            "top_island": {"x": 780, "y": 14},
-        },
-    }, f)
-
-lw_path = os.path.join(cfg_dir, "lyrics_window.json")
-with open(lw_path, "w", encoding="utf-8") as f:
-    f.write("{}\n")
-PYEOF
-
-# 3. Assemble clean Verse/ staging directory in /tmp
+# 2. Assemble clean Verse/ staging directory in /tmp
 STAGE_PARENT="$(mktemp -d /tmp/verse_linux_pkg_XXXXXX)"
 trap 'rm -rf "${STAGE_PARENT}"' EXIT
 PKG_DIR="${STAGE_PARENT}/Verse"
@@ -121,12 +70,55 @@ if [ -f "${REPO_ROOT}/assets/icons/verse-logo.svg" ]; then
     cp -f "${REPO_ROOT}/assets/icons/verse-logo.svg" "${PKG_DIR}/share/aurastage/icons/verse.svg"
 fi
 
-# Settings snapshot
+# Settings snapshot (sanitize exclusively in staging ${PKG_DIR}/config so tracked linux/config/*.json are never mutated in-place)
 for cfg in motion_settings.json settings.json island.json lyrics_window.json; do
-    if [ -f "${BUNDLED_CONFIG_DIR}/${cfg}" ]; then
+    if [ "${1:-}" = "--sync-local-config" ] && [ -f "${SYSTEM_CONFIG_DIR}/${cfg}" ]; then
+        cp -f "${SYSTEM_CONFIG_DIR}/${cfg}" "${PKG_DIR}/config/${cfg}"
+    elif [ -f "${BUNDLED_CONFIG_DIR}/${cfg}" ]; then
         cp -f "${BUNDLED_CONFIG_DIR}/${cfg}" "${PKG_DIR}/config/${cfg}"
     fi
 done
+python3 - <<PYEOF
+import json, os
+
+cfg_dir = "${PKG_DIR}/config"
+ms_path = os.path.join(cfg_dir, "motion_settings.json")
+if os.path.exists(ms_path):
+    with open(ms_path, "r", encoding="utf-8") as f:
+        ms = json.load(f)
+    ms["monitorSelection"] = "all"
+    ms["enabledMonitors"] = []
+    ms["syncOffsetTrackKey"] = ""
+    with open(ms_path, "w", encoding="utf-8") as f:
+        json.dump(ms, f, indent=2)
+
+s_path = os.path.join(cfg_dir, "settings.json")
+if os.path.exists(s_path):
+    with open(s_path, "r", encoding="utf-8") as f:
+        s = json.load(f)
+    s["monitor_selection"] = "all"
+    s["enabled_monitors"] = []
+    s["sync_offset_track_key"] = ""
+    s["license_code"] = None
+    with open(s_path, "w", encoding="utf-8") as f:
+        json.dump(s, f, indent=2)
+
+isl_path = os.path.join(cfg_dir, "island.json")
+with open(isl_path, "w", encoding="utf-8") as f:
+    json.dump({
+        "x": 780,
+        "y": 14,
+        "widgets": {
+            "vinyl_corner": {"x": 24, "y": 906},
+            "minimal_pill": {"x": 620, "y": 940},
+            "top_island": {"x": 780, "y": 14},
+        },
+    }, f)
+
+lw_path = os.path.join(cfg_dir, "lyrics_window.json")
+with open(lw_path, "w", encoding="utf-8") as f:
+    f.write("{}\n")
+PYEOF
 
 # Systemd service & desktop entry
 cp -f "${REPO_ROOT}/systemd/aurastaged.service" "${PKG_DIR}/systemd/aurastaged.service"

@@ -75,6 +75,7 @@ Filename: "taskkill.exe"; Parameters: "/F /IM {#MyDaemonExeName} /T"; Flags: run
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /passive /norestart"; StatusMsg: "Installing Microsoft Visual C++ 2015-2022 Redistributable (x64)..."; Flags: shellexec waituntilterminated; Check: NeedsVCRedist
 #endif
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait postinstall; Check: ShouldRelaunchAfterSilent
 
 [Code]
 function NeedsVCRedist(): Boolean;
@@ -90,6 +91,11 @@ begin
     end;
   end;
   Result := True;
+end;
+
+function ShouldRelaunchAfterSilent(): Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:LAUNCHAFTER|0}') = '1');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

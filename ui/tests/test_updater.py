@@ -92,6 +92,25 @@ class UpdaterTests(unittest.TestCase):
         parsed_appimage = updater.parse_release_payload(gh_payload, "linux_appimage")
         self.assertEqual(parsed_appimage["assetName"], "AuraStage-x86_64.AppImage")
 
+        # Never fall back to linux_tarball when running in linux_appimage mode
+        tarball_only_gh = {
+            **gh_payload,
+            "assets": [gh_payload["assets"][0], gh_payload["assets"][2]],
+        }
+        self.assertIsNone(updater.parse_release_payload(tarball_only_gh, "linux_appimage")["assetName"])
+        tarball_only_manifest = {
+            "version": "1.3.0",
+            "assets": {
+                "linux_tarball": {
+                    "name": "Verse-Linux-x86_64.tar.xz",
+                    "url": "https://github.com/example/Verse-Linux-x86_64.tar.xz",
+                    "sha256": fake_sha,
+                    "size": 123456,
+                }
+            },
+        }
+        self.assertIsNone(updater.parse_release_payload(tarball_only_manifest, "linux_appimage")["assetName"])
+
     def test_end_to_end_check_download_verify_and_dry_run_install(self):
         with tempfile.TemporaryDirectory() as tmp:
             # Create a real .tar.xz update archive containing Verse/install.sh
@@ -152,6 +171,12 @@ class UpdaterTests(unittest.TestCase):
 
                 installed = mgr.install_update(dry_run=True)
                 self.assertEqual(installed["status"], "installing")
+
+                local_script = mgr._build_local_install_script("/tmp/ex", "/tmp/st", 123)
+                self.assertNotIn("|| true", local_script)
+                self.assertIn('if [ "$rc" -eq 0 ]; then', local_script)
+                portable_script = mgr._build_portable_swap_script("/tmp/ex", "/tmp/port", "/tmp/st", 123)
+                self.assertIn("rm -rf '/tmp/port/share/aurastage/web/dist/assets'", portable_script)
 
                 # Verify checksum mismatch rejects corrupted archive
                 bad_manifest = json.loads(json.dumps(manifest))

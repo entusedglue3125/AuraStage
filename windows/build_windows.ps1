@@ -68,7 +68,13 @@ try {
     Pop-Location
 }
 
-Write-Host "`n[4/5] Packaging Electron AuraStage.exe..." -ForegroundColor Yellow
+$VersionFile = Join-Path $RepoRoot "VERSION"
+$AppVersion = "1.1.1"
+if (Test-Path $VersionFile) {
+    $AppVersion = (Get-Content -Raw $VersionFile).Trim().TrimStart('v', 'V')
+}
+
+Write-Host "`n[4/5] Packaging Electron AuraStage.exe (v$AppVersion)..." -ForegroundColor Yellow
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 $BundleDir = Join-Path $OutputDir "AuraStage"
 $PackagedRaw = Join-Path $OutputDir "AuraStage-win32-x64"
@@ -82,7 +88,7 @@ if (-not (Test-Path $IconPath)) {
 
 Push-Location $ElectronDir
 try {
-    npx --no-install electron-packager . AuraStage --platform=win32 --arch=x64 --icon="$IconPath" --out="$OutputDir" --overwrite --prune=true
+    npx --no-install electron-packager . AuraStage --platform=win32 --arch=x64 --app-version="$AppVersion" --icon="$IconPath" --out="$OutputDir" --overwrite --prune=true
     if ($LASTEXITCODE -ne 0) {
         throw "electron-packager exited with code $LASTEXITCODE"
     }
@@ -100,10 +106,7 @@ $TargetWebDist = Join-Path $ResourcesDir "web\dist"
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TargetWebDist) | Out-Null
 Copy-Item -Recurse -Force $WebDist $TargetWebDist
 
-$VersionFile = Join-Path $RepoRoot "VERSION"
-$AppVersion = "1.1.1"
 if (Test-Path $VersionFile) {
-    $AppVersion = (Get-Content -Raw $VersionFile).Trim().TrimStart('v', 'V')
     Copy-Item -Force $VersionFile (Join-Path $ResourcesDir "VERSION")
 }
 

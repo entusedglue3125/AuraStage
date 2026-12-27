@@ -12,6 +12,7 @@ const { BridgeServer, normalizeMotionSettings } = require('../../windows/electro
 const {
   UpdateManager,
   compareVersions,
+  detectInstallMode,
   isSafeUpdateUrl,
   parseReleasePayload,
   parseSha256Sums,
@@ -63,6 +64,27 @@ test('parseReleasePayload selects Windows Setup or Portable asset and matches SH
 
   const portableParsed = await parseReleasePayload(ghPayload, 'windows_portable');
   assert.equal(portableParsed.assetName, 'AuraStage-Portable-x64.zip');
+});
+
+test('detectInstallMode keeps portable mode when registry InstallLocation points elsewhere', () => {
+  const regOut = '\r\n    InstallLocation    REG_SZ    C:\\Program Files\\Verse\\\r\n';
+  const portable = detectInstallMode({
+    env: {},
+    platform: 'win32',
+    execPath: 'D:\\Portable\\Verse\\AuraStage.exe',
+    existsSyncFn: () => false,
+    execFileSyncFn: () => regOut,
+  });
+  assert.deepEqual(portable, { installMode: 'windows_portable', canSelfInstall: true });
+
+  const setup = detectInstallMode({
+    env: {},
+    platform: 'win32',
+    execPath: 'C:\\Program Files\\Verse\\AuraStage.exe',
+    existsSyncFn: () => false,
+    execFileSyncFn: () => regOut,
+  });
+  assert.deepEqual(setup, { installMode: 'windows_setup', canSelfInstall: true });
 });
 
 test('Electron UpdateManager checks, downloads, verifies SHA-256, and exposes BridgeServer endpoints', async () => {

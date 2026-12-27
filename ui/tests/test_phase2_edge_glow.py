@@ -201,19 +201,22 @@ class Phase2EdgeGlowTests(unittest.TestCase):
         self.assertEqual(done, end)
 
         # Controller triggers sync_notch_fn and redraws only top visible strips
-        calls = {"sync": 0, "draw": 0, "timer": 0}
+        calls = {"sync": 0, "sync_args": [], "draw": 0, "timer": 0}
 
         class _FakeWin:
             def get_visible(self):
                 return True
+
+            def set_visible(self, _v):
+                pass
 
         class _FakeWidget:
             def queue_draw(self):
                 calls["draw"] += 1
 
         strips = [
-            {"side": "top", "win": _FakeWin(), "widget": _FakeWidget()},
-            {"side": "bottom", "win": _FakeWin(), "widget": _FakeWidget()},
+            {"side": "top", "monitor_name": "DP-1", "win": _FakeWin(), "widget": _FakeWidget(), "cairo": None},
+            {"side": "bottom", "monitor_name": "DP-1", "win": _FakeWin(), "widget": _FakeWidget(), "cairo": None},
         ]
         state = {"target_alpha": 1.0, "fade_alpha": 1.0}
         ctrl = lumn_edge.LumnEdgeController(
@@ -221,15 +224,31 @@ class Phase2EdgeGlowTests(unittest.TestCase):
             state=state,
             start_timer_fn=lambda: calls.__setitem__("timer", calls["timer"] + 1),
             raise_fn=lambda: None,
-            sync_notch_fn=lambda allow_shrink=True: calls.__setitem__("sync", calls["sync"] + 1),
+            sync_notch_fn=lambda allow_shrink=True: (
+                calls.__setitem__("sync", calls["sync"] + 1),
+                calls["sync_args"].append(allow_shrink),
+            ),
         )
         ctrl.set_notch_rect(start)
         self.assertEqual(calls["sync"], 1)
+        self.assertEqual(calls["sync_args"][-1], True)
         self.assertEqual(calls["draw"], 1)
         self.assertEqual(calls["timer"], 1)
         # No-op on identical rect
         ctrl.set_notch_rect(start)
         self.assertEqual(calls["sync"], 1)
+        # Expanding allows immediate resize and clears pending shrink
+        ctrl.set_notch_rect(end)
+        self.assertEqual(calls["sync_args"][-1], True)
+        self.assertIsNone(state.get("pending_strip_shrink_at"))
+        # Collapsing delays shrink via pending_strip_shrink_at, flushed on update_state once expired
+        ctrl.set_notch_rect(start)
+        self.assertEqual(calls["sync_args"][-1], False)
+        self.assertIsNotNone(state.get("pending_strip_shrink_at"))
+        state["pending_strip_shrink_at"] = 0.0
+        ctrl.update_state(False, False, {"edgeGlowEnabled": False}, [{"name": "DP-1"}])
+        self.assertIsNone(state.get("pending_strip_shrink_at"))
+        self.assertEqual(calls["sync_args"][-1], True)
 
 
 if __name__ == "__main__":

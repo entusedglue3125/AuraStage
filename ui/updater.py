@@ -176,8 +176,7 @@ def parse_sha256sums(text: str) -> Dict[str, str]:
 
 def _select_linux_asset(assets: Dict[str, Dict[str, Any]], install_mode: str) -> Optional[Dict[str, Any]]:
     if install_mode == "linux_appimage":
-        if "linux_appimage" in assets:
-            return assets["linux_appimage"]
+        return assets.get("linux_appimage")
     if "linux_tarball" in assets:
         return assets["linux_tarball"]
     if "linux_appimage" in assets:
@@ -523,11 +522,15 @@ class UpdateManager:
                 self._state["error"] = "SHA-256 verification failed before install."
                 return dict(self._state)
 
+        stage_dir: Optional[str] = None
+        keep_stage_dir = False
         try:
             if install_mode == "linux_appimage":
                 target_appimage = os.environ.get("APPIMAGE", "")
                 if not target_appimage:
                     raise RuntimeError("APPIMAGE path is missing")
+                if not pkg_path.lower().endswith(".appimage"):
+                    raise RuntimeError("AppImage update package must end with .AppImage")
                 script_body = self._build_appimage_swap_script(pkg_path, target_appimage, os.getpid())
             elif install_mode in ("linux_local", "linux_portable"):
                 stage_dir = tempfile.mkdtemp(prefix="verse_update_stage_")
@@ -569,6 +572,7 @@ class UpdateManager:
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
+                keep_stage_dir = True
                 if callable(self._on_quit):
                     threading.Timer(0.15, self._on_quit).start()
         except Exception as exc:
@@ -576,6 +580,9 @@ class UpdateManager:
                 self._state["status"] = "error"
                 self._state["error"] = f"Install failed: {exc}"
             self._emit_change()
+        finally:
+            if stage_dir and not keep_stage_dir:
+                shutil.rmtree(stage_dir, ignore_errors=True)
 
         return self.get_state()
 
@@ -585,15 +592,19 @@ class UpdateManager:
 
     def _build_local_install_script(self, extracted_root: str, stage_dir: str, pid: int) -> str:
         return f"""#!/usr/bin/env bash
-set -e
 OLD_PID={int(pid)}
 for _ in $(seq 1 50); do
     if ! kill -0 "$OLD_PID" 2>/dev/null; then break; fi
     sleep 0.1
 done
-bash {self._q(os.path.join(extracted_root, 'install.sh'))} --keep-existing-config >/tmp/verse-update.log 2>&1 || true
+set +e
+bash {self._q(os.path.join(extracted_root, 'install.sh'))} --keep-existing-config >/tmp/verse-update.log 2>&1
+rc=$?
+set -e
 rm -rf {self._q(stage_dir)}
-nohup "$HOME/.local/bin/verse" >/dev/null 2>&1 &
+if [ "$rc" -eq 0 ]; then
+    nohup "$HOME/.local/bin/verse" >/dev/null 2>&1 &
+fi
 rm -f "$0"
 """
 
@@ -607,6 +618,7 @@ for _ in $(seq 1 50); do
 done
 pkill -u "$(id -u)" -x "aurastaged" 2>/dev/null || true
 sleep 0.2
+rm -rf {self._q(os.path.join(portable_root, 'share', 'aurastage', 'web', 'dist', 'assets'))}
 cp -rf {self._q(extracted_root)}/. {self._q(portable_root)}/
 rm -rf {self._q(stage_dir)}
 nohup {self._q(os.path.join(portable_root, 'run.sh'))} >/dev/null 2>&1 &

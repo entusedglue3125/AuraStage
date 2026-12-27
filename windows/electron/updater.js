@@ -117,30 +117,59 @@ function parseSha256Sums(text) {
   return out;
 }
 
-function detectInstallMode() {
-  const override = String(process.env.AURASTAGE_INSTALL_MODE || '').trim().toLowerCase();
+function normalizeInstallPath(p) {
+  const cleaned = String(p || '').trim().replace(/^"+|"+$/g, '');
+  if (!cleaned) return '';
+  const resolved = /^[a-zA-Z]:[\\/]|^\\\\/.test(cleaned)
+    ? path.win32.resolve(cleaned)
+    : path.resolve(cleaned);
+  return resolved.replace(/[\\/]+$/, '').toLowerCase();
+}
+
+function detectInstallMode(opts = {}) {
+  const env = opts.env || process.env;
+  const platform = opts.platform || process.platform;
+  const execPath = opts.execPath || process.execPath;
+  const execFileSyncFn = opts.execFileSyncFn || execFileSync;
+  const existsSyncFn = opts.existsSyncFn || fs.existsSync;
+
+  const override = String(env.AURASTAGE_INSTALL_MODE || '').trim().toLowerCase();
   if (['windows_setup', 'windows_portable', 'source_checkout'].includes(override)) {
     return { installMode: override, canSelfInstall: override !== 'source_checkout' };
   }
   const repoGit = path.resolve(__dirname, '..', '..', '.git');
-  const execDir = path.dirname(process.execPath);
-  const exeName = path.basename(process.execPath).toLowerCase();
+  const pathImpl = /^[a-zA-Z]:[\\/]|^\\\\/.test(execPath) ? path.win32 : path;
+  const execDir = pathImpl.dirname(execPath);
+  const exeName = pathImpl.basename(execPath).toLowerCase();
   const isElectronDev = exeName === 'electron.exe' || exeName === 'electron' || exeName === 'node.exe' || exeName === 'node';
-  if (isElectronDev && fs.existsSync(repoGit)) {
+  if (isElectronDev && existsSyncFn(repoGit)) {
     return { installMode: 'source_checkout', canSelfInstall: false };
   }
-  if (fs.existsSync(path.join(execDir, 'unins000.exe'))) {
+  if (existsSyncFn(pathImpl.join(execDir, 'unins000.exe'))) {
     return { installMode: 'windows_setup', canSelfInstall: true };
   }
-  // Check Inno Setup uninstall registry key if running on Windows
-  if (process.platform === 'win32') {
+  // Check Inno Setup uninstall registry key if running on Windows and match InstallLocation to execDir
+  if (platform === 'win32') {
+    const normExecDir = normalizeInstallPath(execDir);
     for (const hive of [
       'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{8E74A2E5-4B1C-4B2C-9E3A-6D8D1C2B4F10}_is1',
       'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{8E74A2E5-4B1C-4B2C-9E3A-6D8D1C2B4F10}_is1',
     ]) {
       try {
-        execFileSync('reg', ['query', hive], { stdio: 'ignore', windowsHide: true });
-        return { installMode: 'windows_setup', canSelfInstall: true };
+        const out = String(
+          execFileSyncFn('reg', ['query', hive, '/v', 'InstallLocation'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+            windowsHide: true,
+          }) || '',
+        );
+        const m = out.match(/InstallLocation\s+REG_\w+\s+(.+)/i);
+        if (m && m[1]) {
+          const normLoc = normalizeInstallPath(m[1]);
+          if (normLoc && normLoc === normExecDir) {
+            return { installMode: 'windows_setup', canSelfInstall: true };
+          }
+        }
       } catch {
         // not installed in this hive
       }
@@ -529,7 +558,7 @@ class UpdateManager {
 
       if (!dryRun) {
         if (pkgPath.toLowerCase().endsWith('.exe')) {
-          spawn(pkgPath, ['/SILENT', '/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS', '/NORESTART'], {
+          spawn(pkgPath, ['/SILENT', '/CLOSEAPPLICATIONS', '/NORESTART', '/LAUNCHAFTER=1'], {
             detached: true,
             stdio: 'ignore',
             windowsHide: false,
@@ -538,15 +567,36 @@ class UpdateManager {
           const targetDir = path.dirname(process.execPath);
           const exePath = process.execPath;
           const psScript = path.join(os.tmpdir(), `verse_portable_update_${process.pid}.ps1`);
+          const qPs = s => String(s).replace(/'/g, "''");
           const psContent = [
-            `Wait-Process -Id ${process.pid} -Timeout 15 -ErrorAction SilentlyContinue`,
-            `Stop-Process -Name "aurastaged" -Force -ErrorAction SilentlyContinue`,
-            `Start-Sleep -Milliseconds 300`,
-            `Expand-Archive -Path '${pkgPath.replace(/'/g, "''")}' -DestinationPath '${targetDir.replace(/'/g, "''")}' -Force`,
-            `Start-Process -FilePath '${exePath.replace(/'/g, "''")}'`,
-            `Remove-Item -LiteralPath '${psScript.replace(/'/g, "''")}' -Force -ErrorAction SilentlyContinue`,
+            `$ErrorActionPreference = 'Stop'`,
+            `$logFile = Join-Path $env:TEMP 'verse-portable-update.log'`,
+            `try {`,
+            `  Wait-Process -Id ${process.pid} -Timeout 15 -ErrorAction SilentlyContinue`,
+            `  Get-Process -Name 'AuraStage' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue`,
+            `  Stop-Process -Name 'aurastaged' -Force -ErrorAction SilentlyContinue`,
+            `  Start-Sleep -Milliseconds 400`,
+            `  $extracted = $false`,
+            `  for ($attempt = 1; $attempt -le 2; $attempt++) {`,
+            `    try {`,
+            `      Expand-Archive -Path '${qPs(pkgPath)}' -DestinationPath '${qPs(targetDir)}' -Force`,
+            `      $extracted = $true`,
+            `      break`,
+            `    } catch {`,
+            `      "$(Get-Date -Format o) Expand attempt $attempt failed: $_" | Out-File -FilePath $logFile -Append -Encoding utf8`,
+            `      if ($attempt -lt 2) { Start-Sleep -Milliseconds 700 } else { throw }`,
+            `    }`,
+            `  }`,
+            `  if ($extracted) {`,
+            `    Start-Process -FilePath '${qPs(exePath)}'`,
+            `  }`,
+            `} catch {`,
+            `  "$(Get-Date -Format o) Portable update failed: $_" | Out-File -FilePath $logFile -Append -Encoding utf8`,
+            `} finally {`,
+            `  Remove-Item -LiteralPath '${qPs(psScript)}' -Force -ErrorAction SilentlyContinue`,
+            `}`,
           ].join('\r\n');
-          fs.writeFileSync(psScript, psContent, 'utf8');
+          fs.writeFileSync(psScript, '\uFEFF' + psContent, 'utf8');
           spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psScript], {
             detached: true,
             stdio: 'ignore',
