@@ -516,6 +516,14 @@ function syncOverlays() {
       }
     }
   }
+
+  // Keep island strictly above lyrics & edge overlays on Windows
+  if (islandDesiredVisible && islandWin && !islandWin.isDestroyed() && islandWin.isVisible()) {
+    islandWin.setAlwaysOnTop(true, 'screen-saver');
+    if (typeof islandWin.moveTop === 'function') {
+      islandWin.moveTop();
+    }
+  }
 }
 
 function buildTrayMenu() {
@@ -875,9 +883,14 @@ app.whenReady().then(async () => {
           if (!islandWin || islandWin.isDestroyed()) return;
           const b = islandWin.getBounds();
           const pri = bridge.primaryMon;
+          let resetY = pri.y + 14;
+          if (currentWidgetStyle === 'top_island') {
+            const s = bridge.loadMotionSettings();
+            resetY = s.islandShape === 'floating' ? pri.y + 14 : pri.y;
+          }
           const clamped = setIslandBounds(
             pri.x + Math.floor((pri.width - b.width) / 2),
-            pri.y + 14,
+            resetY,
             b.width,
             b.height,
           );

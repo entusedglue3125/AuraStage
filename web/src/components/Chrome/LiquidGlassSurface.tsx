@@ -30,6 +30,8 @@ export interface LiquidGlassSurfaceProps {
   scrimBottomAlpha?: number;
   /** Called whenever WebGL shader readiness changes (useful for SDF-only geometry fallbacks) */
   onWebglReadyChange?: (ready: boolean) => void;
+  /** Called whenever WebGL draws the unified SDF fill (backdrop refraction or Electron smoked crystal) */
+  onUnifiedSdfChange?: (ready: boolean) => void;
   ior?: number;
   profileN?: number;
   displacementPx?: number;
@@ -97,6 +99,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   scrimTopAlpha = 0,
   scrimBottomAlpha = 0,
   onWebglReadyChange,
+  onUnifiedSdfChange,
   ior,
   profileN,
   displacementPx,
@@ -147,6 +150,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     isWindowsHost &&
     (variant === 'standalone' ||
       (typeof window !== 'undefined' && /[?&]view=island(?:&|$)/.test(window.location.search)));
+  const isLiquidStyle = glassStyle === 'liquid';
+  const isElectronStandaloneLiquid = isElectronHost && variant === 'standalone' && isLiquidStyle;
   const isStandaloneGlass = enabled && variant === 'standalone' && !tintColor && !isWindowsHost && !isElectronHost;
   const useWebGLGlass = enabled && !isReducedMotionPreferred() && !isWindowsIslandWindow && (!tintColor);
   const [backdropVersion, setBackdropVersion] = useState(0);
@@ -215,10 +220,16 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   const [webglHasScreenBackdrop, setWebglHasScreenBackdrop] = useState(false);
   const [webglReady, setWebglReady] = useState(false);
   const [backdropRect, setBackdropRect] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
+  const webglDrawsUnifiedFill =
+    webglReady && (webglHasBackdrop || webglHasScreenBackdrop || isElectronStandaloneLiquid);
 
   useEffect(() => {
     onWebglReadyChange?.(webglReady);
   }, [webglReady, onWebglReadyChange]);
+
+  useEffect(() => {
+    onUnifiedSdfChange?.(webglDrawsUnifiedFill);
+  }, [webglDrawsUnifiedFill, onUnifiedSdfChange]);
 
   useEffect(() => {
     if (!isStandaloneGlass) return;
@@ -398,6 +409,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       const effectiveRadius = Math.min(rp.cornerRadius, minHalf);
       const isElectronPill = rp.isElectronHost && rp.variant === 'standalone';
       const isLiquid = rp.glassStyle === 'liquid';
+      const isElectronLiquidBody = isElectronPill && isLiquid;
       const rendererInstance = glRendererRef.current;
       const sr = screenRectRef.current;
       const wp = windowPosRef.current;
@@ -434,6 +446,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         shoulderPx: rp.shoulderPx,
         scrimTopAlpha: rp.scrimTopAlpha,
         scrimBottomAlpha: rp.scrimBottomAlpha,
+        bodyFillAlpha: isElectronLiquidBody ? 0.72 : 0,
         ior: rp.ior,
         profileN: rp.profileN,
         displacementPx: rp.displacementPx,
@@ -516,6 +529,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     sheenIntensity,
     edgeSmoothing,
     maxZ,
+    isElectronStandaloneLiquid,
   ]);
 
   useLayoutEffect(() => {
@@ -630,7 +644,6 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     );
   }
 
-  const isLiquidStyle = glassStyle === 'liquid';
   const blurPx = Math.round((overLight ? 10 : isLiquidStyle ? 9 : 7) + blurAmount * 36);
   const backdropCss = isWindowsIslandWindow
     ? undefined
@@ -639,10 +652,10 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     : `blur(${blurPx}px) saturate(${Math.max(155, saturation)}%) brightness(102%)`;
   const defaultTint = isWindowsIslandWindow
     ? 'linear-gradient(155deg, rgb(24, 28, 40) 0%, rgb(15, 18, 28) 55%, rgb(28, 34, 48) 100%)'
-    : isLiquidStyle
-    ? 'linear-gradient(165deg, rgba(255, 255, 255, 0.11) 0%, rgba(18, 24, 38, 0.08) 52%, rgba(255, 255, 255, 0.06) 100%)'
     : isElectronHost && variant === 'standalone'
     ? 'linear-gradient(155deg, rgba(28, 34, 52, 0.34) 0%, rgba(12, 16, 26, 0.44) 55%, rgba(36, 44, 66, 0.28) 100%)'
+    : isLiquidStyle
+    ? 'linear-gradient(165deg, rgba(255, 255, 255, 0.11) 0%, rgba(18, 24, 38, 0.08) 52%, rgba(255, 255, 255, 0.06) 100%)'
     : 'linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, rgba(16, 22, 32, 0.04) 50%, rgba(255, 255, 255, 0.05) 100%)';
   const resolvedTint = isWindowsIslandWindow && tintColor
     ? 'linear-gradient(155deg, rgb(20, 22, 32) 0%, rgb(13, 15, 22) 100%)'
@@ -670,7 +683,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       className={`aura-liquid-glass ${hasCustomPosition ? '' : 'relative'} ${interactiveScaleClass} ${className}`}
       style={{
         borderRadius:
-          shoulderPx > 0 && topFlat && webglReady
+          shoulderPx > 0 && topFlat && webglDrawsUnifiedFill
             ? '0px'
             : topFlat
             ? `0px 0px ${cornerRadius}px ${cornerRadius}px`
@@ -679,7 +692,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         borderTop: topFlat && !style?.borderTop ? 'none' : style?.borderTop,
         boxShadow:
           style?.boxShadow ||
-          (omitOuterShadow || (shoulderPx > 0 && topFlat && webglReady)
+          (omitOuterShadow || (shoulderPx > 0 && topFlat && webglDrawsUnifiedFill)
             ? (webglReady
                 ? undefined
                 : topFlat
@@ -736,7 +749,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       )}
 
       {/* CSS backdrop fallback while WebGL backdrop texture initializes or when WebGL is unavailable */}
-      {backdropUrl && !(webglReady && (webglHasBackdrop || webglHasScreenBackdrop)) && (
+      {backdropUrl && !webglDrawsUnifiedFill && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -753,7 +766,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       )}
 
       {/* Optical glass backdrop & translucent body fill (clipped to corner radius) */}
-      {!(webglReady && (webglHasBackdrop || webglHasScreenBackdrop)) && (
+      {!webglDrawsUnifiedFill && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden"

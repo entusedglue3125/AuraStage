@@ -630,7 +630,11 @@ def forward_settings_to_daemon(motion_settings: Dict[str, Any]):
                 return
             daemon_settings = ipc.get_settings() or {}
             daemon_style = motion_settings["style"]
-            if daemon_style not in ("big_words", "lines", "lens", "stars", "terminal"):
+            valid_styles = (
+                "big_words", "lines", "lens", "stars", "terminal",
+                "constellation", "flow", "ship", "visual", "branches", "web", "bubble", "glyphs",
+            )
+            if daemon_style not in valid_styles:
                 daemon_style = "big_words"
             daemon_settings.update({
                 "island_shape": motion_settings["islandShape"],

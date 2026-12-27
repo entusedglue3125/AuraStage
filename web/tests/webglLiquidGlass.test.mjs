@@ -77,4 +77,10 @@ test('gnome-liquid-glass notch shaders define superellipse profile, Snell refrac
   assert.match(FS_LIQUID_GLASS, /u_shoulder/);
   assert.match(FS_LIQUID_GLASS, /u_scrimTop/);
   assert.match(FS_LIQUID_GLASS, /dTip/);
+  // Electron smoked crystal body fill inside rim shader (premultiplied alpha)
+  assert.match(FS_LIQUID_GLASS_RIM, /u_scrimTop/);
+  assert.match(FS_LIQUID_GLASS_RIM, /u_scrimBottom/);
+  assert.match(FS_LIQUID_GLASS_RIM, /u_bodyFillAlpha/);
+  assert.match(FS_LIQUID_GLASS_RIM, /premultipliedColor/);
+  assert.match(FS_LIQUID_GLASS_RIM, /vec4\(premultipliedColor,\s*finalAlpha\)/);
 });

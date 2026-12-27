@@ -39,6 +39,8 @@ export interface WebGLGlassParams {
   /** Optional subtle translucent scrim drawn inside the unified SDF (0..1 alpha) */
   scrimTopAlpha?: number;
   scrimBottomAlpha?: number;
+  /** Optional dark smoked crystal body fill alpha inside FS_LIQUID_GLASS_RIM (0 = transparent rim-only) */
+  bodyFillAlpha?: number;
   /** Physical Index of Refraction for Snell's law (liquid mode, typical 1.50 - 1.84) */
   ior?: number;
   /** Superellipse cross-section exponent n (liquid mode, higher = crisper meniscus rim & flatter center) */
@@ -663,6 +665,9 @@ uniform vec2 u_size;
 uniform float u_radius;
 uniform float u_topFlat;
 uniform float u_shoulder;
+uniform float u_scrimTop;
+uniform float u_scrimBottom;
+uniform float u_bodyFillAlpha;
 uniform float u_maxZ;
 uniform float u_edgeSmooth;
 uniform float u_profileN;
@@ -741,6 +746,20 @@ void main() {
 
   float lightAlpha = clamp(finalRimLight + fillRim + hairRim + specLight * 0.55 + bevelGlow + surfaceSheen + ptrSheen, 0.0, 0.85);
   vec3 lightCol = prism * lightAlpha;
+  if (u_bodyFillAlpha > 0.001) {
+    float vGrad = 1.0 - v_uv.y; // 0 at top bezel -> 1 at bottom edge
+    vec3 bodyCol = vec3(0.06, 0.075, 0.115);
+    bodyCol = mix(bodyCol, vec3(1.0), clamp(u_scrimTop, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.6, vGrad)));
+    bodyCol = mix(bodyCol, vec3(0.035, 0.045, 0.08), clamp(u_scrimBottom, 0.0, 1.0) * smoothstep(0.15, 1.0, vGrad));
+    bodyCol *= (1.0 - aoMask);
+    float bodyAlpha = clamp(u_bodyFillAlpha, 0.0, 0.96);
+    float combinedAlpha = lightAlpha + bodyAlpha * (1.0 - lightAlpha);
+    float finalAlpha = clamp(combinedAlpha * insideMask, 0.0, 0.96);
+    vec3 premultipliedColor = (lightCol + bodyCol * bodyAlpha * (1.0 - lightAlpha)) * insideMask;
+    premultipliedColor = min(premultipliedColor, vec3(finalAlpha));
+    gl_FragColor = vec4(premultipliedColor, finalAlpha);
+    return;
+  }
   float totalAlpha = clamp((lightAlpha + aoMask * (1.0 - lightAlpha)) * insideMask, 0.0, 0.86);
   gl_FragColor = vec4(lightCol * insideMask, totalAlpha);
 }`;
@@ -864,6 +883,7 @@ export class WebGLLiquidGlassRenderer {
     const shoulder = (params.topFlat ? (params.shoulderPx ?? 0) : 0) * dpr;
     const scrimTop = params.scrimTopAlpha ?? 0;
     const scrimBottom = params.scrimBottomAlpha ?? 0;
+    const bodyFillAlpha = params.bodyFillAlpha ?? 0;
     const ior = params.ior ?? 1.68;
     const profileN = params.profileN ?? 3.6;
     const displacementPx = (params.displacementPx ?? 24) * dpr;
@@ -1019,6 +1039,9 @@ export class WebGLLiquidGlassRenderer {
       gl.uniform1f(gl.getUniformLocation(p, 'u_radius'), params.cornerRadius * dpr);
       gl.uniform1f(gl.getUniformLocation(p, 'u_topFlat'), topFlat);
       gl.uniform1f(gl.getUniformLocation(p, 'u_shoulder'), shoulder);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_scrimTop'), scrimTop);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_scrimBottom'), scrimBottom);
+      gl.uniform1f(gl.getUniformLocation(p, 'u_bodyFillAlpha'), bodyFillAlpha);
       gl.uniform1f(gl.getUniformLocation(p, 'u_maxZ'), maxZ);
       gl.uniform1f(gl.getUniformLocation(p, 'u_edgeSmooth'), edgeSmooth);
       gl.uniform1f(gl.getUniformLocation(p, 'u_profileN'), profileN);

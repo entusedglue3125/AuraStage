@@ -580,7 +580,8 @@ class BridgeServer {
     if (style === 'vinyl_corner') {
       return { x: px + 24, y: py + Math.max(14, ph - h - 24) };
     }
-    return { x: px + Math.max(0, Math.floor((pw - w) / 2)), y: py + 14 };
+    const shape = this.loadMotionSettings().islandShape;
+    return { x: px + Math.max(0, Math.floor((pw - w) / 2)), y: shape === 'floating' ? py + 14 : py };
   }
 
   _loadAllWidgetPositions() {

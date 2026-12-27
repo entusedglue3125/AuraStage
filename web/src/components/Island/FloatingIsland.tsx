@@ -153,7 +153,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   const [isDesktopMode, setIsDesktopMode] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [scrubPosSec, setScrubPosSec] = useState<number | null>(null);
-  const [webglReady, setWebglReady] = useState(false);
+  const [webglUnifiedSdf, setWebglUnifiedSdf] = useState(false);
 
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const hoverOpenTimerRef = useRef<number | null>(null);
@@ -540,12 +540,22 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
       : isNotch
       ? 16
       : 999;
-  const shoulderPx = !isNotch ? 0 : presentation === 'expanded' ? 16 : presentation === 'peek' ? 12 : 10;
+  const shoulderPx = !isNotch
+    ? 0
+    : presentation === 'expanded'
+    ? 16
+    : presentation === 'peek'
+    ? isElectronHost
+      ? 8
+      : 12
+    : 10;
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
     Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
-  const webglGlassActive = isGlass && !reduceMotion && !prefersReducedMotion && !isWindowsHost && webglReady;
-  const glassShoulderPx = webglGlassActive && isNotch ? shoulderPx : 0;
+  const glassShoulderPx =
+    isGlass && !reduceMotion && !prefersReducedMotion && !isWindowsHost && webglUnifiedSdf && isNotch
+      ? shoulderPx
+      : 0;
   const shoulderFill = '#050507';
 
   const tabs = resolveIslandTabs(settings.weatherEnabled);
@@ -633,7 +643,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
           glassStyle="liquid"
           topFlat={isNotch}
           shoulderPx={glassShoulderPx}
-          onWebglReadyChange={setWebglReady}
+          onUnifiedSdfChange={setWebglUnifiedSdf}
           scrimTopAlpha={expanded ? 0.08 : 0.11}
           scrimBottomAlpha={expanded ? (isStandaloneWindow ? 0.36 : 0.28) : (isStandaloneWindow ? 0.22 : 0.16)}
           cornerRadius={cornerRadiusPx}

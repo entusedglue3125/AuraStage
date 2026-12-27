@@ -18,7 +18,7 @@ const {
   discoverWindowsIpcPort,
 } = require('../../windows/electron/ipc-client.js');
 
-test('Electron bridge normalizes all 12 styles and clamps bounds cleanly', () => {
+test('Electron bridge normalizes all 13 styles and clamps bounds cleanly', () => {
   const s = normalizeMotionSettings({
     style: 'branches',
     edgeThickness: 999,
@@ -31,6 +31,7 @@ test('Electron bridge normalizes all 12 styles and clamps bounds cleanly', () =>
     standbyShowClock: false,
   });
   assert.equal(s.style, 'branches');
+  assert.equal(normalizeMotionSettings({ style: 'glyphs' }).style, 'glyphs');
   assert.equal(s.edgeThickness, 96);
   assert.equal(s.edgeBrightness, 0);
   assert.equal(s.textScalePct, 160);
@@ -45,6 +46,18 @@ test('Electron bridge normalizes all 12 styles and clamps bounds cleanly', () =>
   assert.equal(invalidStandby.standbyModeEnabled, false);
   assert.equal(invalidStandby.standbyShowClock, true);
   assert.equal(invalidStandby.nowPlayingWidget, 'top_island');
+
+  const tmpPosDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aurastage-pos-test-'));
+  try {
+    const posBridge = new BridgeServer({ port: 0, distDir: tmpPosDir, configDir: tmpPosDir });
+    posBridge.primaryMon = { x: 100, y: 40, width: 1920, height: 1080 };
+    posBridge.cachedSettings = normalizeMotionSettings({ islandShape: 'classic' });
+    assert.equal(posBridge._defaultWidgetPos('top_island').y, 40);
+    posBridge.cachedSettings = normalizeMotionSettings({ islandShape: 'floating' });
+    assert.equal(posBridge._defaultWidgetPos('top_island').y, 54);
+  } finally {
+    fs.rmSync(tmpPosDir, { recursive: true, force: true });
+  }
 
   const resized = computeResizedRect(100, 100, 600, 300, 'nw', -50, -50, 1920, 1080);
   assert.equal(resized.x, 50);

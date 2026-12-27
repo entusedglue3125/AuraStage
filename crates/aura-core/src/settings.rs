@@ -32,6 +32,14 @@ pub enum LyricsStyle {
     Lens,
     Stars,
     Terminal,
+    Ship,
+    Visual,
+    Branches,
+    Web,
+    Constellation,
+    Bubble,
+    Flow,
+    Glyphs,
 }
 
 /// Desktop widget mode.
@@ -287,5 +295,33 @@ mod tests {
         assert_eq!(reserialized["edgeGlowMode"], "music_sync");
         assert_eq!(reserialized["edgeThickness"], 6);
         assert_eq!(reserialized["reduceMotion"], true);
+    }
+
+    #[test]
+    fn test_lyrics_style_json_roundtrip() {
+        let cases = [
+            ("lines", LyricsStyle::Lines),
+            ("big_words", LyricsStyle::BigWords),
+            ("lens", LyricsStyle::Lens),
+            ("stars", LyricsStyle::Stars),
+            ("terminal", LyricsStyle::Terminal),
+            ("ship", LyricsStyle::Ship),
+            ("visual", LyricsStyle::Visual),
+            ("branches", LyricsStyle::Branches),
+            ("web", LyricsStyle::Web),
+            ("constellation", LyricsStyle::Constellation),
+            ("bubble", LyricsStyle::Bubble),
+            ("flow", LyricsStyle::Flow),
+            ("glyphs", LyricsStyle::Glyphs),
+        ];
+        for (raw, expected) in cases {
+            let quoted = format!("\"{raw}\"");
+            let parsed: LyricsStyle = serde_json::from_str(&quoted)
+                .unwrap_or_else(|e| panic!("deserialize {raw}: {e}"));
+            assert_eq!(parsed, expected);
+            let encoded = serde_json::to_string(&parsed)
+                .unwrap_or_else(|e| panic!("serialize {raw}: {e}"));
+            assert_eq!(encoded, quoted);
+        }
     }
 }
