@@ -1,0 +1,1175 @@
+{
+  "voice_engine": "kokoro-v1.0-onnx/af_heart",
+  "kinetic_pronunciation": "kinetic",
+  "fps": 60,
+  "sample_rate": 48000,
+  "total_duration_s": 60.3333,
+  "total_frames": 3620,
+  "max_internal_gap_s": 0.68,
+  "whisper_transcript": "Your music hits like a live show, so why are your lyrics stuck in a dead white box? Meet verse, music turned into motion, right on your desktop. Up top, a notch that breathes with your cue. Quiet while you work, alive the second a track drops. Real liquid glass, bending light straight off your cursor. One tap unlocks 10 kinetic worlds. Live terminal code. Drifting star maps. Even a scrolling text thread, all locked to the beat. Words float click through over your code, and when the kick lands, your whole screen feels it. Step away, tap B, and your monitor becomes a stand-by deck with spinning vinyl locked to the second. Open Verse Studio to dial in every shade, font, and millisecond of sync. Native speed, instant sync. Zero CPU on pause. Just pure sound turned into light. Free, open source, built for people who actually feel their music. Starverse on GitHub.",
+  "scenes": [
+    {
+      "index": 1,
+      "id": "scene1_hook",
+      "label": "Hook",
+      "start_s": 0.0,
+      "end_s": 8.7159,
+      "text": "Your music hits like a live show\u2014so why are your lyrics stuck in a dead white box? Meet Verse. Music turned into motion, right on your desktop.",
+      "start_frame": 0,
+      "end_frame": 523,
+      "duration_frames": 523,
+      "words": [
+        {
+          "word": "Your",
+          "start_s": 0.0,
+          "end_s": 0.26,
+          "frame": 0,
+          "end_frame": 16
+        },
+        {
+          "word": "music",
+          "start_s": 0.26,
+          "end_s": 0.58,
+          "frame": 16,
+          "end_frame": 35
+        },
+        {
+          "word": "hits",
+          "start_s": 0.58,
+          "end_s": 0.82,
+          "frame": 35,
+          "end_frame": 49
+        },
+        {
+          "word": "like",
+          "start_s": 0.82,
+          "end_s": 1.02,
+          "frame": 49,
+          "end_frame": 61
+        },
+        {
+          "word": "a",
+          "start_s": 1.02,
+          "end_s": 1.14,
+          "frame": 61,
+          "end_frame": 68
+        },
+        {
+          "word": "live",
+          "start_s": 1.14,
+          "end_s": 1.34,
+          "frame": 68,
+          "end_frame": 80
+        },
+        {
+          "word": "show,",
+          "start_s": 1.34,
+          "end_s": 1.66,
+          "frame": 80,
+          "end_frame": 100
+        },
+        {
+          "word": "so",
+          "start_s": 2.18,
+          "end_s": 2.2,
+          "frame": 131,
+          "end_frame": 132
+        },
+        {
+          "word": "why",
+          "start_s": 2.2,
+          "end_s": 2.42,
+          "frame": 132,
+          "end_frame": 145
+        },
+        {
+          "word": "are",
+          "start_s": 2.42,
+          "end_s": 2.56,
+          "frame": 145,
+          "end_frame": 154
+        },
+        {
+          "word": "your",
+          "start_s": 2.56,
+          "end_s": 2.66,
+          "frame": 154,
+          "end_frame": 160
+        },
+        {
+          "word": "lyrics",
+          "start_s": 2.66,
+          "end_s": 2.96,
+          "frame": 160,
+          "end_frame": 178
+        },
+        {
+          "word": "stuck",
+          "start_s": 2.96,
+          "end_s": 3.26,
+          "frame": 178,
+          "end_frame": 196
+        },
+        {
+          "word": "in",
+          "start_s": 3.26,
+          "end_s": 3.42,
+          "frame": 196,
+          "end_frame": 205
+        },
+        {
+          "word": "a",
+          "start_s": 3.42,
+          "end_s": 3.54,
+          "frame": 205,
+          "end_frame": 212
+        },
+        {
+          "word": "dead",
+          "start_s": 3.54,
+          "end_s": 3.74,
+          "frame": 212,
+          "end_frame": 224
+        },
+        {
+          "word": "white",
+          "start_s": 3.74,
+          "end_s": 3.98,
+          "frame": 224,
+          "end_frame": 239
+        },
+        {
+          "word": "box?",
+          "start_s": 3.98,
+          "end_s": 4.44,
+          "frame": 239,
+          "end_frame": 266
+        },
+        {
+          "word": "Meet",
+          "start_s": 4.98,
+          "end_s": 5.12,
+          "frame": 299,
+          "end_frame": 307
+        },
+        {
+          "word": "verse,",
+          "start_s": 5.12,
+          "end_s": 5.4,
+          "frame": 307,
+          "end_frame": 324
+        },
+        {
+          "word": "music",
+          "start_s": 5.96,
+          "end_s": 6.08,
+          "frame": 358,
+          "end_frame": 365
+        },
+        {
+          "word": "turned",
+          "start_s": 6.08,
+          "end_s": 6.38,
+          "frame": 365,
+          "end_frame": 383
+        },
+        {
+          "word": "into",
+          "start_s": 6.38,
+          "end_s": 6.6,
+          "frame": 383,
+          "end_frame": 396
+        },
+        {
+          "word": "motion,",
+          "start_s": 6.6,
+          "end_s": 6.98,
+          "frame": 396,
+          "end_frame": 419
+        },
+        {
+          "word": "right",
+          "start_s": 7.24,
+          "end_s": 7.48,
+          "frame": 434,
+          "end_frame": 449
+        },
+        {
+          "word": "on",
+          "start_s": 7.48,
+          "end_s": 7.64,
+          "frame": 449,
+          "end_frame": 458
+        },
+        {
+          "word": "your",
+          "start_s": 7.64,
+          "end_s": 7.78,
+          "frame": 458,
+          "end_frame": 467
+        },
+        {
+          "word": "desktop.",
+          "start_s": 7.78,
+          "end_s": 8.18,
+          "frame": 467,
+          "end_frame": 491
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "id": "scene2_notch_glass",
+      "label": "Dynamic Notch & Liquid Glass",
+      "start_s": 8.7159,
+      "end_s": 18.745,
+      "text": "Up top, a notch that breathes with your queue\u2014quiet while you work, alive the second a track drops. Real liquid glass, bending light straight off your cursor.",
+      "start_frame": 523,
+      "end_frame": 1125,
+      "duration_frames": 602,
+      "words": [
+        {
+          "word": "Up",
+          "start_s": 8.98,
+          "end_s": 9.1,
+          "frame": 539,
+          "end_frame": 546
+        },
+        {
+          "word": "top,",
+          "start_s": 9.1,
+          "end_s": 9.42,
+          "frame": 546,
+          "end_frame": 565
+        },
+        {
+          "word": "a",
+          "start_s": 9.62,
+          "end_s": 9.72,
+          "frame": 577,
+          "end_frame": 583
+        },
+        {
+          "word": "notch",
+          "start_s": 9.72,
+          "end_s": 9.96,
+          "frame": 583,
+          "end_frame": 598
+        },
+        {
+          "word": "that",
+          "start_s": 9.96,
+          "end_s": 10.24,
+          "frame": 598,
+          "end_frame": 614
+        },
+        {
+          "word": "breathes",
+          "start_s": 10.24,
+          "end_s": 10.58,
+          "frame": 614,
+          "end_frame": 635
+        },
+        {
+          "word": "with",
+          "start_s": 10.58,
+          "end_s": 10.7,
+          "frame": 635,
+          "end_frame": 642
+        },
+        {
+          "word": "your",
+          "start_s": 10.7,
+          "end_s": 10.86,
+          "frame": 642,
+          "end_frame": 652
+        },
+        {
+          "word": "cue.",
+          "start_s": 10.86,
+          "end_s": 11.12,
+          "frame": 652,
+          "end_frame": 667
+        },
+        {
+          "word": "Quiet",
+          "start_s": 11.66,
+          "end_s": 11.96,
+          "frame": 700,
+          "end_frame": 718
+        },
+        {
+          "word": "while",
+          "start_s": 11.96,
+          "end_s": 12.16,
+          "frame": 718,
+          "end_frame": 730
+        },
+        {
+          "word": "you",
+          "start_s": 12.16,
+          "end_s": 12.32,
+          "frame": 730,
+          "end_frame": 739
+        },
+        {
+          "word": "work,",
+          "start_s": 12.32,
+          "end_s": 12.56,
+          "frame": 739,
+          "end_frame": 754
+        },
+        {
+          "word": "alive",
+          "start_s": 13.0,
+          "end_s": 13.16,
+          "frame": 780,
+          "end_frame": 790
+        },
+        {
+          "word": "the",
+          "start_s": 13.16,
+          "end_s": 13.36,
+          "frame": 790,
+          "end_frame": 802
+        },
+        {
+          "word": "second",
+          "start_s": 13.36,
+          "end_s": 13.64,
+          "frame": 802,
+          "end_frame": 818
+        },
+        {
+          "word": "a",
+          "start_s": 13.64,
+          "end_s": 13.78,
+          "frame": 818,
+          "end_frame": 827
+        },
+        {
+          "word": "track",
+          "start_s": 13.78,
+          "end_s": 14.02,
+          "frame": 827,
+          "end_frame": 841
+        },
+        {
+          "word": "drops.",
+          "start_s": 14.02,
+          "end_s": 14.46,
+          "frame": 841,
+          "end_frame": 868
+        },
+        {
+          "word": "Real",
+          "start_s": 15.24,
+          "end_s": 15.54,
+          "frame": 914,
+          "end_frame": 932
+        },
+        {
+          "word": "liquid",
+          "start_s": 15.54,
+          "end_s": 15.86,
+          "frame": 932,
+          "end_frame": 952
+        },
+        {
+          "word": "glass,",
+          "start_s": 15.86,
+          "end_s": 16.32,
+          "frame": 952,
+          "end_frame": 979
+        },
+        {
+          "word": "bending",
+          "start_s": 16.76,
+          "end_s": 16.94,
+          "frame": 1006,
+          "end_frame": 1016
+        },
+        {
+          "word": "light",
+          "start_s": 16.94,
+          "end_s": 17.28,
+          "frame": 1016,
+          "end_frame": 1037
+        },
+        {
+          "word": "straight",
+          "start_s": 17.28,
+          "end_s": 17.6,
+          "frame": 1037,
+          "end_frame": 1056
+        },
+        {
+          "word": "off",
+          "start_s": 17.6,
+          "end_s": 17.78,
+          "frame": 1056,
+          "end_frame": 1067
+        },
+        {
+          "word": "your",
+          "start_s": 17.78,
+          "end_s": 17.94,
+          "frame": 1067,
+          "end_frame": 1076
+        },
+        {
+          "word": "cursor.",
+          "start_s": 17.94,
+          "end_s": 18.26,
+          "frame": 1076,
+          "end_frame": 1096
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "id": "scene3_kinetic_beat",
+      "label": "Kinetic Worlds & Beat Reaction",
+      "start_s": 18.745,
+      "end_s": 34.2475,
+      "text": "One tap unlocks ten kinetic worlds\u2014 live terminal code, drifting star maps, even a scrolling text thread, all locked to the beat. Words float click-through over your code, and when the kick lands, your whole screen feels it.",
+      "start_frame": 1125,
+      "end_frame": 2055,
+      "duration_frames": 930,
+      "words": [
+        {
+          "word": "One",
+          "start_s": 18.98,
+          "end_s": 19.18,
+          "frame": 1139,
+          "end_frame": 1151
+        },
+        {
+          "word": "tap",
+          "start_s": 19.18,
+          "end_s": 19.44,
+          "frame": 1151,
+          "end_frame": 1166
+        },
+        {
+          "word": "unlocks",
+          "start_s": 19.44,
+          "end_s": 19.9,
+          "frame": 1166,
+          "end_frame": 1194
+        },
+        {
+          "word": "10",
+          "start_s": 19.9,
+          "end_s": 20.18,
+          "frame": 1194,
+          "end_frame": 1211
+        },
+        {
+          "word": "kinetic",
+          "start_s": 20.18,
+          "end_s": 20.5,
+          "frame": 1211,
+          "end_frame": 1230
+        },
+        {
+          "word": "worlds.",
+          "start_s": 20.5,
+          "end_s": 20.98,
+          "frame": 1230,
+          "end_frame": 1259
+        },
+        {
+          "word": "Live",
+          "start_s": 21.92,
+          "end_s": 22.08,
+          "frame": 1315,
+          "end_frame": 1325
+        },
+        {
+          "word": "terminal",
+          "start_s": 22.08,
+          "end_s": 22.44,
+          "frame": 1325,
+          "end_frame": 1346
+        },
+        {
+          "word": "code.",
+          "start_s": 22.44,
+          "end_s": 22.9,
+          "frame": 1346,
+          "end_frame": 1374
+        },
+        {
+          "word": "Drifting",
+          "start_s": 23.86,
+          "end_s": 24.18,
+          "frame": 1432,
+          "end_frame": 1451
+        },
+        {
+          "word": "star",
+          "start_s": 24.18,
+          "end_s": 24.46,
+          "frame": 1451,
+          "end_frame": 1468
+        },
+        {
+          "word": "maps.",
+          "start_s": 24.46,
+          "end_s": 24.84,
+          "frame": 1468,
+          "end_frame": 1490
+        },
+        {
+          "word": "Even",
+          "start_s": 25.78,
+          "end_s": 25.98,
+          "frame": 1547,
+          "end_frame": 1559
+        },
+        {
+          "word": "a",
+          "start_s": 25.98,
+          "end_s": 26.14,
+          "frame": 1559,
+          "end_frame": 1568
+        },
+        {
+          "word": "scrolling",
+          "start_s": 26.14,
+          "end_s": 26.46,
+          "frame": 1568,
+          "end_frame": 1588
+        },
+        {
+          "word": "text",
+          "start_s": 26.46,
+          "end_s": 26.8,
+          "frame": 1588,
+          "end_frame": 1608
+        },
+        {
+          "word": "thread,",
+          "start_s": 26.8,
+          "end_s": 27.18,
+          "frame": 1608,
+          "end_frame": 1631
+        },
+        {
+          "word": "all",
+          "start_s": 27.48,
+          "end_s": 27.72,
+          "frame": 1649,
+          "end_frame": 1663
+        },
+        {
+          "word": "locked",
+          "start_s": 27.72,
+          "end_s": 28.02,
+          "frame": 1663,
+          "end_frame": 1681
+        },
+        {
+          "word": "to",
+          "start_s": 28.02,
+          "end_s": 28.22,
+          "frame": 1681,
+          "end_frame": 1693
+        },
+        {
+          "word": "the",
+          "start_s": 28.22,
+          "end_s": 28.3,
+          "frame": 1693,
+          "end_frame": 1698
+        },
+        {
+          "word": "beat.",
+          "start_s": 28.3,
+          "end_s": 28.52,
+          "frame": 1698,
+          "end_frame": 1711
+        },
+        {
+          "word": "Words",
+          "start_s": 28.52,
+          "end_s": 29.4,
+          "frame": 1711,
+          "end_frame": 1764
+        },
+        {
+          "word": "float",
+          "start_s": 29.4,
+          "end_s": 29.74,
+          "frame": 1764,
+          "end_frame": 1784
+        },
+        {
+          "word": "click",
+          "start_s": 29.74,
+          "end_s": 30.02,
+          "frame": 1784,
+          "end_frame": 1801
+        },
+        {
+          "word": "through",
+          "start_s": 30.02,
+          "end_s": 30.24,
+          "frame": 1801,
+          "end_frame": 1814
+        },
+        {
+          "word": "over",
+          "start_s": 30.24,
+          "end_s": 30.5,
+          "frame": 1814,
+          "end_frame": 1830
+        },
+        {
+          "word": "your",
+          "start_s": 30.5,
+          "end_s": 30.66,
+          "frame": 1830,
+          "end_frame": 1840
+        },
+        {
+          "word": "code,",
+          "start_s": 30.66,
+          "end_s": 30.98,
+          "frame": 1840,
+          "end_frame": 1859
+        },
+        {
+          "word": "and",
+          "start_s": 31.34,
+          "end_s": 31.5,
+          "frame": 1880,
+          "end_frame": 1890
+        },
+        {
+          "word": "when",
+          "start_s": 31.5,
+          "end_s": 31.6,
+          "frame": 1890,
+          "end_frame": 1896
+        },
+        {
+          "word": "the",
+          "start_s": 31.6,
+          "end_s": 31.72,
+          "frame": 1896,
+          "end_frame": 1903
+        },
+        {
+          "word": "kick",
+          "start_s": 31.72,
+          "end_s": 31.88,
+          "frame": 1903,
+          "end_frame": 1913
+        },
+        {
+          "word": "lands,",
+          "start_s": 31.88,
+          "end_s": 32.34,
+          "frame": 1913,
+          "end_frame": 1940
+        },
+        {
+          "word": "your",
+          "start_s": 32.64,
+          "end_s": 32.74,
+          "frame": 1958,
+          "end_frame": 1964
+        },
+        {
+          "word": "whole",
+          "start_s": 32.74,
+          "end_s": 32.98,
+          "frame": 1964,
+          "end_frame": 1979
+        },
+        {
+          "word": "screen",
+          "start_s": 32.98,
+          "end_s": 33.28,
+          "frame": 1979,
+          "end_frame": 1997
+        },
+        {
+          "word": "feels",
+          "start_s": 33.28,
+          "end_s": 33.6,
+          "frame": 1997,
+          "end_frame": 2016
+        },
+        {
+          "word": "it.",
+          "start_s": 33.6,
+          "end_s": 33.96,
+          "frame": 2016,
+          "end_frame": 2038
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "id": "scene4_standby_studio",
+      "label": "StandBy Deck & Studio",
+      "start_s": 34.2475,
+      "end_s": 45.8034,
+      "text": "Step away, tap B, and your monitor becomes a StandBy deck with spinning vinyl locked to the second. Open Verse Studio to dial in every shade, font, and millisecond of sync.",
+      "start_frame": 2055,
+      "end_frame": 2748,
+      "duration_frames": 693,
+      "words": [
+        {
+          "word": "Step",
+          "start_s": 34.44,
+          "end_s": 34.62,
+          "frame": 2066,
+          "end_frame": 2077
+        },
+        {
+          "word": "away,",
+          "start_s": 34.62,
+          "end_s": 34.92,
+          "frame": 2077,
+          "end_frame": 2095
+        },
+        {
+          "word": "tap",
+          "start_s": 35.28,
+          "end_s": 35.42,
+          "frame": 2117,
+          "end_frame": 2125
+        },
+        {
+          "word": "B,",
+          "start_s": 35.42,
+          "end_s": 35.72,
+          "frame": 2125,
+          "end_frame": 2143
+        },
+        {
+          "word": "and",
+          "start_s": 36.06,
+          "end_s": 36.28,
+          "frame": 2164,
+          "end_frame": 2177
+        },
+        {
+          "word": "your",
+          "start_s": 36.28,
+          "end_s": 36.4,
+          "frame": 2177,
+          "end_frame": 2184
+        },
+        {
+          "word": "monitor",
+          "start_s": 36.4,
+          "end_s": 36.72,
+          "frame": 2184,
+          "end_frame": 2203
+        },
+        {
+          "word": "becomes",
+          "start_s": 36.72,
+          "end_s": 37.1,
+          "frame": 2203,
+          "end_frame": 2226
+        },
+        {
+          "word": "a",
+          "start_s": 37.1,
+          "end_s": 37.32,
+          "frame": 2226,
+          "end_frame": 2239
+        },
+        {
+          "word": "stand",
+          "start_s": 37.32,
+          "end_s": 37.54,
+          "frame": 2239,
+          "end_frame": 2252
+        },
+        {
+          "word": "-by",
+          "start_s": 37.54,
+          "end_s": 37.78,
+          "frame": 2252,
+          "end_frame": 2267
+        },
+        {
+          "word": "deck",
+          "start_s": 37.78,
+          "end_s": 38.04,
+          "frame": 2267,
+          "end_frame": 2282
+        },
+        {
+          "word": "with",
+          "start_s": 38.04,
+          "end_s": 38.32,
+          "frame": 2282,
+          "end_frame": 2299
+        },
+        {
+          "word": "spinning",
+          "start_s": 38.32,
+          "end_s": 38.68,
+          "frame": 2299,
+          "end_frame": 2321
+        },
+        {
+          "word": "vinyl",
+          "start_s": 38.68,
+          "end_s": 39.08,
+          "frame": 2321,
+          "end_frame": 2345
+        },
+        {
+          "word": "locked",
+          "start_s": 39.08,
+          "end_s": 39.4,
+          "frame": 2345,
+          "end_frame": 2364
+        },
+        {
+          "word": "to",
+          "start_s": 39.4,
+          "end_s": 39.62,
+          "frame": 2364,
+          "end_frame": 2377
+        },
+        {
+          "word": "the",
+          "start_s": 39.62,
+          "end_s": 39.7,
+          "frame": 2377,
+          "end_frame": 2382
+        },
+        {
+          "word": "second.",
+          "start_s": 39.7,
+          "end_s": 40.0,
+          "frame": 2382,
+          "end_frame": 2400
+        },
+        {
+          "word": "Open",
+          "start_s": 40.72,
+          "end_s": 41.04,
+          "frame": 2443,
+          "end_frame": 2462
+        },
+        {
+          "word": "Verse",
+          "start_s": 41.04,
+          "end_s": 41.26,
+          "frame": 2462,
+          "end_frame": 2476
+        },
+        {
+          "word": "Studio",
+          "start_s": 41.26,
+          "end_s": 41.54,
+          "frame": 2476,
+          "end_frame": 2492
+        },
+        {
+          "word": "to",
+          "start_s": 41.54,
+          "end_s": 41.88,
+          "frame": 2492,
+          "end_frame": 2513
+        },
+        {
+          "word": "dial",
+          "start_s": 41.88,
+          "end_s": 42.12,
+          "frame": 2513,
+          "end_frame": 2527
+        },
+        {
+          "word": "in",
+          "start_s": 42.12,
+          "end_s": 42.38,
+          "frame": 2527,
+          "end_frame": 2543
+        },
+        {
+          "word": "every",
+          "start_s": 42.38,
+          "end_s": 42.72,
+          "frame": 2543,
+          "end_frame": 2563
+        },
+        {
+          "word": "shade,",
+          "start_s": 42.72,
+          "end_s": 43.04,
+          "frame": 2563,
+          "end_frame": 2582
+        },
+        {
+          "word": "font,",
+          "start_s": 43.8,
+          "end_s": 43.82,
+          "frame": 2628,
+          "end_frame": 2629
+        },
+        {
+          "word": "and",
+          "start_s": 44.24,
+          "end_s": 44.32,
+          "frame": 2654,
+          "end_frame": 2659
+        },
+        {
+          "word": "millisecond",
+          "start_s": 44.32,
+          "end_s": 44.84,
+          "frame": 2659,
+          "end_frame": 2690
+        },
+        {
+          "word": "of",
+          "start_s": 44.84,
+          "end_s": 44.96,
+          "frame": 2690,
+          "end_frame": 2698
+        },
+        {
+          "word": "sync.",
+          "start_s": 44.96,
+          "end_s": 45.2,
+          "frame": 2698,
+          "end_frame": 2712
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "id": "scene5_tech_stack",
+      "label": "Simplified Tech Stack",
+      "start_s": 45.8034,
+      "end_s": 52.5317,
+      "text": "Native speed, instant sync, zero CPU on pause\u2014 just pure sound turned into light.",
+      "start_frame": 2748,
+      "end_frame": 3152,
+      "duration_frames": 404,
+      "words": [
+        {
+          "word": "Native",
+          "start_s": 46.32,
+          "end_s": 46.32,
+          "frame": 2779,
+          "end_frame": 2779
+        },
+        {
+          "word": "speed,",
+          "start_s": 46.32,
+          "end_s": 46.74,
+          "frame": 2779,
+          "end_frame": 2804
+        },
+        {
+          "word": "instant",
+          "start_s": 47.06,
+          "end_s": 47.32,
+          "frame": 2824,
+          "end_frame": 2839
+        },
+        {
+          "word": "sync.",
+          "start_s": 47.32,
+          "end_s": 47.68,
+          "frame": 2839,
+          "end_frame": 2861
+        },
+        {
+          "word": "Zero",
+          "start_s": 48.36,
+          "end_s": 48.6,
+          "frame": 2902,
+          "end_frame": 2916
+        },
+        {
+          "word": "CPU",
+          "start_s": 48.6,
+          "end_s": 48.96,
+          "frame": 2916,
+          "end_frame": 2938
+        },
+        {
+          "word": "on",
+          "start_s": 48.96,
+          "end_s": 49.3,
+          "frame": 2938,
+          "end_frame": 2958
+        },
+        {
+          "word": "pause.",
+          "start_s": 49.3,
+          "end_s": 49.6,
+          "frame": 2958,
+          "end_frame": 2976
+        },
+        {
+          "word": "Just",
+          "start_s": 50.38,
+          "end_s": 50.62,
+          "frame": 3023,
+          "end_frame": 3037
+        },
+        {
+          "word": "pure",
+          "start_s": 50.62,
+          "end_s": 50.88,
+          "frame": 3037,
+          "end_frame": 3053
+        },
+        {
+          "word": "sound",
+          "start_s": 50.88,
+          "end_s": 51.18,
+          "frame": 3053,
+          "end_frame": 3071
+        },
+        {
+          "word": "turned",
+          "start_s": 51.18,
+          "end_s": 51.48,
+          "frame": 3071,
+          "end_frame": 3089
+        },
+        {
+          "word": "into",
+          "start_s": 51.48,
+          "end_s": 51.74,
+          "frame": 3089,
+          "end_frame": 3104
+        },
+        {
+          "word": "light.",
+          "start_s": 51.74,
+          "end_s": 52.02,
+          "frame": 3104,
+          "end_frame": 3121
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "id": "scene6_outro",
+      "label": "Outro & CTA",
+      "start_s": 52.5317,
+      "end_s": 60.3333,
+      "text": "Free, open source, built for people who actually feel their music. Star Verse on GitHub.",
+      "start_frame": 3152,
+      "end_frame": 3620,
+      "duration_frames": 468,
+      "words": [
+        {
+          "word": "Free,",
+          "start_s": 52.68,
+          "end_s": 53.02,
+          "frame": 3161,
+          "end_frame": 3181
+        },
+        {
+          "word": "open",
+          "start_s": 53.2,
+          "end_s": 53.52,
+          "frame": 3192,
+          "end_frame": 3211
+        },
+        {
+          "word": "source,",
+          "start_s": 53.52,
+          "end_s": 53.9,
+          "frame": 3211,
+          "end_frame": 3234
+        },
+        {
+          "word": "built",
+          "start_s": 54.3,
+          "end_s": 54.48,
+          "frame": 3258,
+          "end_frame": 3269
+        },
+        {
+          "word": "for",
+          "start_s": 54.48,
+          "end_s": 54.7,
+          "frame": 3269,
+          "end_frame": 3282
+        },
+        {
+          "word": "people",
+          "start_s": 54.7,
+          "end_s": 54.98,
+          "frame": 3282,
+          "end_frame": 3299
+        },
+        {
+          "word": "who",
+          "start_s": 54.98,
+          "end_s": 55.18,
+          "frame": 3299,
+          "end_frame": 3311
+        },
+        {
+          "word": "actually",
+          "start_s": 55.18,
+          "end_s": 55.62,
+          "frame": 3311,
+          "end_frame": 3337
+        },
+        {
+          "word": "feel",
+          "start_s": 55.62,
+          "end_s": 55.92,
+          "frame": 3337,
+          "end_frame": 3355
+        },
+        {
+          "word": "their",
+          "start_s": 55.92,
+          "end_s": 56.12,
+          "frame": 3355,
+          "end_frame": 3367
+        },
+        {
+          "word": "music.",
+          "start_s": 56.12,
+          "end_s": 56.5,
+          "frame": 3367,
+          "end_frame": 3390
+        },
+        {
+          "word": "Starverse",
+          "start_s": 56.5,
+          "end_s": 57.76,
+          "frame": 3390,
+          "end_frame": 3466
+        },
+        {
+          "word": "on",
+          "start_s": 57.76,
+          "end_s": 58.06,
+          "frame": 3466,
+          "end_frame": 3484
+        },
+        {
+          "word": "GitHub.",
+          "start_s": 58.06,
+          "end_s": 58.42,
+          "frame": 3484,
+          "end_frame": 3505
+        }
+      ]
+    }
+  ]
+}

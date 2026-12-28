@@ -1,0 +1,30 @@
+{
+  "name": "verse-video-v6",
+  "version": "1.0.0",
+  "private": true,
+  "description": "55.7s V6 Narrated SaaS 2.5D Launch Video for Verse \u2014 dynamic color themes + elastic motion",
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "still": "remotion still src/index.ts VerseV6",
+    "render": "remotion render src/index.ts VerseV6 out/verse-v6.mp4"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.2.8",
+    "@fontsource/jetbrains-mono": "^5.2.8",
+    "@fontsource/outfit": "^5.2.8",
+    "@fontsource/playfair-display": "^5.2.8",
+    "@remotion/bundler": "4.0.484",
+    "@remotion/cli": "4.0.484",
+    "@remotion/media-utils": "4.0.484",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.484"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "typescript": "^5.8.3"
+  }
+}

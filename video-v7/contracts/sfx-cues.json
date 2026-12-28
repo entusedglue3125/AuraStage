@@ -1,0 +1,106 @@
+{
+  "s1_error_thud": {
+    "time_s": 2.81,
+    "frame": 169
+  },
+  "s1_white_punch": {
+    "time_s": 2.5,
+    "frame": 150
+  },
+  "s1_shatter_drop": {
+    "time_s": 4.98,
+    "frame": 299
+  },
+  "s2_notch_expand": {
+    "time_s": 9.116,
+    "frame": 547
+  },
+  "s2_glass_shimmer": {
+    "time_s": 15.24,
+    "frame": 914
+  },
+  "s3_key_thock": {
+    "time_s": 18.98,
+    "frame": 1139
+  },
+  "s3_cut_stage": {
+    "time_s": 20.178,
+    "frame": 1211
+  },
+  "s3_cut_terminal": {
+    "time_s": 22.712,
+    "frame": 1363
+  },
+  "s3_cut_starmap": {
+    "time_s": 25.145,
+    "frame": 1509
+  },
+  "s3_cut_messages": {
+    "time_s": 27.545,
+    "frame": 1653
+  },
+  "s3_click_through": {
+    "time_s": 29.878,
+    "frame": 1793
+  },
+  "s3_kick_pulse": {
+    "time_s": 31.72,
+    "frame": 1903
+  },
+  "s4_tap_b": {
+    "time_s": 35.42,
+    "frame": 2125
+  },
+  "s4_needle_drop": {
+    "time_s": 35.914,
+    "frame": 2155
+  },
+  "s4_studio_cut": {
+    "time_s": 39.414,
+    "frame": 2365
+  },
+  "s4_swatch_1": {
+    "time_s": 40.414,
+    "frame": 2425
+  },
+  "s4_swatch_2": {
+    "time_s": 41.214,
+    "frame": 2473
+  },
+  "s4_swatch_3": {
+    "time_s": 42.014,
+    "frame": 2521
+  },
+  "s4_swatch_4": {
+    "time_s": 42.814,
+    "frame": 2569
+  },
+  "s4_font_tick": {
+    "time_s": 43.514,
+    "frame": 2611
+  },
+  "s5_pill_1": {
+    "time_s": 45.883,
+    "frame": 2753
+  },
+  "s5_pill_2": {
+    "time_s": 47.06,
+    "frame": 2824
+  },
+  "s5_pause_click": {
+    "time_s": 47.503,
+    "frame": 2850
+  },
+  "s5_bass_spike": {
+    "time_s": 50.27,
+    "frame": 3016
+  },
+  "s6_cursor_enter": {
+    "time_s": 55.182,
+    "frame": 3311
+  },
+  "s6_star_click": {
+    "time_s": 56.5,
+    "frame": 3390
+  }
+}
