@@ -2,8 +2,6 @@ name: Release Verse (macOS)
 
 on:
   push:
-    branches:
-      - "macos-dmg-ci"
     tags:
       - "v*"
   workflow_dispatch:
@@ -87,7 +85,7 @@ jobs:
         run: shasum -a 256 windows/electron/dist-mac/*.dmg
 
       - name: Upload macOS DMG artifact
-        if: github.event_name == 'workflow_dispatch' || github.ref_name == 'macos-dmg-ci'
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: release-mac-arm64
