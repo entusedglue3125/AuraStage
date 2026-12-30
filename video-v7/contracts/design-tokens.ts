@@ -1,5 +1,13 @@
 import { Easing } from 'remotion';
 import voTimingsRaw from './vo-timings.json';
+import sfxCuesRaw from './sfx-cues.json';
+
+export interface SfxCue {
+  time_s: number;
+  frame: number;
+}
+
+export const SFX_CUES = sfxCuesRaw as Record<string, SfxCue>;
 
 export interface VoWord {
   word: string;
@@ -29,7 +37,7 @@ export interface VoTimings {
   sample_rate: number;
   total_duration_s: number;
   total_frames: number;
-  max_internal_gap_s: number;
+  max_internal_gap_s?: number;
   whisper_transcript: string;
   scenes: VoScene[];
 }

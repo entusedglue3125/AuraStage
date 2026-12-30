@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   applySyncOffsetMs,
+  clampAudioLatencyMs,
   clampSyncOffsetMs,
   computeDiagnosticChecklist,
   reconcileSyncOffsetForTrack,
@@ -37,6 +38,17 @@ test('reconcileSyncOffsetForTrack preserves offset on same track and resets on t
 test('applySyncOffsetMs shifts playback time cleanly without going negative', () => {
   assert.equal(applySyncOffsetMs(5000, 350), 5350);
   assert.equal(applySyncOffsetMs(200, -500), 0);
+});
+
+test('clampAudioLatencyMs defaults to -150ms, clamps to -1500..+1500, and combines with per-song offset', () => {
+  assert.equal(clampAudioLatencyMs(undefined), -150);
+  assert.equal(clampAudioLatencyMs(Number.NaN), -150);
+  assert.equal(clampAudioLatencyMs(-2500), -1500);
+  assert.equal(clampAudioLatencyMs(2500), 1500);
+  assert.equal(clampAudioLatencyMs(-300), -300);
+
+  const combined = clampAudioLatencyMs(-150) + clampSyncOffsetMs(50);
+  assert.equal(applySyncOffsetMs(10000, combined), 9900);
 });
 
 test('togglePinnedStyle pins and unpins styles uniquely', () => {

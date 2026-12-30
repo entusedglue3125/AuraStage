@@ -12,7 +12,9 @@ const CHROME_BIN =
 const WEB_DIST = '/home/chakradhar/Downloads/lyrics/web/dist';
 const OUT_FOOTAGE = '/home/chakradhar/Downloads/lyrics/video-v7/public/footage';
 const OUT_STILLS = '/home/chakradhar/Downloads/lyrics/video-v7/public/stills';
-const COVER_PATH = '/home/chakradhar/Downloads/lyrics/video-v7/public/assets/mono-cover.png';
+const COVER_MONO_PATH = '/home/chakradhar/Downloads/lyrics/video-v7/public/assets/mono-cover.png';
+const COVER_MUTED_PATH = '/home/chakradhar/Downloads/lyrics/video-v7/public/assets/muted-cover.png';
+const SFX_CUES_PATH = '/home/chakradhar/Downloads/lyrics/video-v7/contracts/sfx-cues.json';
 const ANALYSE_RS = '/home/chakradhar/Downloads/lyrics/crates/aura-beat/src/analyse.rs';
 
 const FPS = 60;
@@ -81,6 +83,60 @@ const WORDSYNC_LINES = [
 ];
 
 const LRC = WORDSYNC_LINES.map((l) => {
+  const s = l.timestamp_ms / 1000;
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = (s % 60).toFixed(2).padStart(5, '0');
+  return `[${mm}:${ss}] ${l.text}`;
+}).join('\n');
+
+const MESSAGES_WORDSYNC_LINES = [
+  {
+    text: 'Floating through the velvet night,',
+    timestamp_ms: 500,
+    words: [
+      { text: 'Floating', start_ms: 500, end_ms: 1200 },
+      { text: 'through', start_ms: 1200, end_ms: 1900 },
+      { text: 'the', start_ms: 1900, end_ms: 2600 },
+      { text: 'velvet', start_ms: 2600, end_ms: 3300 },
+      { text: 'night,', start_ms: 3300, end_ms: 4100 },
+    ],
+  },
+  {
+    text: 'chasing signals in the light',
+    timestamp_ms: 4300,
+    words: [
+      { text: 'chasing', start_ms: 4300, end_ms: 4580 },
+      { text: 'signals', start_ms: 4580, end_ms: 4860 },
+      { text: 'in', start_ms: 4860, end_ms: 5140 },
+      { text: 'the', start_ms: 5140, end_ms: 5380 },
+      { text: 'light', start_ms: 5380, end_ms: 5620 },
+    ],
+  },
+  {
+    text: 'Harmonies across the stars, afar',
+    timestamp_ms: 5650,
+    words: [
+      { text: 'Harmonies', start_ms: 5650, end_ms: 5910 },
+      { text: 'across', start_ms: 5910, end_ms: 6170 },
+      { text: 'the', start_ms: 6170, end_ms: 6430 },
+      { text: 'stars,', start_ms: 6430, end_ms: 6690 },
+      { text: 'afar', start_ms: 6690, end_ms: 6950 },
+    ],
+  },
+  {
+    text: 'Infinite horizon glows, rhythm flows',
+    timestamp_ms: 7150,
+    words: [
+      { text: 'Infinite', start_ms: 7150, end_ms: 7410 },
+      { text: 'horizon', start_ms: 7410, end_ms: 7670 },
+      { text: 'glows,', start_ms: 7670, end_ms: 7930 },
+      { text: 'rhythm', start_ms: 7930, end_ms: 8190 },
+      { text: 'flows', start_ms: 8190, end_ms: 8450 },
+    ],
+  },
+];
+
+const MESSAGES_LRC = MESSAGES_WORDSYNC_LINES.map((l) => {
   const s = l.timestamp_ms / 1000;
   const mm = String(Math.floor(s / 60)).padStart(2, '0');
   const ss = (s % 60).toFixed(2).padStart(5, '0');
@@ -182,8 +238,11 @@ function startBridgeServer() {
     };
   }
 
-  const coverBytes = fs.readFileSync(COVER_PATH);
+  const monoCoverBytes = fs.readFileSync(COVER_MONO_PATH);
+  const mutedCoverBytes = fs.readFileSync(COVER_MUTED_PATH);
   const analyseSrc = fs.readFileSync(ANALYSE_RS, 'utf-8');
+  state.useMutedCover = false;
+  state.useMessagesTimeline = false;
 
   const server = http.createServer((req, res) => {
     const u = new URL(req.url || '/', 'http://127.0.0.1');
@@ -203,7 +262,7 @@ function startBridgeServer() {
 
     if (u.pathname === '/cover.png') {
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' });
-      res.end(coverBytes);
+      res.end(state.useMutedCover ? mutedCoverBytes : monoCoverBytes);
       return;
     }
     if (u.pathname === '/api/analyse') {
@@ -245,9 +304,9 @@ function startBridgeServer() {
           volume: 0.85,
           source: 'spotify_mpris',
         },
-        lrc: LRC,
-        wordsync_lines: WORDSYNC_LINES,
-        lyrics_sig: 'v8-demo-sig-1',
+        lrc: state.useMessagesTimeline ? MESSAGES_LRC : LRC,
+        wordsync_lines: state.useMessagesTimeline ? MESSAGES_WORDSYNC_LINES : WORDSYNC_LINES,
+        lyrics_sig: state.useMessagesTimeline ? 'v9-msg-scroll-sig' : 'v8-demo-sig-1',
         settings: state.settings,
         powerState: { playing: state.playing, screenLocked: false, awakeInhibited: true },
         backdropVersion: 1,
@@ -303,6 +362,10 @@ function startBridgeServer() {
         state.playing = Boolean(p);
       }, setPosition(sec) {
         state.posSec = sec;
+      }, setMutedCover(v) {
+        state.useMutedCover = Boolean(v);
+      }, setMessagesTimeline(v) {
+        state.useMessagesTimeline = Boolean(v);
       }, setSettings(patch) {
         state.settings = { ...state.settings, ...patch };
       }});
@@ -310,12 +373,14 @@ function startBridgeServer() {
   });
 }
 
-function openFfmpegPipe(outPath) {
+function openFfmpegPipe(outPath, { monochrome = true } = {}) {
+  const vf = monochrome ? 'fps=60,hue=s=0,eq=contrast=1.04' : 'fps=60';
   const proc = spawn('ffmpeg', [
     '-y', '-hide_banner', '-loglevel', 'error',
     '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', String(FPS),
     '-i', 'pipe:0',
-    '-vf', 'hue=s=0,eq=contrast=1.04',
+    '-vf', vf,
+    '-g', '1', '-bf', '0',
     '-c:v', 'libx264', '-crf', '14', '-preset', 'fast', '-pix_fmt', 'yuv420p',
     '-r', String(FPS),
     '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
@@ -325,23 +390,23 @@ function openFfmpegPipe(outPath) {
   return proc;
 }
 
-async function captureClip({ page, cdp, bridge, startPosSec, advanceClock = true, outFile, frames, stillAt, stillFile, onFrame }) {
-  const ff = openFfmpegPipe(outFile);
+async function captureClip({ page, cdp, bridge, startPosSec, advanceClock = true, monochrome = true, outFile, frames, stillAt, stillFile, onFrame }) {
+  const ff = openFfmpegPipe(outFile, { monochrome });
   if (typeof startPosSec === 'number') {
     bridge.setPosition(startPosSec);
   }
-  await page.evaluate(() => window.__v8EnableVirtualClock?.());
+  await page.evaluate(() => window.__v9EnableVirtualClock?.());
 
   for (let i = 0; i < frames; i++) {
     if (advanceClock && typeof startPosSec === 'number') {
       bridge.setPosition(startPosSec + i / FPS);
     }
     if (i > 0) {
-      await page.evaluate((dt) => window.__v8StepFrame?.(dt), 1000 / FPS);
+      await page.evaluate((dt) => window.__v9StepFrame?.(dt), 1000 / FPS);
     }
     if (onFrame) await onFrame(i, i / FPS);
-    // Allow React to paint the deterministic frame tick before capturing
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    // Wait 1 rAF so React paints the exact deterministic virtual frame timestamp without double-ticking
+    await page.evaluate(() => new Promise((r) => window.requestAnimationFrame(r)));
     const { data } = await cdp.send('Page.captureScreenshot', {
       format: 'jpeg',
       quality: 94,
@@ -351,9 +416,12 @@ async function captureClip({ page, cdp, bridge, startPosSec, advanceClock = true
       const png = await cdp.send('Page.captureScreenshot', { format: 'png' });
       const tmpStill = `${stillFile}.tmp.png`;
       fs.writeFileSync(tmpStill, Buffer.from(png.data, 'base64'));
-      const res = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', tmpStill, '-vf', 'hue=s=0,eq=contrast=1.04', stillFile], { stdio: 'inherit' });
+      const args = monochrome
+        ? ['-y', '-hide_banner', '-loglevel', 'error', '-i', tmpStill, '-vf', 'hue=s=0,eq=contrast=1.04', stillFile]
+        : ['-y', '-hide_banner', '-loglevel', 'error', '-i', tmpStill, stillFile];
+      const res = spawnSync('ffmpeg', args, { stdio: 'inherit' });
       fs.rmSync(tmpStill, { force: true });
-      if (res.status !== 0) throw new Error(`ffmpeg monochrome still conversion failed (${res.status})`);
+      if (res.status !== 0) throw new Error(`ffmpeg still conversion failed (${res.status})`);
     }
     if (!ff.stdin.write(buf)) {
       await new Promise((r) => ff.stdin.once('drain', r));
@@ -364,7 +432,7 @@ async function captureClip({ page, cdp, bridge, startPosSec, advanceClock = true
     ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}`))));
   });
   const kb = (fs.statSync(outFile).size / 1024).toFixed(0);
-  console.log(`  [OK] ${path.basename(outFile)} (${frames}f / ${(frames / FPS).toFixed(2)}s, ${kb} KB)`);
+  console.log(`  [OK] ${path.basename(outFile)} (${frames}f / ${(frames / FPS).toFixed(2)}s, ${kb} KB, mono=${monochrome}, all-intra)`);
 }
 
 function cubicEase(t) {
@@ -406,20 +474,22 @@ async function run() {
     page.on('console', (m) => { if (m.type() === 'error') console.log('    [console.error]', m.text().slice(0, 140)); });
     await page.addInitScript(() => {
       try { localStorage.clear(); } catch {}
-      // Deterministic 1:1 60fps virtual clock for React PlaybackClock (avoids 4x wall-clock drift during capture)
+      // V9 root-cause fix: hook performance.now, Date.now, AND requestAnimationFrame timestamp
+      // so ipc.ts PlaybackClock.tick(now - lastTime) advances strictly 16.6667ms/frame (zero backward snaps!)
       const origPerfNow = performance.now.bind(performance);
       const origDateNow = Date.now.bind(Date);
+      const origRAF = window.requestAnimationFrame.bind(window);
       let active = false;
       let vPerf = 0;
       let vDate = 0;
-      window.__v8EnableVirtualClock = () => {
+      window.__v9EnableVirtualClock = () => {
         if (!active) {
           vPerf = origPerfNow();
           vDate = origDateNow();
           active = true;
         }
       };
-      window.__v8StepFrame = (dtMs) => {
+      window.__v9StepFrame = (dtMs) => {
         if (!active) return;
         vPerf += dtMs;
         vDate += dtMs;
@@ -432,6 +502,8 @@ async function run() {
         configurable: true,
         value: () => (active ? Math.floor(vDate) : origDateNow()),
       });
+      window.requestAnimationFrame = (cb) =>
+        origRAF((realTs) => cb(active ? vPerf : realTs));
     });
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 9, g: 9, b: 11, a: 1 } });
@@ -505,16 +577,17 @@ async function run() {
   const only = process.argv.slice(2);
   const want = (id) => only.length === 0 || only.includes(id);
 
-  // ── CLIP 01: Dynamic Notch Expand (Music 2.2s -> Lyrics 2.3s -> Stage 2.5s -> Weather 1.1s) ──
+  // ── CLIP 01: Dynamic Notch Expand (selective muted cover color, mono UI) ──
   if (want('01')) {
-    console.log('\n=== Capturing 01_notch_expand.mp4 (8.5s) ===');
+    console.log('\n=== Capturing 01_notch_expand.mp4 (8.5s, selective muted cover) ===');
+    bridge.setMutedCover(true);
     bridge.setSettings(makeBaseSettings({ islandLook: 'glass', islandShape: 'classic', nowPlayingWidget: 'top_island', weatherEnabled: true }));
     bridge.setPlaying(true);
     bridge.setPosition(0.8);
     const { ctx, page, cdp } = await makePage(1, '#09090B');
     await page.goto(`${bridge.url}/?view=island&mode=compact`);
     await waitForApp(page);
-    await installObsidianWall(page, { orbOpacity: 0.46, topBias: true });
+    await installObsidianWall(page, { orbOpacity: 0.34, topBias: true });
     await page.evaluate(() => {
       const s = document.createElement('style');
       s.textContent = `
@@ -529,12 +602,13 @@ async function run() {
           transform: scale(1.28);
           transform-origin: top center;
         }
+        input[type="range"] { accent-color: #E4E4E7 !important; }
       `;
       document.head.appendChild(s);
     });
     await page.waitForTimeout(200);
     await captureClip({
-      page, cdp, bridge, startPosSec: 0.8,
+      page, cdp, bridge, startPosSec: 0.8, monochrome: false,
       outFile: path.join(OUT_FOOTAGE, '01_notch_expand.mp4'),
       frames: 510,
       stillAt: 220,
@@ -554,16 +628,17 @@ async function run() {
     await ctx.close();
   }
 
-  // ── CLIP 02: Liquid Glass Cursor Specular Glide (NO hover over album art!) ──
+  // ── CLIP 02: Liquid Glass Continuous Smooth Cursor Glide + Specular Sheen ──
   if (want('02')) {
-    console.log('\n=== Capturing 02_liquid_glass.mp4 (5s) ===');
+    console.log('\n=== Capturing 02_liquid_glass.mp4 (5s, live cursor glide + muted cover) ===');
+    bridge.setMutedCover(true);
     bridge.setSettings(makeBaseSettings({ islandLook: 'glass', islandShape: 'floating', nowPlayingWidget: 'top_island', weatherEnabled: true }));
     bridge.setPlaying(true);
     bridge.setPosition(1.6);
     const { ctx, page, cdp } = await makePage(1, '#09090B');
     await page.goto(`${bridge.url}/?view=island&mode=expanded`);
     await waitForApp(page);
-    await installObsidianWall(page, { orbOpacity: 0.62, topBias: false });
+    await installObsidianWall(page, { orbOpacity: 0.44, topBias: false });
     await page.evaluate(() => {
       const s = document.createElement('style');
       s.textContent = `
@@ -580,25 +655,18 @@ async function run() {
           transform: scale(1.22);
           transform-origin: center center;
         }
+        input[type="range"] { accent-color: #E4E4E7 !important; }
       `;
       document.head.appendChild(s);
-      // Visible white/silver specular light sheen tracking cursor across monochrome glass
       const sheen = document.createElement('div');
-      sheen.id = 'v8-glass-sheen';
-      sheen.style.cssText = 'position:fixed;width:280px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,0.28) 0%,rgba(228,228,231,0.12) 40%,transparent 72%);pointer-events:none;z-index:99990;transform:translate(-50%,-50%);mix-blend-mode:screen;filter:blur(8px);';
+      sheen.id = 'v9-glass-sheen';
+      sheen.style.cssText = 'position:fixed;width:290px;height:230px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,0.34) 0%,rgba(228,228,231,0.14) 40%,transparent 72%);pointer-events:none;z-index:99990;transform:translate(-50%,-50%);mix-blend-mode:screen;filter:blur(10px);';
       document.body.appendChild(sheen);
-      // Crisp cursor arrow + subtle halo
       const cur = document.createElement('div');
-      cur.id = 'v8-glass-cursor';
+      cur.id = 'v9-glass-cursor';
       cur.style.cssText = 'position:fixed;pointer-events:none;z-index:99999;transform:translate(-4px,-3px);';
-      cur.innerHTML = '<svg width="30" height="30" viewBox="0 0 28 28" style="filter:drop-shadow(0 4px 12px rgba(0,0,0,0.75))"><path d="M4 3L4 23L9.4 17.8L13.4 25.5L16.5 23.9L12.6 16.2L20.4 16.2Z" fill="#FAFAFC" stroke="#09090B" stroke-width="2" stroke-linejoin="round"/></svg>';
+      cur.innerHTML = '<svg width="32" height="32" viewBox="0 0 28 28" style="filter:drop-shadow(0 4px 12px rgba(0,0,0,0.78))"><path d="M4 3L4 23L9.4 17.8L13.4 25.5L16.5 23.9L12.6 16.2L20.4 16.2Z" fill="#FAFAFC" stroke="#09090B" stroke-width="2" stroke-linejoin="round"/></svg>';
       document.body.appendChild(cur);
-      window.addEventListener('mousemove', (e) => {
-        sheen.style.left = e.clientX + 'px';
-        sheen.style.top = e.clientY + 'px';
-        cur.style.left = e.clientX + 'px';
-        cur.style.top = e.clientY + 'px';
-      });
     });
     await page.waitForTimeout(350);
     const cardBox = await page.evaluate(() => {
@@ -608,33 +676,42 @@ async function run() {
     });
     console.log(`  [02 cardBox] x=${cardBox.x.toFixed(0)} y=${cardBox.y.toFixed(0)} w=${cardBox.w.toFixed(0)} h=${cardBox.h.toFixed(0)}`);
     await captureClip({
-      page, cdp, bridge, startPosSec: 1.6,
+      page, cdp, bridge, startPosSec: 1.6, monochrome: false,
       outFile: path.join(OUT_FOOTAGE, '02_liquid_glass.mp4'),
       frames: 300,
       stillAt: 135,
       stillFile: path.join(OUT_STILLS, '02_liquid_glass.png'),
       onFrame: async (i) => {
-        // Strictly stay on the right 0.30 -> 0.88 of the card so the left album art square NEVER gets hovered!
+        // Single smooth continuous left -> right glide across 0.31 -> 0.89 (never hovers album cover, never stalls!)
         const u = i / 299;
-        const wave = u < 0.5 ? cubicEase(u * 2) : 1 - cubicEase((u - 0.5) * 2);
-        const mx = cardBox.x + cardBox.w * (0.30 + wave * 0.58);
-        const my = cardBox.y + cardBox.h * (0.34 + Math.sin(u * Math.PI * 2) * 0.14);
+        const ease = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, u * 1.15));
+        const mx = cardBox.x + cardBox.w * (0.31 + ease * 0.58);
+        const my = cardBox.y + cardBox.h * (0.44 - Math.sin(ease * Math.PI) * 0.16);
         await page.mouse.move(mx, my);
+        await page.evaluate(({ x, y }) => {
+          const sh = document.getElementById('v9-glass-sheen');
+          const cu = document.getElementById('v9-glass-cursor');
+          if (sh) { sh.style.left = x + 'px'; sh.style.top = y + 'px'; }
+          if (cu) { cu.style.left = x + 'px'; cu.style.top = y + 'px'; }
+        }, { x: mx, y: my });
       },
     });
     await ctx.close();
   }
 
-  // ── CLIP 03a-d: Real Kinetic Worlds (4.0s each, 1.0x deterministic tempo) ─
-  if (want('03')) {
-    console.log('\n=== Capturing 03a..d Kinetic Worlds (4.0s each) ===');
-    const worlds = [
-      { id: '03d_stage', style: 'big_words', bg: 'aura', preset: 'monochrome', pos: 0.6, scale: 112 },
-      { id: '03a_terminal', style: 'terminal', bg: 'aura', preset: 'monochrome', pos: 4.4, scale: 112 },
-      { id: '03b_starmap', style: 'constellation', bg: 'aura', preset: 'monochrome', pos: 8.6, scale: 114 },
-      { id: '03c_messages', style: 'bubble', bg: 'black', preset: 'monochrome', pos: 9.0, scale: 112 },
+  // ── CLIP 03a-d: Real Kinetic Worlds (4.0s each, 1.0x deterministic, all-intra) ─
+  if (want('03') || want('03c')) {
+    console.log('\n=== Capturing 03a..d Kinetic Worlds (4.0s each, all-intra) ===');
+    bridge.setMutedCover(false);
+    const allWorlds = [
+      { id: '03d_stage', style: 'big_words', bg: 'aura', preset: 'monochrome', pos: 0.6, scale: 112, mono: true },
+      { id: '03a_terminal', style: 'terminal', bg: 'aura', preset: 'monochrome', pos: 4.4, scale: 112, mono: true },
+      { id: '03b_starmap', style: 'constellation', bg: 'aura', preset: 'monochrome', pos: 8.6, scale: 114, mono: true },
+      { id: '03c_messages', style: 'bubble', bg: 'black', preset: 'monochrome', pos: 4.55, scale: 112, mono: false },
     ];
+    const worlds = want('03') ? allWorlds : allWorlds.filter((w) => w.id === '03c_messages');
     for (const w of worlds) {
+      bridge.setMessagesTimeline(w.id === '03c_messages');
       bridge.setSettings(makeBaseSettings({
         style: w.style,
         background: w.bg,
@@ -643,27 +720,53 @@ async function run() {
         stageModeEnabled: true,
         standbyModeEnabled: false,
         textScalePct: w.scale,
-        lean: 8,
-        scatter: 10,
+        lean: 6,
+        scatter: 8,
       }));
       bridge.setPlaying(true);
       bridge.setPosition(w.pos);
       const { ctx, page, cdp } = await makePage(1, '#09090B');
       await page.goto(`${bridge.url}/?view=lyrics`);
       await waitForApp(page);
-      await page.evaluate((modeBg) => {
+      await page.evaluate(({ modeBg, isMsg }) => {
         document.documentElement.style.background = modeBg;
         document.body.style.background = modeBg;
-      }, w.id === '03a_terminal'
-        ? 'radial-gradient(ellipse 70% 60% at 50% 48%, rgba(250,250,252,0.10) 0%, #09090B 72%)'
-        : w.id === '03b_starmap'
-          ? 'radial-gradient(ellipse 70% 60% at 50% 48%, rgba(212,212,216,0.12) 0%, #09090B 74%)'
-          : w.id === '03c_messages'
-            ? 'radial-gradient(ellipse 70% 60% at 50% 50%, rgba(228,228,231,0.11) 0%, #09090B 76%)'
-            : 'radial-gradient(ellipse 70% 60% at 45% 45%, rgba(250,250,252,0.13) 0%, rgba(113,113,122,0.09) 45%, #09090B 78%)');
+        if (isMsg) {
+          // Restrained selective color: ONLY the active bubble is soft True Blue oklch(0.64 0.14 250)
+          const st = document.createElement('style');
+          st.textContent = `
+            #root .animate-bubble-enter {
+              background-color: #1C1C22 !important;
+              border: 1px solid rgba(255,255,255,0.08) !important;
+              box-shadow: 0 4px 18px rgba(0,0,0,0.48) !important;
+            }
+            #root .animate-bubble-enter svg path {
+              fill: #1C1C22 !important;
+            }
+            #root [style*="opacity: 1"] > .animate-bubble-enter {
+              background-color: oklch(0.64 0.14 250) !important;
+              border: none !important;
+              box-shadow: 0 12px 30px -6px oklch(0.64 0.14 250 / 0.45) !important;
+            }
+            #root [style*="opacity: 1"] > .animate-bubble-enter svg path {
+              fill: oklch(0.64 0.14 250) !important;
+            }
+          `;
+          document.head.appendChild(st);
+        }
+      }, {
+        modeBg: w.id === '03a_terminal'
+          ? 'radial-gradient(ellipse 70% 60% at 50% 48%, rgba(250,250,252,0.10) 0%, #09090B 72%)'
+          : w.id === '03b_starmap'
+            ? 'radial-gradient(ellipse 70% 60% at 50% 48%, rgba(212,212,216,0.12) 0%, #09090B 74%)'
+            : w.id === '03c_messages'
+              ? '#09090B'
+              : 'radial-gradient(ellipse 70% 60% at 45% 45%, rgba(250,250,252,0.13) 0%, rgba(113,113,122,0.09) 45%, #09090B 78%)',
+        isMsg: w.id === '03c_messages',
+      });
       await page.waitForTimeout(350);
       await captureClip({
-        page, cdp, bridge, startPosSec: w.pos,
+        page, cdp, bridge, startPosSec: w.pos, monochrome: w.mono,
         outFile: path.join(OUT_FOOTAGE, `${w.id}.mp4`),
         frames: 240,
         stillAt: 120,
@@ -671,29 +774,33 @@ async function run() {
       });
       await ctx.close();
     }
+    bridge.setMessagesTimeline(false);
 
     // Concat 03_worlds_cut.mp4
-    const listFile = '/tmp/capture-qa/worlds-concat.txt';
-    fs.mkdirSync('/tmp/capture-qa', { recursive: true });
-    fs.writeFileSync(listFile, worlds.map((w) => `file '${path.join(OUT_FOOTAGE, `${w.id}.mp4`)}'`).join('\n'));
-    await new Promise((resolve, reject) => {
-      const ff = spawn('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', path.join(OUT_FOOTAGE, '03_worlds_cut.mp4')], { stdio: 'inherit' });
-      ff.on('close', (c) => (c === 0 ? resolve() : reject(new Error(`concat exit ${c}`))));
-    });
-    console.log('  [OK] 03_worlds_cut.mp4 (concat)');
+    if (worlds.length === 4) {
+      const listFile = '/tmp/capture-qa/worlds-concat.txt';
+      fs.mkdirSync('/tmp/capture-qa', { recursive: true });
+      fs.writeFileSync(listFile, worlds.map((w) => `file '${path.join(OUT_FOOTAGE, `${w.id}.mp4`)}'`).join('\n'));
+      await new Promise((resolve, reject) => {
+        const ff = spawn('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', path.join(OUT_FOOTAGE, '03_worlds_cut.mp4')], { stdio: 'inherit' });
+        ff.on('close', (c) => (c === 0 ? resolve() : reject(new Error(`concat exit ${c}`))));
+      });
+      console.log('  [OK] 03_worlds_cut.mp4 (concat)');
+    }
   }
 
-  // ── CLIP 04: Real Click-Through Lyrics (~25% smaller, natural tempo) Over analyse.rs ──
+  // ── CLIP 04: Real Click-Through Lyrics (~20% smaller, no bottom caption clash!) ──
   if (want('04')) {
-    console.log('\n=== Capturing 04_clickthrough_code.mp4 (6s) ===');
+    console.log('\n=== Capturing 04_clickthrough_code.mp4 (6s, pure mono, no bottom caption) ===');
+    bridge.setMutedCover(false);
     bridge.setSettings(makeBaseSettings({
       style: 'big_words',
       colorPreset: 'monochrome',
       lyricsOverlayEnabled: true,
       standbyModeEnabled: false,
-      textScalePct: 84,
-      lean: 6,
-      scatter: 8,
+      textScalePct: 72,
+      lean: 4,
+      scatter: 6,
     }));
     bridge.setPlaying(true);
     bridge.setPosition(0.6);
@@ -705,9 +812,11 @@ async function run() {
       document.documentElement.style.background = '#0B0D12';
       document.body.style.background = '#0B0D12';
       const s = document.createElement('style');
-      s.textContent = '#root .aura-word { text-shadow: 0 6px 34px rgba(9,9,11,0.92), 0 2px 14px rgba(9,9,11,0.82) !important; }';
+      s.textContent = `
+        #root .aura-word { text-shadow: 0 6px 36px rgba(9,9,11,0.96), 0 2px 14px rgba(9,9,11,0.88) !important; }
+        #root .absolute.bottom-14 { display: none !important; }
+      `;
       document.head.appendChild(s);
-      // Real IDE backdrop sitting *behind* #root (transparent click-through lyrics overlay)
       const ide = document.createElement('div');
       ide.id = 'v7-ide-bg';
       ide.style.cssText = 'position:fixed;inset:0;z-index:0;background:#0C0E14;font-family:"JetBrains Mono",ui-monospace,monospace;display:flex;flex-direction:column;overflow:hidden;';
@@ -737,9 +846,9 @@ async function run() {
       ide.appendChild(scroller);
       document.body.insertBefore(ide, document.body.firstChild);
 
-      // Soft dark radial scrim strictly between IDE and #root so floating lyrics pop cleanly
+      // Stronger soft dark radial scrim strictly behind floating lyrics
       const scrim = document.createElement('div');
-      scrim.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 52% 24% at 50% 50%, rgba(9,9,11,0.78) 0%, transparent 100%);';
+      scrim.style.cssText = 'position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 46% 24% at 50% 50%, rgba(9,9,11,0.86) 0%, transparent 100%);';
       document.body.insertBefore(scrim, document.getElementById('root'));
 
       const root = document.getElementById('root');
@@ -756,14 +865,14 @@ async function run() {
     }, analyseLines);
 
     await captureClip({
-      page, cdp, bridge, startPosSec: 0.6,
+      page, cdp, bridge, startPosSec: 0.6, monochrome: true,
       outFile: path.join(OUT_FOOTAGE, '04_clickthrough_code.mp4'),
       frames: 360,
       stillAt: 185,
       stillFile: path.join(OUT_STILLS, '04_clickthrough_code.png'),
       onFrame: async (i) => {
         const u = i / 359;
-        const scrollPx = Math.round(cubicEase(u) * 420);
+        const scrollPx = Math.round(cubicEase(u) * 380);
         const hiRow = 10 + Math.floor(u * 12);
         const cx = 560 + Math.sin(u * Math.PI * 1.4) * 320;
         const cy = 460 + Math.cos(u * Math.PI) * 90;
@@ -783,9 +892,10 @@ async function run() {
     await ctx.close();
   }
 
-  // ── CLIP 05: Real StandBy Vinyl Deck (turntable + tonearm, 5s) ──────────
+  // ── CLIP 05: Real StandBy Vinyl Deck (muted label color, mono chrome, 5s) ──
   if (want('05')) {
-    console.log('\n=== Capturing 05_standby_vinyl.mp4 (5s) ===');
+    console.log('\n=== Capturing 05_standby_vinyl.mp4 (5s, muted vinyl center label) ===');
+    bridge.setMutedCover(true);
     bridge.setSettings(makeBaseSettings({
       standbyModeEnabled: true,
       standbyDesign: 'turntable',
@@ -800,7 +910,7 @@ async function run() {
     await setDarkBg();
     await page.waitForTimeout(400);
     await captureClip({
-      page, cdp, bridge, startPosSec: 1.0,
+      page, cdp, bridge, startPosSec: 1.0, monochrome: false,
       outFile: path.join(OUT_FOOTAGE, '05_standby_vinyl.mp4'),
       frames: 300,
       stillAt: 150,
@@ -809,18 +919,30 @@ async function run() {
     await ctx.close();
   }
 
-  // ── CLIP 06: Real Verse Studio (gentle Big Words + relaxed panels, 8s) ──
+  // ── CLIP 06: Real Verse Studio (VO-synced shade -> font -> Live Sync ±ms!) ──
   if (want('06')) {
-    console.log('\n=== Capturing 06_studio_live.mp4 (8s) ===');
+    console.log('\n=== Capturing 06_studio_live.mp4 (7.5s, selective swatch + sync nudge) ===');
+    const cues = JSON.parse(fs.readFileSync(SFX_CUES_PATH, 'utf-8'));
+    const studioT0 = cues.s4_studio_cut.time_s;
+    const fShade = Math.max(12, Math.round((cues.s4_shade_t.time_s - studioT0 - 0.55) * FPS));
+    const fFont = Math.max(fShade + 82, Math.round((cues.s4_font_t.time_s - studioT0 - 0.20) * FPS));
+    const fSync = Math.max(fFont + 62, Math.round((cues.s4_sync_t.time_s - studioT0 - 0.25) * FPS));
+    console.log(`  [06 Studio triggers] fShade=${fShade}, fFont=${fFont}, fSync=${fSync}`);
+
+    bridge.setMutedCover(true);
     bridge.setSettings(makeBaseSettings({
       style: 'big_words',
       background: 'aura',
       colorPreset: 'monochrome',
       standbyModeEnabled: false,
       matchAlbumCover: false,
-      highlightColor: '#FFFFFF',
-      lean: 6,
-      scatter: 8,
+      lyricColor: '#FFFFFF',
+      highlightColor: '#F4F4F5',
+      edgeOverrideColors: true,
+      edgeColor1: '#E4E4E7',
+      edgeColor2: '#71717A',
+      lean: 5,
+      scatter: 6,
     }));
     bridge.setPlaying(true);
     bridge.setPosition(0.6);
@@ -828,19 +950,21 @@ async function run() {
     await page.goto(`${bridge.url}/?view=preview`);
     await waitForApp(page);
     await setDarkBg();
-    const swatchColors = ['#FFFFFF', '#D4D4D8', '#A1A1AA', '#F4F4F5'];
+    const swatchColors = ['#538DF0', '#A78BFA', '#38BDF8'];
     await captureClip({
-      page, cdp, bridge, startPosSec: 0.6,
+      page, cdp, bridge, startPosSec: 0.6, monochrome: false,
       outFile: path.join(OUT_FOOTAGE, '06_studio_live.mp4'),
-      frames: 480,
-      stillAt: 170,
+      frames: 450,
+      stillAt: fShade + 38,
       stillFile: path.join(OUT_STILLS, '06_studio_live.png'),
       onFrame: async (i) => {
-        if (i === 18) {
+        if (i === fShade) {
           await page.getByRole('button', { name: 'Aesthetics' }).click().catch(() => {});
-        } else if (i === 60 || i === 108 || i === 156 || i === 204) {
-          const idx = { 60: 0, 108: 1, 156: 2, 204: 3 }[i];
+        } else if (i === fShade + 22 || i === fShade + 46 || i === fShade + 68) {
+          const idx = { [fShade + 22]: 0, [fShade + 46]: 1, [fShade + 68]: 2 }[i];
           const hex = swatchColors[idx];
+          // Subtle color on the small swatch button + gentle edge-light tint only; big lyrics stay white
+          bridge.setSettings({ edgeOverrideColors: true, edgeColor1: hex, edgeColor2: '#3F3F46' });
           await page.evaluate((c) => {
             const labels = Array.from(document.querySelectorAll('label'));
             const hl = labels.find((l) => l.textContent?.includes('Highlight'));
@@ -852,25 +976,31 @@ async function run() {
               inp.dispatchEvent(new Event('change', { bubbles: true }));
             }
           }, hex);
-        } else if (i === 246) {
+        } else if (i === fFont) {
           await page.getByRole('button', { name: 'Font' }).click().catch(() => {});
-        } else if (i === 290) {
+        } else if (i === fFont + 24) {
           await page.evaluate(() => {
             const btns = Array.from(document.querySelectorAll('button'));
             btns.find((b) => /serif|playfair|editorial/i.test(b.textContent || ''))?.click();
           });
-        } else if (i === 340) {
+        } else if (i === fFont + 46) {
           await page.evaluate(() => {
             const btns = Array.from(document.querySelectorAll('button'));
             btns.find((b) => /mono|code|jetbrains/i.test(b.textContent || ''))?.click();
           });
-        } else if (i === 390) {
+        } else if (i === fSync) {
           await page.evaluate(() => {
-            const btn = document.querySelector('button[title*="Diagnostic" i], button[title*="Status" i], button[title*="Sync" i]');
+            const btn = document.querySelector('button[title="Player Sync & Audio Diagnostics"], button[title*="Diagnostics" i]');
             if (btn) btn.click();
           });
-        } else if (i >= 410 && i <= 465) {
-          const val = Math.round(((i - 410) / 55) * 650);
+        } else if (i >= fSync + 14 && i <= fSync + 89) {
+          const u = (i - (fSync + 14)) / 75;
+          // Smooth animated ±ms nudge: 0 -> +350 -> -150 -> +100
+          const val = u < 0.35
+            ? Math.round((u / 0.35) * 350)
+            : u < 0.72
+              ? Math.round(350 - ((u - 0.35) / 0.37) * 500)
+              : Math.round(-150 + ((u - 0.72) / 0.28) * 250);
           await page.evaluate((v) => {
             const rng = document.querySelector('input[type="range"][min="-2000"]');
             if (rng) {
@@ -886,16 +1016,17 @@ async function run() {
     await ctx.close();
   }
 
-  // ── CLIP 07: Real Pause -> Equalizer Drops Cleanly to Zero/Idle (4s) ────
+  // ── CLIP 07: Real Pause -> Equalizer Drops Cleanly (muted cover, 4s) ──────
   if (want('07')) {
-    console.log('\n=== Capturing 07_pause_idle.mp4 (4s) ===');
+    console.log('\n=== Capturing 07_pause_idle.mp4 (4s, muted cover) ===');
+    bridge.setMutedCover(true);
     bridge.setSettings(makeBaseSettings({ islandLook: 'glass', islandShape: 'floating', nowPlayingWidget: 'top_island' }));
     bridge.setPlaying(true);
     bridge.setPosition(1.4);
     const { ctx, page, cdp } = await makePage(1, '#09090B');
     await page.goto(`${bridge.url}/?view=island&mode=expanded`);
     await waitForApp(page);
-    await installObsidianWall(page, { orbOpacity: 0.44, topBias: false });
+    await installObsidianWall(page, { orbOpacity: 0.30, topBias: false });
     await page.evaluate(() => {
       const s = document.createElement('style');
       s.textContent = `
@@ -912,12 +1043,13 @@ async function run() {
           transform: scale(1.22);
           transform-origin: center center;
         }
+        input[type="range"] { accent-color: #E4E4E7 !important; }
       `;
       document.head.appendChild(s);
     });
     await page.waitForTimeout(300);
     await captureClip({
-      page, cdp, bridge, startPosSec: 1.4, advanceClock: false,
+      page, cdp, bridge, startPosSec: 1.4, advanceClock: false, monochrome: false,
       outFile: path.join(OUT_FOOTAGE, '07_pause_idle.mp4'),
       frames: 240,
       stillAt: 165,

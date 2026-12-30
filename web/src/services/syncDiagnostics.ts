@@ -32,6 +32,14 @@ export interface DiagnosticChecklist {
   items: DiagnosticItem[];
 }
 
+export const DEFAULT_AUDIO_LATENCY_MS = -150;
+
+export function clampAudioLatencyMs(value: number | undefined): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return DEFAULT_AUDIO_LATENCY_MS;
+  return Math.round(Math.max(-1500, Math.min(1500, n)));
+}
+
 export function clampSyncOffsetMs(value: number | undefined): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return 0;

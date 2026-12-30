@@ -1,0 +1,73 @@
+{
+  "provider": "freesound",
+  "query": "cinematic whoosh",
+  "license_policy": "cc0",
+  "ordering": "relevance; popularity is supporting evidence only",
+  "results": [
+    {
+      "id": "fs:475896",
+      "title": "ESE - WHOOSH - QUICK - Movement C.wav",
+      "author": "EpicSoundEffects",
+      "duration_seconds": 0.386,
+      "preview_url": "https://cdn.freesound.org/previews/475/475896_10132460-hq.mp3",
+      "downloads": 501,
+      "page_url": "https://freesound.org/people/EpicSoundEffects/sounds/475896/",
+      "license_label": "Creative Commons 0",
+      "description": "Our sounds will change the way you create. But don’t just take our word for it… Hear for yourself. Create your free account, and get FREE new sound samples every month here : http://bit.ly/2FL0juc",
+      "rating": 4.5,
+      "rating_count": 12
+    },
+    {
+      "id": "fs:802119",
+      "title": "whoosh_fx",
+      "author": "ScythicBlade",
+      "duration_seconds": 1.0,
+      "preview_url": "https://cdn.freesound.org/previews/802/802119_17255508-hq.mp3",
+      "downloads": 104,
+      "page_url": "https://freesound.org/people/ScythicBlade/sounds/802119/",
+      "license_label": "Creative Commons 0",
+      "description": "A 1-second white-noise whoosh with a 0.1 s fade-in and 0.2 s fade-out envelope, ideal for marking section changes or transitions in a mix",
+      "rating": 3.2,
+      "rating_count": 10
+    },
+    {
+      "id": "fs:127197",
+      "title": "fast simple chop 5.aif",
+      "author": "dave.des",
+      "duration_seconds": 0.5,
+      "preview_url": "https://cdn.freesound.org/previews/127/127197_162543-hq.mp3",
+      "downloads": 23637,
+      "page_url": "https://freesound.org/people/dave.des/sounds/127197/",
+      "license_label": "Creative Commons 0",
+      "description": "A quick and low \"whoosh\" or \"hit\" sound for cinema.",
+      "rating": 4.6,
+      "rating_count": 150
+    },
+    {
+      "id": "fs:179779",
+      "title": "wipe2.wav",
+      "author": "Sclolex",
+      "duration_seconds": 1.00295,
+      "preview_url": "https://cdn.freesound.org/previews/179/179779_985466-hq.mp3",
+      "downloads": 3711,
+      "page_url": "https://freesound.org/people/Sclolex/sounds/179779/",
+      "license_label": "Creative Commons 0",
+      "description": "A short whoosh sound that can be used to set off a crossfade between scenes etc. Created with audacity.",
+      "rating": 4.7,
+      "rating_count": 22
+    },
+    {
+      "id": "fs:850767",
+      "title": "Ghostly Whoosh - Horror Game UI",
+      "author": "TommasoMotteran",
+      "duration_seconds": 2.0,
+      "preview_url": "https://cdn.freesound.org/previews/850/850767_18681946-hq.mp3",
+      "downloads": 243,
+      "page_url": "https://freesound.org/people/TommasoMotteran/sounds/850767/",
+      "license_label": "Creative Commons 0",
+      "description": "ps1 horror style",
+      "rating": 4.6,
+      "rating_count": 8
+    }
+  ]
+}

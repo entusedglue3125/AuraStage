@@ -1,219 +1,224 @@
 {
-  "voice_engine": "kokoro-v1.0-onnx/af_heart",
+  "voice_engine": "elevenlabs/sampleaudio1.mp3",
   "kinetic_pronunciation": "kinetic",
   "fps": 60,
   "sample_rate": 48000,
-  "total_duration_s": 60.3333,
-  "total_frames": 3620,
-  "max_internal_gap_s": 0.68,
-  "whisper_transcript": "Your music hits like a live show, so why are your lyrics stuck in a dead white box? Meet verse, music turned into motion, right on your desktop. Up top, a notch that breathes with your cue. Quiet while you work, alive the second a track drops. Real liquid glass, bending light straight off your cursor. One tap unlocks 10 kinetic worlds. Live terminal code. Drifting star maps. Even a scrolling text thread, all locked to the beat. Words float click through over your code, and when the kick lands, your whole screen feels it. Step away, tap B, and your monitor becomes a stand-by deck with spinning vinyl locked to the second. Open Verse Studio to dial in every shade, font, and millisecond of sync. Native speed, instant sync. Zero CPU on pause. Just pure sound turned into light. Free, open source, built for people who actually feel their music. Starverse on GitHub.",
+  "total_duration_s": 69.65,
+  "total_frames": 4179,
+  "star_verse_split": {
+    "original_split_s": 62.255,
+    "inserted_room_tone_ms": 110,
+    "boundary_delta_head": 0.0,
+    "boundary_delta_tail": 0.0
+  },
+  "whisper_transcript": "Your music hits like a live show. So why are your lyrics stuck in a dead white box? Meet verse. Music turned into motion, right on your desktop. Up top, a notch that breathes with your cue. Quiet while you work, alive the second a track drops. Real liquid glass, bending light straight off your cursor. One tap unlocks 10 kinetic worlds. Live terminal code, drifting star maps, even a scrolling text thread, all locked to the beat. Words float click through over your code. And when the kick lands, your whole screen feels it. Step away, tap B, and your monitor becomes a standby deck with spinning vinyl locked to the second. Open Verse Studio to dial in every shade, font, and millisecond of sync. Native speed, instant sync, zero CPU on pause. Just pure sound turned into light. Free, open source, built for people who actually feel their music. Starverse on GitHub.",
   "scenes": [
     {
       "index": 1,
       "id": "scene1_hook",
       "label": "Hook",
       "start_s": 0.0,
-      "end_s": 8.7159,
-      "text": "Your music hits like a live show\u2014so why are your lyrics stuck in a dead white box? Meet Verse. Music turned into motion, right on your desktop.",
+      "end_s": 11.15,
+      "text": "Your music hits like a live show. So why are your lyrics stuck in a dead white box? Meet Verse. Music turned into motion, right on your desktop.",
       "start_frame": 0,
-      "end_frame": 523,
-      "duration_frames": 523,
+      "end_frame": 669,
+      "duration_frames": 669,
       "words": [
         {
           "word": "Your",
           "start_s": 0.0,
-          "end_s": 0.26,
+          "end_s": 0.22,
           "frame": 0,
-          "end_frame": 16
+          "end_frame": 13
         },
         {
           "word": "music",
-          "start_s": 0.26,
-          "end_s": 0.58,
-          "frame": 16,
-          "end_frame": 35
+          "start_s": 0.22,
+          "end_s": 0.6,
+          "frame": 13,
+          "end_frame": 36
         },
         {
           "word": "hits",
-          "start_s": 0.58,
-          "end_s": 0.82,
-          "frame": 35,
-          "end_frame": 49
+          "start_s": 0.6,
+          "end_s": 0.92,
+          "frame": 36,
+          "end_frame": 55
         },
         {
           "word": "like",
-          "start_s": 0.82,
-          "end_s": 1.02,
-          "frame": 49,
-          "end_frame": 61
-        },
-        {
-          "word": "a",
-          "start_s": 1.02,
+          "start_s": 0.92,
           "end_s": 1.14,
-          "frame": 61,
+          "frame": 55,
           "end_frame": 68
         },
         {
-          "word": "live",
+          "word": "a",
           "start_s": 1.14,
           "end_s": 1.34,
           "frame": 68,
           "end_frame": 80
         },
         {
-          "word": "show,",
+          "word": "live",
           "start_s": 1.34,
-          "end_s": 1.66,
+          "end_s": 1.62,
           "frame": 80,
-          "end_frame": 100
+          "end_frame": 97
         },
         {
-          "word": "so",
-          "start_s": 2.18,
-          "end_s": 2.2,
-          "frame": 131,
-          "end_frame": 132
+          "word": "show.",
+          "start_s": 1.62,
+          "end_s": 2.02,
+          "frame": 97,
+          "end_frame": 121
+        },
+        {
+          "word": "So",
+          "start_s": 2.7,
+          "end_s": 2.72,
+          "frame": 162,
+          "end_frame": 163
         },
         {
           "word": "why",
-          "start_s": 2.2,
-          "end_s": 2.42,
-          "frame": 132,
-          "end_frame": 145
+          "start_s": 2.72,
+          "end_s": 3.32,
+          "frame": 163,
+          "end_frame": 199
         },
         {
           "word": "are",
-          "start_s": 2.42,
-          "end_s": 2.56,
-          "frame": 145,
-          "end_frame": 154
+          "start_s": 3.32,
+          "end_s": 3.5,
+          "frame": 199,
+          "end_frame": 210
         },
         {
           "word": "your",
-          "start_s": 2.56,
-          "end_s": 2.66,
-          "frame": 154,
-          "end_frame": 160
+          "start_s": 3.5,
+          "end_s": 3.66,
+          "frame": 210,
+          "end_frame": 220
         },
         {
           "word": "lyrics",
-          "start_s": 2.66,
-          "end_s": 2.96,
-          "frame": 160,
-          "end_frame": 178
+          "start_s": 3.66,
+          "end_s": 4.02,
+          "frame": 220,
+          "end_frame": 241
         },
         {
           "word": "stuck",
-          "start_s": 2.96,
-          "end_s": 3.26,
-          "frame": 178,
-          "end_frame": 196
+          "start_s": 4.02,
+          "end_s": 4.34,
+          "frame": 241,
+          "end_frame": 260
         },
         {
           "word": "in",
-          "start_s": 3.26,
-          "end_s": 3.42,
-          "frame": 196,
-          "end_frame": 205
+          "start_s": 4.34,
+          "end_s": 4.5,
+          "frame": 260,
+          "end_frame": 270
         },
         {
           "word": "a",
-          "start_s": 3.42,
-          "end_s": 3.54,
-          "frame": 205,
-          "end_frame": 212
+          "start_s": 4.5,
+          "end_s": 4.66,
+          "frame": 270,
+          "end_frame": 280
         },
         {
           "word": "dead",
-          "start_s": 3.54,
-          "end_s": 3.74,
-          "frame": 212,
-          "end_frame": 224
+          "start_s": 4.66,
+          "end_s": 4.88,
+          "frame": 280,
+          "end_frame": 293
         },
         {
           "word": "white",
-          "start_s": 3.74,
-          "end_s": 3.98,
-          "frame": 224,
-          "end_frame": 239
+          "start_s": 4.88,
+          "end_s": 5.1,
+          "frame": 293,
+          "end_frame": 306
         },
         {
           "word": "box?",
-          "start_s": 3.98,
-          "end_s": 4.44,
-          "frame": 239,
-          "end_frame": 266
+          "start_s": 5.1,
+          "end_s": 5.62,
+          "frame": 306,
+          "end_frame": 337
         },
         {
           "word": "Meet",
-          "start_s": 4.98,
-          "end_s": 5.12,
-          "frame": 299,
-          "end_frame": 307
+          "start_s": 6.24,
+          "end_s": 6.44,
+          "frame": 374,
+          "end_frame": 386
         },
         {
-          "word": "verse,",
-          "start_s": 5.12,
-          "end_s": 5.4,
-          "frame": 307,
-          "end_frame": 324
+          "word": "verse.",
+          "start_s": 6.44,
+          "end_s": 6.82,
+          "frame": 386,
+          "end_frame": 409
         },
         {
-          "word": "music",
-          "start_s": 5.96,
-          "end_s": 6.08,
-          "frame": 358,
-          "end_frame": 365
+          "word": "Music",
+          "start_s": 7.98,
+          "end_s": 7.98,
+          "frame": 479,
+          "end_frame": 479
         },
         {
           "word": "turned",
-          "start_s": 6.08,
-          "end_s": 6.38,
-          "frame": 365,
-          "end_frame": 383
+          "start_s": 7.98,
+          "end_s": 8.34,
+          "frame": 479,
+          "end_frame": 500
         },
         {
           "word": "into",
-          "start_s": 6.38,
-          "end_s": 6.6,
-          "frame": 383,
-          "end_frame": 396
+          "start_s": 8.34,
+          "end_s": 8.62,
+          "frame": 500,
+          "end_frame": 517
         },
         {
           "word": "motion,",
-          "start_s": 6.6,
-          "end_s": 6.98,
-          "frame": 396,
-          "end_frame": 419
+          "start_s": 8.62,
+          "end_s": 9.12,
+          "frame": 517,
+          "end_frame": 547
         },
         {
           "word": "right",
-          "start_s": 7.24,
-          "end_s": 7.48,
-          "frame": 434,
-          "end_frame": 449
+          "start_s": 9.38,
+          "end_s": 9.78,
+          "frame": 563,
+          "end_frame": 587
         },
         {
           "word": "on",
-          "start_s": 7.48,
-          "end_s": 7.64,
-          "frame": 449,
-          "end_frame": 458
+          "start_s": 9.78,
+          "end_s": 9.96,
+          "frame": 587,
+          "end_frame": 598
         },
         {
           "word": "your",
-          "start_s": 7.64,
-          "end_s": 7.78,
-          "frame": 458,
-          "end_frame": 467
+          "start_s": 9.96,
+          "end_s": 10.1,
+          "frame": 598,
+          "end_frame": 606
         },
         {
           "word": "desktop.",
-          "start_s": 7.78,
-          "end_s": 8.18,
-          "frame": 467,
-          "end_frame": 491
+          "start_s": 10.1,
+          "end_s": 10.48,
+          "frame": 606,
+          "end_frame": 629
         }
       ]
     },
@@ -221,208 +226,208 @@
       "index": 2,
       "id": "scene2_notch_glass",
       "label": "Dynamic Notch & Liquid Glass",
-      "start_s": 8.7159,
-      "end_s": 18.745,
-      "text": "Up top, a notch that breathes with your queue\u2014quiet while you work, alive the second a track drops. Real liquid glass, bending light straight off your cursor.",
-      "start_frame": 523,
-      "end_frame": 1125,
-      "duration_frames": 602,
+      "start_s": 11.15,
+      "end_s": 22.85,
+      "text": "Up top, a notch that breathes with your queue. Quiet while you work, alive the second a track drops. Real liquid glass, bending light straight off your cursor.",
+      "start_frame": 669,
+      "end_frame": 1371,
+      "duration_frames": 702,
       "words": [
         {
           "word": "Up",
-          "start_s": 8.98,
-          "end_s": 9.1,
-          "frame": 539,
-          "end_frame": 546
+          "start_s": 11.3,
+          "end_s": 11.44,
+          "frame": 678,
+          "end_frame": 686
         },
         {
           "word": "top,",
-          "start_s": 9.1,
-          "end_s": 9.42,
-          "frame": 546,
-          "end_frame": 565
+          "start_s": 11.44,
+          "end_s": 11.76,
+          "frame": 686,
+          "end_frame": 706
         },
         {
           "word": "a",
-          "start_s": 9.62,
-          "end_s": 9.72,
-          "frame": 577,
-          "end_frame": 583
+          "start_s": 12.04,
+          "end_s": 12.18,
+          "frame": 722,
+          "end_frame": 731
         },
         {
           "word": "notch",
-          "start_s": 9.72,
-          "end_s": 9.96,
-          "frame": 583,
-          "end_frame": 598
+          "start_s": 12.18,
+          "end_s": 12.48,
+          "frame": 731,
+          "end_frame": 749
         },
         {
           "word": "that",
-          "start_s": 9.96,
-          "end_s": 10.24,
-          "frame": 598,
-          "end_frame": 614
+          "start_s": 12.48,
+          "end_s": 12.74,
+          "frame": 749,
+          "end_frame": 764
         },
         {
           "word": "breathes",
-          "start_s": 10.24,
-          "end_s": 10.58,
-          "frame": 614,
-          "end_frame": 635
+          "start_s": 12.74,
+          "end_s": 13.24,
+          "frame": 764,
+          "end_frame": 794
         },
         {
           "word": "with",
-          "start_s": 10.58,
-          "end_s": 10.7,
-          "frame": 635,
-          "end_frame": 642
+          "start_s": 13.24,
+          "end_s": 13.42,
+          "frame": 794,
+          "end_frame": 805
         },
         {
           "word": "your",
-          "start_s": 10.7,
-          "end_s": 10.86,
-          "frame": 642,
-          "end_frame": 652
+          "start_s": 13.42,
+          "end_s": 13.62,
+          "frame": 805,
+          "end_frame": 817
         },
         {
           "word": "cue.",
-          "start_s": 10.86,
-          "end_s": 11.12,
-          "frame": 652,
-          "end_frame": 667
+          "start_s": 13.62,
+          "end_s": 13.88,
+          "frame": 817,
+          "end_frame": 833
         },
         {
           "word": "Quiet",
-          "start_s": 11.66,
-          "end_s": 11.96,
-          "frame": 700,
-          "end_frame": 718
+          "start_s": 14.44,
+          "end_s": 14.8,
+          "frame": 866,
+          "end_frame": 888
         },
         {
           "word": "while",
-          "start_s": 11.96,
-          "end_s": 12.16,
-          "frame": 718,
-          "end_frame": 730
+          "start_s": 14.8,
+          "end_s": 15.02,
+          "frame": 888,
+          "end_frame": 901
         },
         {
           "word": "you",
-          "start_s": 12.16,
-          "end_s": 12.32,
-          "frame": 730,
-          "end_frame": 739
+          "start_s": 15.02,
+          "end_s": 15.16,
+          "frame": 901,
+          "end_frame": 910
         },
         {
           "word": "work,",
-          "start_s": 12.32,
-          "end_s": 12.56,
-          "frame": 739,
-          "end_frame": 754
+          "start_s": 15.16,
+          "end_s": 15.5,
+          "frame": 910,
+          "end_frame": 930
         },
         {
           "word": "alive",
-          "start_s": 13.0,
-          "end_s": 13.16,
-          "frame": 780,
-          "end_frame": 790
+          "start_s": 15.86,
+          "end_s": 16.3,
+          "frame": 952,
+          "end_frame": 978
         },
         {
           "word": "the",
-          "start_s": 13.16,
-          "end_s": 13.36,
-          "frame": 790,
-          "end_frame": 802
+          "start_s": 16.3,
+          "end_s": 16.62,
+          "frame": 978,
+          "end_frame": 997
         },
         {
           "word": "second",
-          "start_s": 13.36,
-          "end_s": 13.64,
-          "frame": 802,
-          "end_frame": 818
+          "start_s": 16.62,
+          "end_s": 17.06,
+          "frame": 997,
+          "end_frame": 1024
         },
         {
           "word": "a",
-          "start_s": 13.64,
-          "end_s": 13.78,
-          "frame": 818,
-          "end_frame": 827
+          "start_s": 17.06,
+          "end_s": 17.24,
+          "frame": 1024,
+          "end_frame": 1034
         },
         {
           "word": "track",
-          "start_s": 13.78,
-          "end_s": 14.02,
-          "frame": 827,
-          "end_frame": 841
+          "start_s": 17.24,
+          "end_s": 17.48,
+          "frame": 1034,
+          "end_frame": 1049
         },
         {
           "word": "drops.",
-          "start_s": 14.02,
-          "end_s": 14.46,
-          "frame": 841,
-          "end_frame": 868
+          "start_s": 17.48,
+          "end_s": 17.88,
+          "frame": 1049,
+          "end_frame": 1073
         },
         {
           "word": "Real",
-          "start_s": 15.24,
-          "end_s": 15.54,
-          "frame": 914,
-          "end_frame": 932
+          "start_s": 18.48,
+          "end_s": 18.88,
+          "frame": 1109,
+          "end_frame": 1133
         },
         {
           "word": "liquid",
-          "start_s": 15.54,
-          "end_s": 15.86,
-          "frame": 932,
-          "end_frame": 952
+          "start_s": 18.88,
+          "end_s": 19.28,
+          "frame": 1133,
+          "end_frame": 1157
         },
         {
           "word": "glass,",
-          "start_s": 15.86,
-          "end_s": 16.32,
-          "frame": 952,
-          "end_frame": 979
+          "start_s": 19.28,
+          "end_s": 19.78,
+          "frame": 1157,
+          "end_frame": 1187
         },
         {
           "word": "bending",
-          "start_s": 16.76,
-          "end_s": 16.94,
-          "frame": 1006,
-          "end_frame": 1016
+          "start_s": 20.4,
+          "end_s": 20.52,
+          "frame": 1224,
+          "end_frame": 1231
         },
         {
           "word": "light",
-          "start_s": 16.94,
-          "end_s": 17.28,
-          "frame": 1016,
-          "end_frame": 1037
+          "start_s": 20.52,
+          "end_s": 20.84,
+          "frame": 1231,
+          "end_frame": 1250
         },
         {
           "word": "straight",
-          "start_s": 17.28,
-          "end_s": 17.6,
-          "frame": 1037,
-          "end_frame": 1056
+          "start_s": 20.84,
+          "end_s": 21.3,
+          "frame": 1250,
+          "end_frame": 1278
         },
         {
           "word": "off",
-          "start_s": 17.6,
-          "end_s": 17.78,
-          "frame": 1056,
-          "end_frame": 1067
+          "start_s": 21.3,
+          "end_s": 21.52,
+          "frame": 1278,
+          "end_frame": 1291
         },
         {
           "word": "your",
-          "start_s": 17.78,
-          "end_s": 17.94,
-          "frame": 1067,
-          "end_frame": 1076
+          "start_s": 21.52,
+          "end_s": 21.7,
+          "frame": 1291,
+          "end_frame": 1302
         },
         {
           "word": "cursor.",
-          "start_s": 17.94,
-          "end_s": 18.26,
-          "frame": 1076,
-          "end_frame": 1096
+          "start_s": 21.7,
+          "end_s": 22.1,
+          "frame": 1302,
+          "end_frame": 1326
         }
       ]
     },
@@ -430,285 +435,285 @@
       "index": 3,
       "id": "scene3_kinetic_beat",
       "label": "Kinetic Worlds & Beat Reaction",
-      "start_s": 18.745,
-      "end_s": 34.2475,
-      "text": "One tap unlocks ten kinetic worlds\u2014 live terminal code, drifting star maps, even a scrolling text thread, all locked to the beat. Words float click-through over your code, and when the kick lands, your whole screen feels it.",
-      "start_frame": 1125,
-      "end_frame": 2055,
-      "duration_frames": 930,
+      "start_s": 22.85,
+      "end_s": 41.15,
+      "text": "One tap unlocks ten kinetic worlds. Live terminal code, drifting star maps, even a scrolling text thread, all locked to the beat. Words float click-through over your code. And when the kick lands, your whole screen feels it.",
+      "start_frame": 1371,
+      "end_frame": 2469,
+      "duration_frames": 1098,
       "words": [
         {
           "word": "One",
-          "start_s": 18.98,
-          "end_s": 19.18,
-          "frame": 1139,
-          "end_frame": 1151
+          "start_s": 22.98,
+          "end_s": 23.24,
+          "frame": 1379,
+          "end_frame": 1394
         },
         {
           "word": "tap",
-          "start_s": 19.18,
-          "end_s": 19.44,
-          "frame": 1151,
-          "end_frame": 1166
+          "start_s": 23.24,
+          "end_s": 23.52,
+          "frame": 1394,
+          "end_frame": 1411
         },
         {
           "word": "unlocks",
-          "start_s": 19.44,
-          "end_s": 19.9,
-          "frame": 1166,
-          "end_frame": 1194
+          "start_s": 23.52,
+          "end_s": 24.06,
+          "frame": 1411,
+          "end_frame": 1444
         },
         {
           "word": "10",
-          "start_s": 19.9,
-          "end_s": 20.18,
-          "frame": 1194,
-          "end_frame": 1211
+          "start_s": 24.06,
+          "end_s": 24.48,
+          "frame": 1444,
+          "end_frame": 1469
         },
         {
           "word": "kinetic",
-          "start_s": 20.18,
-          "end_s": 20.5,
-          "frame": 1211,
-          "end_frame": 1230
+          "start_s": 24.48,
+          "end_s": 24.9,
+          "frame": 1469,
+          "end_frame": 1494
         },
         {
           "word": "worlds.",
-          "start_s": 20.5,
-          "end_s": 20.98,
-          "frame": 1230,
-          "end_frame": 1259
+          "start_s": 24.9,
+          "end_s": 25.42,
+          "frame": 1494,
+          "end_frame": 1525
         },
         {
           "word": "Live",
-          "start_s": 21.92,
-          "end_s": 22.08,
-          "frame": 1315,
-          "end_frame": 1325
+          "start_s": 27.02,
+          "end_s": 27.7,
+          "frame": 1621,
+          "end_frame": 1662
         },
         {
           "word": "terminal",
-          "start_s": 22.08,
-          "end_s": 22.44,
-          "frame": 1325,
-          "end_frame": 1346
-        },
-        {
-          "word": "code.",
-          "start_s": 22.44,
-          "end_s": 22.9,
-          "frame": 1346,
-          "end_frame": 1374
-        },
-        {
-          "word": "Drifting",
-          "start_s": 23.86,
-          "end_s": 24.18,
-          "frame": 1432,
-          "end_frame": 1451
-        },
-        {
-          "word": "star",
-          "start_s": 24.18,
-          "end_s": 24.46,
-          "frame": 1451,
-          "end_frame": 1468
-        },
-        {
-          "word": "maps.",
-          "start_s": 24.46,
-          "end_s": 24.84,
-          "frame": 1468,
-          "end_frame": 1490
-        },
-        {
-          "word": "Even",
-          "start_s": 25.78,
-          "end_s": 25.98,
-          "frame": 1547,
-          "end_frame": 1559
-        },
-        {
-          "word": "a",
-          "start_s": 25.98,
-          "end_s": 26.14,
-          "frame": 1559,
-          "end_frame": 1568
-        },
-        {
-          "word": "scrolling",
-          "start_s": 26.14,
-          "end_s": 26.46,
-          "frame": 1568,
-          "end_frame": 1588
-        },
-        {
-          "word": "text",
-          "start_s": 26.46,
-          "end_s": 26.8,
-          "frame": 1588,
-          "end_frame": 1608
-        },
-        {
-          "word": "thread,",
-          "start_s": 26.8,
-          "end_s": 27.18,
-          "frame": 1608,
-          "end_frame": 1631
-        },
-        {
-          "word": "all",
-          "start_s": 27.48,
-          "end_s": 27.72,
-          "frame": 1649,
-          "end_frame": 1663
-        },
-        {
-          "word": "locked",
-          "start_s": 27.72,
-          "end_s": 28.02,
-          "frame": 1663,
-          "end_frame": 1681
-        },
-        {
-          "word": "to",
-          "start_s": 28.02,
-          "end_s": 28.22,
-          "frame": 1681,
-          "end_frame": 1693
-        },
-        {
-          "word": "the",
-          "start_s": 28.22,
-          "end_s": 28.3,
-          "frame": 1693,
-          "end_frame": 1698
-        },
-        {
-          "word": "beat.",
-          "start_s": 28.3,
-          "end_s": 28.52,
-          "frame": 1698,
-          "end_frame": 1711
-        },
-        {
-          "word": "Words",
-          "start_s": 28.52,
-          "end_s": 29.4,
-          "frame": 1711,
-          "end_frame": 1764
-        },
-        {
-          "word": "float",
-          "start_s": 29.4,
-          "end_s": 29.74,
-          "frame": 1764,
-          "end_frame": 1784
-        },
-        {
-          "word": "click",
-          "start_s": 29.74,
-          "end_s": 30.02,
-          "frame": 1784,
-          "end_frame": 1801
-        },
-        {
-          "word": "through",
-          "start_s": 30.02,
-          "end_s": 30.24,
-          "frame": 1801,
-          "end_frame": 1814
-        },
-        {
-          "word": "over",
-          "start_s": 30.24,
-          "end_s": 30.5,
-          "frame": 1814,
-          "end_frame": 1830
-        },
-        {
-          "word": "your",
-          "start_s": 30.5,
-          "end_s": 30.66,
-          "frame": 1830,
-          "end_frame": 1840
+          "start_s": 27.7,
+          "end_s": 28.1,
+          "frame": 1662,
+          "end_frame": 1686
         },
         {
           "word": "code,",
-          "start_s": 30.66,
-          "end_s": 30.98,
-          "frame": 1840,
-          "end_frame": 1859
+          "start_s": 28.1,
+          "end_s": 28.66,
+          "frame": 1686,
+          "end_frame": 1720
         },
         {
-          "word": "and",
-          "start_s": 31.34,
-          "end_s": 31.5,
-          "frame": 1880,
-          "end_frame": 1890
+          "word": "drifting",
+          "start_s": 29.74,
+          "end_s": 30.0,
+          "frame": 1784,
+          "end_frame": 1800
         },
         {
-          "word": "when",
-          "start_s": 31.5,
-          "end_s": 31.6,
-          "frame": 1890,
-          "end_frame": 1896
+          "word": "star",
+          "start_s": 30.0,
+          "end_s": 30.38,
+          "frame": 1800,
+          "end_frame": 1823
+        },
+        {
+          "word": "maps,",
+          "start_s": 30.38,
+          "end_s": 30.76,
+          "frame": 1823,
+          "end_frame": 1846
+        },
+        {
+          "word": "even",
+          "start_s": 31.86,
+          "end_s": 32.1,
+          "frame": 1912,
+          "end_frame": 1926
+        },
+        {
+          "word": "a",
+          "start_s": 32.1,
+          "end_s": 32.28,
+          "frame": 1926,
+          "end_frame": 1937
+        },
+        {
+          "word": "scrolling",
+          "start_s": 32.28,
+          "end_s": 32.62,
+          "frame": 1937,
+          "end_frame": 1957
+        },
+        {
+          "word": "text",
+          "start_s": 32.62,
+          "end_s": 32.94,
+          "frame": 1957,
+          "end_frame": 1976
+        },
+        {
+          "word": "thread,",
+          "start_s": 32.94,
+          "end_s": 33.32,
+          "frame": 1976,
+          "end_frame": 1999
+        },
+        {
+          "word": "all",
+          "start_s": 33.62,
+          "end_s": 33.9,
+          "frame": 2017,
+          "end_frame": 2034
+        },
+        {
+          "word": "locked",
+          "start_s": 33.9,
+          "end_s": 34.26,
+          "frame": 2034,
+          "end_frame": 2056
+        },
+        {
+          "word": "to",
+          "start_s": 34.26,
+          "end_s": 34.44,
+          "frame": 2056,
+          "end_frame": 2066
         },
         {
           "word": "the",
-          "start_s": 31.6,
-          "end_s": 31.72,
-          "frame": 1896,
-          "end_frame": 1903
+          "start_s": 34.44,
+          "end_s": 34.54,
+          "frame": 2066,
+          "end_frame": 2072
         },
         {
-          "word": "kick",
-          "start_s": 31.72,
-          "end_s": 31.88,
-          "frame": 1903,
-          "end_frame": 1913
+          "word": "beat.",
+          "start_s": 34.54,
+          "end_s": 34.78,
+          "frame": 2072,
+          "end_frame": 2087
         },
         {
-          "word": "lands,",
-          "start_s": 31.88,
-          "end_s": 32.34,
-          "frame": 1913,
-          "end_frame": 1940
+          "word": "Words",
+          "start_s": 35.56,
+          "end_s": 35.66,
+          "frame": 2134,
+          "end_frame": 2140
+        },
+        {
+          "word": "float",
+          "start_s": 35.66,
+          "end_s": 35.96,
+          "frame": 2140,
+          "end_frame": 2158
+        },
+        {
+          "word": "click",
+          "start_s": 35.96,
+          "end_s": 36.32,
+          "frame": 2158,
+          "end_frame": 2179
+        },
+        {
+          "word": "through",
+          "start_s": 36.32,
+          "end_s": 36.6,
+          "frame": 2179,
+          "end_frame": 2196
+        },
+        {
+          "word": "over",
+          "start_s": 36.6,
+          "end_s": 36.9,
+          "frame": 2196,
+          "end_frame": 2214
         },
         {
           "word": "your",
-          "start_s": 32.64,
-          "end_s": 32.74,
-          "frame": 1958,
-          "end_frame": 1964
+          "start_s": 36.9,
+          "end_s": 37.1,
+          "frame": 2214,
+          "end_frame": 2226
+        },
+        {
+          "word": "code.",
+          "start_s": 37.1,
+          "end_s": 37.48,
+          "frame": 2226,
+          "end_frame": 2249
+        },
+        {
+          "word": "And",
+          "start_s": 37.84,
+          "end_s": 37.94,
+          "frame": 2270,
+          "end_frame": 2276
+        },
+        {
+          "word": "when",
+          "start_s": 37.94,
+          "end_s": 38.06,
+          "frame": 2276,
+          "end_frame": 2284
+        },
+        {
+          "word": "the",
+          "start_s": 38.06,
+          "end_s": 38.2,
+          "frame": 2284,
+          "end_frame": 2292
+        },
+        {
+          "word": "kick",
+          "start_s": 38.2,
+          "end_s": 38.4,
+          "frame": 2292,
+          "end_frame": 2304
+        },
+        {
+          "word": "lands,",
+          "start_s": 38.4,
+          "end_s": 38.78,
+          "frame": 2304,
+          "end_frame": 2327
+        },
+        {
+          "word": "your",
+          "start_s": 39.14,
+          "end_s": 39.24,
+          "frame": 2348,
+          "end_frame": 2354
         },
         {
           "word": "whole",
-          "start_s": 32.74,
-          "end_s": 32.98,
-          "frame": 1964,
-          "end_frame": 1979
+          "start_s": 39.24,
+          "end_s": 39.62,
+          "frame": 2354,
+          "end_frame": 2377
         },
         {
           "word": "screen",
-          "start_s": 32.98,
-          "end_s": 33.28,
-          "frame": 1979,
-          "end_frame": 1997
+          "start_s": 39.62,
+          "end_s": 39.98,
+          "frame": 2377,
+          "end_frame": 2399
         },
         {
           "word": "feels",
-          "start_s": 33.28,
-          "end_s": 33.6,
-          "frame": 1997,
-          "end_frame": 2016
+          "start_s": 39.98,
+          "end_s": 40.32,
+          "frame": 2399,
+          "end_frame": 2419
         },
         {
           "word": "it.",
-          "start_s": 33.6,
-          "end_s": 33.96,
-          "frame": 2016,
-          "end_frame": 2038
+          "start_s": 40.32,
+          "end_s": 40.66,
+          "frame": 2419,
+          "end_frame": 2440
         }
       ]
     },
@@ -716,236 +721,236 @@
       "index": 4,
       "id": "scene4_standby_studio",
       "label": "StandBy Deck & Studio",
-      "start_s": 34.2475,
-      "end_s": 45.8034,
+      "start_s": 41.15,
+      "end_s": 54.05,
       "text": "Step away, tap B, and your monitor becomes a StandBy deck with spinning vinyl locked to the second. Open Verse Studio to dial in every shade, font, and millisecond of sync.",
-      "start_frame": 2055,
-      "end_frame": 2748,
-      "duration_frames": 693,
+      "start_frame": 2469,
+      "end_frame": 3243,
+      "duration_frames": 774,
       "words": [
         {
           "word": "Step",
-          "start_s": 34.44,
-          "end_s": 34.62,
-          "frame": 2066,
-          "end_frame": 2077
-        },
-        {
-          "word": "away,",
-          "start_s": 34.62,
-          "end_s": 34.92,
-          "frame": 2077,
-          "end_frame": 2095
-        },
-        {
-          "word": "tap",
-          "start_s": 35.28,
-          "end_s": 35.42,
-          "frame": 2117,
-          "end_frame": 2125
-        },
-        {
-          "word": "B,",
-          "start_s": 35.42,
-          "end_s": 35.72,
-          "frame": 2125,
-          "end_frame": 2143
-        },
-        {
-          "word": "and",
-          "start_s": 36.06,
-          "end_s": 36.28,
-          "frame": 2164,
-          "end_frame": 2177
-        },
-        {
-          "word": "your",
-          "start_s": 36.28,
-          "end_s": 36.4,
-          "frame": 2177,
-          "end_frame": 2184
-        },
-        {
-          "word": "monitor",
-          "start_s": 36.4,
-          "end_s": 36.72,
-          "frame": 2184,
-          "end_frame": 2203
-        },
-        {
-          "word": "becomes",
-          "start_s": 36.72,
-          "end_s": 37.1,
-          "frame": 2203,
-          "end_frame": 2226
-        },
-        {
-          "word": "a",
-          "start_s": 37.1,
-          "end_s": 37.32,
-          "frame": 2226,
-          "end_frame": 2239
-        },
-        {
-          "word": "stand",
-          "start_s": 37.32,
-          "end_s": 37.54,
-          "frame": 2239,
-          "end_frame": 2252
-        },
-        {
-          "word": "-by",
-          "start_s": 37.54,
-          "end_s": 37.78,
-          "frame": 2252,
-          "end_frame": 2267
-        },
-        {
-          "word": "deck",
-          "start_s": 37.78,
-          "end_s": 38.04,
-          "frame": 2267,
-          "end_frame": 2282
-        },
-        {
-          "word": "with",
-          "start_s": 38.04,
-          "end_s": 38.32,
-          "frame": 2282,
-          "end_frame": 2299
-        },
-        {
-          "word": "spinning",
-          "start_s": 38.32,
-          "end_s": 38.68,
-          "frame": 2299,
-          "end_frame": 2321
-        },
-        {
-          "word": "vinyl",
-          "start_s": 38.68,
-          "end_s": 39.08,
-          "frame": 2321,
-          "end_frame": 2345
-        },
-        {
-          "word": "locked",
-          "start_s": 39.08,
-          "end_s": 39.4,
-          "frame": 2345,
-          "end_frame": 2364
-        },
-        {
-          "word": "to",
-          "start_s": 39.4,
-          "end_s": 39.62,
-          "frame": 2364,
-          "end_frame": 2377
-        },
-        {
-          "word": "the",
-          "start_s": 39.62,
-          "end_s": 39.7,
-          "frame": 2377,
-          "end_frame": 2382
-        },
-        {
-          "word": "second.",
-          "start_s": 39.7,
-          "end_s": 40.0,
-          "frame": 2382,
-          "end_frame": 2400
-        },
-        {
-          "word": "Open",
-          "start_s": 40.72,
-          "end_s": 41.04,
-          "frame": 2443,
-          "end_frame": 2462
-        },
-        {
-          "word": "Verse",
-          "start_s": 41.04,
-          "end_s": 41.26,
-          "frame": 2462,
-          "end_frame": 2476
-        },
-        {
-          "word": "Studio",
-          "start_s": 41.26,
+          "start_s": 41.38,
           "end_s": 41.54,
-          "frame": 2476,
+          "frame": 2483,
           "end_frame": 2492
         },
         {
-          "word": "to",
+          "word": "away,",
           "start_s": 41.54,
-          "end_s": 41.88,
+          "end_s": 41.9,
           "frame": 2492,
-          "end_frame": 2513
+          "end_frame": 2514
         },
         {
-          "word": "dial",
-          "start_s": 41.88,
-          "end_s": 42.12,
-          "frame": 2513,
-          "end_frame": 2527
+          "word": "tap",
+          "start_s": 42.36,
+          "end_s": 42.54,
+          "frame": 2542,
+          "end_frame": 2552
         },
         {
-          "word": "in",
-          "start_s": 42.12,
-          "end_s": 42.38,
-          "frame": 2527,
-          "end_frame": 2543
-        },
-        {
-          "word": "every",
-          "start_s": 42.38,
-          "end_s": 42.72,
-          "frame": 2543,
-          "end_frame": 2563
-        },
-        {
-          "word": "shade,",
-          "start_s": 42.72,
-          "end_s": 43.04,
-          "frame": 2563,
-          "end_frame": 2582
-        },
-        {
-          "word": "font,",
-          "start_s": 43.8,
-          "end_s": 43.82,
-          "frame": 2628,
-          "end_frame": 2629
+          "word": "B,",
+          "start_s": 42.54,
+          "end_s": 42.9,
+          "frame": 2552,
+          "end_frame": 2574
         },
         {
           "word": "and",
-          "start_s": 44.24,
-          "end_s": 44.32,
-          "frame": 2654,
-          "end_frame": 2659
+          "start_s": 43.16,
+          "end_s": 43.32,
+          "frame": 2590,
+          "end_frame": 2599
+        },
+        {
+          "word": "your",
+          "start_s": 43.32,
+          "end_s": 43.46,
+          "frame": 2599,
+          "end_frame": 2608
+        },
+        {
+          "word": "monitor",
+          "start_s": 43.46,
+          "end_s": 43.8,
+          "frame": 2608,
+          "end_frame": 2628
+        },
+        {
+          "word": "becomes",
+          "start_s": 43.8,
+          "end_s": 44.18,
+          "frame": 2628,
+          "end_frame": 2651
+        },
+        {
+          "word": "a",
+          "start_s": 44.18,
+          "end_s": 44.4,
+          "frame": 2651,
+          "end_frame": 2664
+        },
+        {
+          "word": "standby",
+          "start_s": 44.4,
+          "end_s": 44.74,
+          "frame": 2664,
+          "end_frame": 2684
+        },
+        {
+          "word": "deck",
+          "start_s": 44.74,
+          "end_s": 45.16,
+          "frame": 2684,
+          "end_frame": 2710
+        },
+        {
+          "word": "with",
+          "start_s": 45.16,
+          "end_s": 45.44,
+          "frame": 2710,
+          "end_frame": 2726
+        },
+        {
+          "word": "spinning",
+          "start_s": 45.44,
+          "end_s": 45.86,
+          "frame": 2726,
+          "end_frame": 2752
+        },
+        {
+          "word": "vinyl",
+          "start_s": 45.86,
+          "end_s": 46.3,
+          "frame": 2752,
+          "end_frame": 2778
+        },
+        {
+          "word": "locked",
+          "start_s": 46.3,
+          "end_s": 46.66,
+          "frame": 2778,
+          "end_frame": 2800
+        },
+        {
+          "word": "to",
+          "start_s": 46.66,
+          "end_s": 46.9,
+          "frame": 2800,
+          "end_frame": 2814
+        },
+        {
+          "word": "the",
+          "start_s": 46.9,
+          "end_s": 47.0,
+          "frame": 2814,
+          "end_frame": 2820
+        },
+        {
+          "word": "second.",
+          "start_s": 47.0,
+          "end_s": 47.3,
+          "frame": 2820,
+          "end_frame": 2838
+        },
+        {
+          "word": "Open",
+          "start_s": 47.68,
+          "end_s": 48.06,
+          "frame": 2861,
+          "end_frame": 2884
+        },
+        {
+          "word": "Verse",
+          "start_s": 48.06,
+          "end_s": 48.26,
+          "frame": 2884,
+          "end_frame": 2896
+        },
+        {
+          "word": "Studio",
+          "start_s": 48.26,
+          "end_s": 48.62,
+          "frame": 2896,
+          "end_frame": 2917
+        },
+        {
+          "word": "to",
+          "start_s": 48.62,
+          "end_s": 49.0,
+          "frame": 2917,
+          "end_frame": 2940
+        },
+        {
+          "word": "dial",
+          "start_s": 49.0,
+          "end_s": 49.22,
+          "frame": 2940,
+          "end_frame": 2953
+        },
+        {
+          "word": "in",
+          "start_s": 49.22,
+          "end_s": 49.5,
+          "frame": 2953,
+          "end_frame": 2970
+        },
+        {
+          "word": "every",
+          "start_s": 49.5,
+          "end_s": 49.86,
+          "frame": 2970,
+          "end_frame": 2992
+        },
+        {
+          "word": "shade,",
+          "start_s": 49.86,
+          "end_s": 50.28,
+          "frame": 2992,
+          "end_frame": 3017
+        },
+        {
+          "word": "font,",
+          "start_s": 50.88,
+          "end_s": 51.2,
+          "frame": 3053,
+          "end_frame": 3072
+        },
+        {
+          "word": "and",
+          "start_s": 51.84,
+          "end_s": 51.98,
+          "frame": 3110,
+          "end_frame": 3119
         },
         {
           "word": "millisecond",
-          "start_s": 44.32,
-          "end_s": 44.84,
-          "frame": 2659,
-          "end_frame": 2690
+          "start_s": 51.98,
+          "end_s": 52.64,
+          "frame": 3119,
+          "end_frame": 3158
         },
         {
           "word": "of",
-          "start_s": 44.84,
-          "end_s": 44.96,
-          "frame": 2690,
-          "end_frame": 2698
+          "start_s": 52.64,
+          "end_s": 52.8,
+          "frame": 3158,
+          "end_frame": 3168
         },
         {
           "word": "sync.",
-          "start_s": 44.96,
-          "end_s": 45.2,
-          "frame": 2698,
-          "end_frame": 2712
+          "start_s": 52.8,
+          "end_s": 53.06,
+          "frame": 3168,
+          "end_frame": 3184
+        },
+        {
+          "word": "Native",
+          "start_s": 54.0,
+          "end_s": 54.42,
+          "frame": 3240,
+          "end_frame": 3265
         }
       ]
     },
@@ -953,110 +958,110 @@
       "index": 5,
       "id": "scene5_tech_stack",
       "label": "Simplified Tech Stack",
-      "start_s": 45.8034,
-      "end_s": 52.5317,
-      "text": "Native speed, instant sync, zero CPU on pause\u2014 just pure sound turned into light.",
-      "start_frame": 2748,
-      "end_frame": 3152,
-      "duration_frames": 404,
+      "start_s": 54.05,
+      "end_s": 61.15,
+      "text": "Native speed, instant sync, zero CPU on pause. Just pure sound turned into light.",
+      "start_frame": 3243,
+      "end_frame": 3669,
+      "duration_frames": 426,
       "words": [
         {
           "word": "Native",
-          "start_s": 46.32,
-          "end_s": 46.32,
-          "frame": 2779,
-          "end_frame": 2779
+          "start_s": 54.0,
+          "end_s": 54.42,
+          "frame": 3240,
+          "end_frame": 3265
         },
         {
           "word": "speed,",
-          "start_s": 46.32,
-          "end_s": 46.74,
-          "frame": 2779,
-          "end_frame": 2804
+          "start_s": 54.42,
+          "end_s": 54.86,
+          "frame": 3265,
+          "end_frame": 3292
         },
         {
           "word": "instant",
-          "start_s": 47.06,
-          "end_s": 47.32,
-          "frame": 2824,
-          "end_frame": 2839
+          "start_s": 55.52,
+          "end_s": 55.52,
+          "frame": 3331,
+          "end_frame": 3331
         },
         {
-          "word": "sync.",
-          "start_s": 47.32,
-          "end_s": 47.68,
-          "frame": 2839,
-          "end_frame": 2861
+          "word": "sync,",
+          "start_s": 55.52,
+          "end_s": 55.96,
+          "frame": 3331,
+          "end_frame": 3358
         },
         {
-          "word": "Zero",
-          "start_s": 48.36,
-          "end_s": 48.6,
-          "frame": 2902,
-          "end_frame": 2916
+          "word": "zero",
+          "start_s": 56.58,
+          "end_s": 56.62,
+          "frame": 3395,
+          "end_frame": 3397
         },
         {
           "word": "CPU",
-          "start_s": 48.6,
-          "end_s": 48.96,
-          "frame": 2916,
-          "end_frame": 2938
+          "start_s": 56.62,
+          "end_s": 57.02,
+          "frame": 3397,
+          "end_frame": 3421
         },
         {
           "word": "on",
-          "start_s": 48.96,
-          "end_s": 49.3,
-          "frame": 2938,
-          "end_frame": 2958
+          "start_s": 57.02,
+          "end_s": 57.4,
+          "frame": 3421,
+          "end_frame": 3444
         },
         {
           "word": "pause.",
-          "start_s": 49.3,
-          "end_s": 49.6,
-          "frame": 2958,
-          "end_frame": 2976
+          "start_s": 57.4,
+          "end_s": 57.74,
+          "frame": 3444,
+          "end_frame": 3464
         },
         {
           "word": "Just",
-          "start_s": 50.38,
-          "end_s": 50.62,
-          "frame": 3023,
-          "end_frame": 3037
+          "start_s": 58.28,
+          "end_s": 58.34,
+          "frame": 3497,
+          "end_frame": 3500
         },
         {
           "word": "pure",
-          "start_s": 50.62,
-          "end_s": 50.88,
-          "frame": 3037,
-          "end_frame": 3053
+          "start_s": 58.34,
+          "end_s": 58.76,
+          "frame": 3500,
+          "end_frame": 3526
         },
         {
           "word": "sound",
-          "start_s": 50.88,
-          "end_s": 51.18,
-          "frame": 3053,
-          "end_frame": 3071
+          "start_s": 58.76,
+          "end_s": 59.26,
+          "frame": 3526,
+          "end_frame": 3556
         },
         {
           "word": "turned",
-          "start_s": 51.18,
-          "end_s": 51.48,
-          "frame": 3071,
-          "end_frame": 3089
+          "start_s": 59.26,
+          "end_s": 59.68,
+          "frame": 3556,
+          "end_frame": 3581
         },
         {
           "word": "into",
-          "start_s": 51.48,
-          "end_s": 51.74,
-          "frame": 3089,
-          "end_frame": 3104
+          "start_s": 59.68,
+          "end_s": 60.0,
+          "frame": 3581,
+          "end_frame": 3600
         },
         {
           "word": "light.",
-          "start_s": 51.74,
-          "end_s": 52.02,
-          "frame": 3104,
-          "end_frame": 3121
+          "start_s": 60.0,
+          "end_s": 60.3,
+          "frame": 3600,
+          "end_frame": 3618
         }
       ]
     },
@@ -1064,110 +1069,110 @@
       "index": 6,
       "id": "scene6_outro",
       "label": "Outro & CTA",
-      "start_s": 52.5317,
-      "end_s": 60.3333,
-      "text": "Free, open source, built for people who actually feel their music. Star Verse on GitHub.",
-      "start_frame": 3152,
-      "end_frame": 3620,
-      "duration_frames": 468,
+      "start_s": 61.15,
+      "end_s": 69.65,
+      "text": "Free, open source, built for people who actually feel their music. Star Verse, on GitHub.",
+      "start_frame": 3669,
+      "end_frame": 4179,
+      "duration_frames": 510,
       "words": [
         {
           "word": "Free,",
-          "start_s": 52.68,
-          "end_s": 53.02,
-          "frame": 3161,
-          "end_frame": 3181
+          "start_s": 61.22,
+          "end_s": 61.64,
+          "frame": 3673,
+          "end_frame": 3698
         },
         {
           "word": "open",
-          "start_s": 53.2,
-          "end_s": 53.52,
-          "frame": 3192,
-          "end_frame": 3211
+          "start_s": 61.98,
+          "end_s": 62.28,
+          "frame": 3719,
+          "end_frame": 3737
         },
         {
           "word": "source,",
-          "start_s": 53.52,
-          "end_s": 53.9,
-          "frame": 3211,
-          "end_frame": 3234
+          "start_s": 62.28,
+          "end_s": 62.7,
+          "frame": 3737,
+          "end_frame": 3762
         },
         {
           "word": "built",
-          "start_s": 54.3,
-          "end_s": 54.48,
-          "frame": 3258,
-          "end_frame": 3269
+          "start_s": 63.16,
+          "end_s": 63.26,
+          "frame": 3790,
+          "end_frame": 3796
         },
         {
           "word": "for",
-          "start_s": 54.48,
-          "end_s": 54.7,
-          "frame": 3269,
-          "end_frame": 3282
+          "start_s": 63.26,
+          "end_s": 63.5,
+          "frame": 3796,
+          "end_frame": 3810
         },
         {
           "word": "people",
-          "start_s": 54.7,
-          "end_s": 54.98,
-          "frame": 3282,
-          "end_frame": 3299
+          "start_s": 63.5,
+          "end_s": 63.76,
+          "frame": 3810,
+          "end_frame": 3826
         },
         {
           "word": "who",
-          "start_s": 54.98,
-          "end_s": 55.18,
-          "frame": 3299,
-          "end_frame": 3311
+          "start_s": 63.76,
+          "end_s": 64.0,
+          "frame": 3826,
+          "end_frame": 3840
         },
         {
           "word": "actually",
-          "start_s": 55.18,
-          "end_s": 55.62,
-          "frame": 3311,
-          "end_frame": 3337
+          "start_s": 64.0,
+          "end_s": 64.52,
+          "frame": 3840,
+          "end_frame": 3871
         },
         {
           "word": "feel",
-          "start_s": 55.62,
-          "end_s": 55.92,
-          "frame": 3337,
-          "end_frame": 3355
+          "start_s": 64.52,
+          "end_s": 64.96,
+          "frame": 3871,
+          "end_frame": 3898
         },
         {
           "word": "their",
-          "start_s": 55.92,
-          "end_s": 56.12,
-          "frame": 3355,
-          "end_frame": 3367
+          "start_s": 64.96,
+          "end_s": 65.24,
+          "frame": 3898,
+          "end_frame": 3914
         },
         {
           "word": "music.",
-          "start_s": 56.12,
-          "end_s": 56.5,
-          "frame": 3367,
-          "end_frame": 3390
+          "start_s": 65.24,
+          "end_s": 65.66,
+          "frame": 3914,
+          "end_frame": 3940
         },
         {
           "word": "Starverse",
-          "start_s": 56.5,
-          "end_s": 57.76,
-          "frame": 3390,
-          "end_frame": 3466
+          "start_s": 66.5,
+          "end_s": 66.88,
+          "frame": 3990,
+          "end_frame": 4013
         },
         {
           "word": "on",
-          "start_s": 57.76,
-          "end_s": 58.06,
-          "frame": 3466,
-          "end_frame": 3484
+          "start_s": 66.88,
+          "end_s": 67.44,
+          "frame": 4013,
+          "end_frame": 4046
         },
         {
           "word": "GitHub.",
-          "start_s": 58.06,
-          "end_s": 58.42,
-          "frame": 3484,
-          "end_frame": 3505
+          "start_s": 67.44,
+          "end_s": 67.7,
+          "frame": 4046,
+          "end_frame": 4062
         }
       ]
     }

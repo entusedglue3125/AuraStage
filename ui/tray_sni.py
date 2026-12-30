@@ -252,6 +252,13 @@ def build_sni_menu_tree(
             "toggle_state": 1 if awake_on else 0,
             "action": "toggle_keep_awake",
         },
+        {
+            "id": 26,
+            "label": "Notch Focus Mode",
+            "toggle_type": "checkmark",
+            "toggle_state": 1 if bool(settings.get("notchFocusMode", False)) else 0,
+            "action": "toggle_notch_focus",
+        },
         {"id": 30, "label": "Text Size", "children": size_children},
         {"id": 40, "label": "Displays", "children": display_children},
         {"id": 85, "type": "separator"},

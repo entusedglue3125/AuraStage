@@ -1,56 +1,28 @@
-# Verse
+**Project Overview: Verse**
 
-**Verse** is a multimedia listening experience designed to enhance your music and video consumption with interactive visualizations, lyrics, and personalized features. It supports Windows and Linux, providing a rich audio and visual experience through its two-tier client/daemon architecture.
+**Introduction**
 
-## Features
+Verse is a multimedia application designed to enhance your music listening experience by combining audio and visual elements in a seamless and immersive way. The application features a variety of lyric display modes, liquid glass widgets, and customizable settings to tailor the user experience to their preferences. Verse uses a two-tier client/daemon architecture over an authenticated local bridge, allowing for efficient and responsive performance.
 
-- **Visualizations**: Real-time audio spectrum and waveform visualizations, including ship, branches, messages, fisheye, stars, and lines modes.
-- **Lyrics**: Synced lyrics display with visualizations, available in various styles and formats.
-- **Stations**: Custom stations with dynamic updates and analytics.
-- **Tray Menu**: Quick access to playback controls and settings.
-- **Lyrics Editor**: Edit and add custom lyrics directly within the app.
-- **Weather**: Real-time weather updates based on your location.
-- **Sounds**: Typing and feedback sounds to enhance the listening experience.
-- **History**: Listen history and weekly analytics.
-- **Browser Integration**: Native messaging for browser media extensions.
+**Lyric Display Modes**
 
-## Screenshots
+Verse supports multiple lyric display modes, including:
 
-### Main Modes
+- **Fisheye Lens Mode**: A fisheye lens effect that provides a unique visual twist to the lyrics.
+- **Stars Space Mode**: A mode that displays the lyrics in a constellation of stars, creating a visually stunning and immersive experience.
+- **Lines Stage Mode**: A mode that displays lyrics in a lines stage format, providing a more traditional and visually appealing display.
+- **StandBy Cover Mode**: A mode that displays a cover art when no song is playing.
+- **StandBy Split Lyrics Mode**: A mode that displays split lyrics when no song is playing.
 
-<div align="center">
+**Liquid Glass Widgets**
 
-| Visual Lyric Modes | Ship Mode | Branches Mode |
-|:---:|:---:|:---:|
-| <img src="assets/screenshots/lyrics_visual.jpg" alt="Visual lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_ship.jpg" alt="Ship lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_branches.jpg" alt="Branches spline lyric mode" width="300" /> |
+Verse also includes a range of liquid glass widgets, including:
 
-| Messages Mode | Fisheye (Lens) Mode | Stars Space Mode |
-|:---:|:---:|:---:|
-| <img src="assets/screenshots/lyrics_bubble.jpg" alt="Messages bubble lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_lens.jpg" alt="Fisheye lens lyric mode" width="300" /> | <img src="assets/screenshots/lyrics_stars.jpg" alt="Stars constellation lyric mode" width="300" /> |
+- **Minimal Pill Widget**: A simple and minimalist pill widget that provides quick access to controls.
+- **Vinyl Corner Widget**: A widget that displays a vinyl corner, providing a nostalgic and immersive experience.
+- **Top Dynamic Island Widget**: A widget that displays a dynamic island at the top of the screen, providing quick access to controls and other information.
 
-| Lines Stage Mode | StandBy Cover | StandBy Split Lyrics |
-|:---:|:---:|:---:|
-| <img src="assets/screenshots/lyrics_lines.jpg" alt="Lines stage lyric mode" width="300" /> | <img src="assets/screenshots/standby_cover.png" alt="StandBy Cover mode" width="440" /> | <img src="assets/screenshots/standby_split.jpg" alt="StandBy Split Lyrics mode" width="440" /> |
-
-</div>
-
-### Now Playing Liquid Glass Widgets
-
-<div align="center">
-
-| Minimal Pill | Vinyl Corner | Top Dynamic Island |
-|:---:|:---:|:---:|
-| <img src="assets/screenshots/widget_minimal_pill.png" alt="Minimal Pill widget" width="340" /> | <img src="assets/screenshots/widget_vinyl_corner.png" alt="Vinyl Corner widget" width="260" /> | <img src="assets/screenshots/island_compact.png" alt="Top Dynamic Island pill" width="250" /> |
-
-| Vinyl Sleeve | Turntable | Vinyl Record |
-|:---:|:---:|:---:|
-| <img src="assets/screenshots/widget_sleeve.png" alt="Vinyl Sleeve widget" width="280" /> | <img src="assets/screenshots/widget_turntable.png" alt="Turntable widget" width="260" /> | <img src="assets/screenshots/widget_vinyl.png" alt="Vinyl Record widget" width="220" /> |
-
-</div>
-
----
-
-## Project Architecture
+**Project Architecture**
 
 Verse uses a two-tier client/daemon architecture over an authenticated local bridge:
 
@@ -69,26 +41,20 @@ Verse uses a two-tier client/daemon architecture over an authenticated local bri
 └────────────────────────────────────────────────────────────────────┘
 ```
 
-### Workspace Crates
+The application consists of several crates, each with a specific purpose:
 
-| Crate | Purpose |
-|---|---|
-| `crates/aura-core` | Core track/state models, SMTC timeline tracker, settings, and IPC protocol. |
-| `crates/aura-daemon` | Main async daemon orchestrating pollers, live position snapshots, and IPC listeners. |
-| `crates/aura-mpris` | D-Bus MPRIS2 poller (Linux) and Windows SMTC + Core Audio controller (Windows). |
-| `crates/aura-lyrics` | LRC / word-sync fetching, timestamp interpolation, and synced line matching. |
-| `crates/aura-beat` | PipeWire / WASAPI audio monitor tap with 2048-point FFT frequency band analysis. |
-| `crates/aura-weather` | GeoClue2 / IP geolocation and MET Norway weather forecast client. |
-| `crates/aura-tray` | Tray menu state model and action dispatch. |
-| `crates/aura-sounds` | Typing companion and feedback sound generator. |
-| `crates/aura-diary` | Local listening history and weekly analytics logger. |
-| `crates/aura-browser` | Native messaging bridge for browser media extensions. |
+- `aura-core`: Core track/state models, SMTC timeline tracker, settings, and IPC protocol.
+- `aura-daemon`: Main async daemon orchestrating pollers, live position snapshots, and IPC listeners.
+- `aura-mpris`: D-Bus MPRIS2 poller (Linux) and Windows SMTC + Core Audio controller (Windows).
+- `aura-lyrics`: LRC / word-sync fetching, timestamp interpolation, and synced line matching.
+- `aura-beat`: PipeWire / WASAPI audio monitor tap with 2048-point FFT frequency band analysis.
+- `aura-weather`: GeoClue2 / IP geolocation and MET Norway weather forecast client.
+- `aura-tray`: Tray menu state model and action dispatch.
+- `aura-sounds`: Typing companion and feedback sound generator.
+- `aura-diary`: Local listening history and weekly analytics logger.
+- `aura-browser`: Native messaging bridge for browser media extensions.
 
-Additional docs: [Architecture](docs/ARCHITECTURE.md) · [Implementation Plan](docs/IMPLEMENTATION_PLAN.md)
-
----
-
-## Prebuilt Downloads
+**Prebuilt Downloads**
 
 Download the latest prebuilt binaries for **Linux** and **Windows** from [GitHub Releases](https://github.com/entusedglue3125/AuraStage/releases/latest):
 
@@ -150,7 +116,7 @@ cd AuraStage
 cargo build --release --bin aurastaged
 (cd web && npm ci && npm run build)
 
-./install.sh        # installs `verse` (`aurastage` symlink), `aurastaged`, desktop entry, icons & systemd unit
+./install.sh        # installs `verse` (`aurastaged` symlink), `aurastaged`, desktop entry, icons & systemd unit
 ```
 
 **AppImage**:

@@ -1,0 +1,21 @@
+{
+  "source_track": "house-vibez.mp3",
+  "license": "Mixkit Stock Music Free License",
+  "source_url": "https://assets.mixkit.co/music/745/745.mp3",
+  "artist": "Lily J",
+  "original_bpm": 122.0019,
+  "original_t0_sec": 7.93563,
+  "trim_start_sec": 4.00127,
+  "trim_duration_sec": 44.5,
+  "bpm": 122.0019,
+  "t0": 0.0,
+  "T": 0.491795,
+  "max_res_ms": 15.6,
+  "mean_abs_ms": 3.6,
+  "drop_beat": 8,
+  "drop_sec": 3.93436,
+  "total_beats": 88,
+  "total_sec": 43.27796,
+  "slam_beats": [8, 50, 81],
+  "notes": "Cut audio shifts source Beat 0 (7.93563s) to Beat 8 (3.93436s) so intro builds cleanly into the first big kick drop on Beat 8."
+}

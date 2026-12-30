@@ -6,42 +6,37 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
-import { CLAMP, COLORS, EASING, FONTS, SPRINGS } from '../../contracts/design-tokens';
+import { CLAMP, COLORS, EASING, FONTS, SFX_CUES, SPRINGS, getScene } from '../../contracts/design-tokens';
 import { EditorialCard, VerseLogoMark } from '../../contracts/motion-primitives';
 
-/* Scene 1 — Hook & Clean Brand Intro (global f0–523, 523f / 8.72s)
- * V8 fixes:
- * - lyrics-window.txt trimmed to 2.50s (f0–150)
- * - "Dead white box?" editorial card held a readable 1.70s (f150–252)
- * - VERSE intro lockup clean pure obsidian (ZERO ghost "i" behind V app icon!)
- */
+/* Scene 1 — Pure Monochrome Hook & Clean VERSE Intro (exact VO-locked cuts) */
 export const Scene1Hook: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // Beat 1A: f0–150 — Stark light-mode legacy white lyrics box (2.5s)
-  const legacyT = interpolate(frame, [0, 150], [0, 1], { ...CLAMP, easing: EASING.easeOut });
-  const legacyScale = 0.96 + legacyT * 0.11;
-  const legacyTiltX = interpolate(frame, [0, 150], [3.8, 1.4], CLAMP);
-  const legacyTiltY = interpolate(frame, [0, 150], [-3.2, 1.0], CLAMP);
-  const legacyShake =
-    frame >= 122 && frame <= 140
-      ? Math.sin((frame - 122) * 1.9) * interpolate(frame, [122, 140], [8, 0], CLAMP)
-      : 0;
-  const legacyOpacity = interpolate(frame, [144, 150], [1, 0], CLAMP);
+  const fPunch = SFX_CUES.s1_white_punch.frame;
+  const fDrop = SFX_CUES.s1_shatter_drop.frame;
 
-  // Beat 1C: f252–523 — Pure monochrome obsidian VERSE intro (ZERO video bleed / ZERO ghost "i")
-  const introLocal = frame - 252;
+  const legacyT = interpolate(frame, [0, Math.max(1, fPunch)], [0, 1], { ...CLAMP, easing: EASING.easeOut });
+  const legacyScale = 0.96 + legacyT * 0.11;
+  const legacyTiltX = interpolate(frame, [0, Math.max(1, fPunch)], [3.8, 1.4], CLAMP);
+  const legacyTiltY = interpolate(frame, [0, Math.max(1, fPunch)], [-3.2, 1.0], CLAMP);
+  const fErr = SFX_CUES.s1_error_thud.frame;
+  const legacyShake =
+    frame >= fErr && frame <= fErr + 18
+      ? Math.sin((frame - fErr) * 1.9) * interpolate(frame, [fErr, fErr + 18], [8, 0], CLAMP)
+      : 0;
+  const legacyOpacity = interpolate(frame, [fPunch - 6, fPunch], [1, 0], CLAMP);
+
+  const introLocal = frame - fDrop;
   const logoSpring = spring({ frame: Math.max(0, introLocal), fps, config: SPRINGS.elastic });
   const wordSpring = spring({ frame: Math.max(0, introLocal - 8), fps, config: SPRINGS.snappy });
   const subSpring = spring({ frame: Math.max(0, introLocal - 18), fps, config: SPRINGS.snappy });
-  const introScale = interpolate(introLocal, [0, 271], [0.985, 1.025], CLAMP);
-  const introFadeOut = interpolate(frame, [510, 523], [1, 0.88], CLAMP);
+  const introScale = interpolate(introLocal, [0, Math.max(120, getScene('scene1_hook').duration_frames - fDrop)], [0.985, 1.025], CLAMP);
 
   return (
     <AbsoluteFill style={{ backgroundColor: COLORS.lightBg, overflow: 'hidden' }}>
-      {/* 1A: Sterile legacy white lyrics box (2.5s) */}
-      {frame < 152 && (
+      {frame < fPunch + 2 && (
         <AbsoluteFill
           style={{
             backgroundColor: COLORS.lightBg,
@@ -79,14 +74,7 @@ export const Scene1Hook: React.FC = () => {
                 <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#D4D4D8' }} />
                 <div style={{ width: 12, height: 12, borderRadius: '50%', background: '#D4D4D8' }} />
               </div>
-              <div
-                style={{
-                  fontFamily: FONTS.mono,
-                  fontSize: 15,
-                  color: '#71717A',
-                  letterSpacing: '0.04em',
-                }}
-              >
+              <div style={{ fontFamily: FONTS.mono, fontSize: 15, color: '#71717A', letterSpacing: '0.04em' }}>
                 lyrics-window.txt
               </div>
               <div style={{ width: 52 }} />
@@ -123,25 +111,17 @@ export const Scene1Hook: React.FC = () => {
         </AbsoluteFill>
       )}
 
-      {/* 1B: Stark monochrome editorial smash-cut (f150–252, 1.70s hold) */}
       <EditorialCard
         primary="Dead white box?"
         secondary="Not anymore."
         mode="light"
         fontSize={126}
-        startFrame={150}
-        durationFrames={104}
+        startFrame={fPunch}
+        durationFrames={Math.max(30, fDrop - fPunch + 2)}
       />
 
-      {/* 1C: Clean obsidian VERSE intro (f252–523, zero background text/ghost artifacts) */}
-      {frame >= 250 && (
-        <AbsoluteFill
-          style={{
-            backgroundColor: COLORS.bg,
-            overflow: 'hidden',
-            opacity: introFadeOut,
-          }}
-        >
+      {frame >= fDrop - 2 && (
+        <AbsoluteFill style={{ backgroundColor: COLORS.bg, overflow: 'hidden' }}>
           <div
             style={{
               position: 'absolute',
@@ -151,7 +131,6 @@ export const Scene1Hook: React.FC = () => {
               pointerEvents: 'none',
             }}
           />
-
           <AbsoluteFill
             style={{
               display: 'flex',
@@ -171,7 +150,6 @@ export const Scene1Hook: React.FC = () => {
             >
               <VerseLogoMark size={156} />
             </div>
-
             <div style={{ overflow: 'hidden', padding: '0 24px' }}>
               <div
                 style={{
@@ -187,7 +165,6 @@ export const Scene1Hook: React.FC = () => {
                 VERSE
               </div>
             </div>
-
             <div style={{ overflow: 'hidden', padding: '0 24px', marginTop: -8 }}>
               <div
                 style={{

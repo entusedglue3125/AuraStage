@@ -391,12 +391,21 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     setWebglReady(true);
 
     let rafId: number | null = null;
+    let lastW = 0;
+    let lastH = 0;
+    let morphUntilMs = 0;
     const renderFrame = () => {
       rafId = null;
       const el = hostRef.current;
       if (!el || !glRendererRef.current) return;
       const r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) return;
+      const nowMs = performance.now();
+      if (Math.abs(r.width - lastW) > 0.25 || Math.abs(r.height - lastH) > 0.25) {
+        lastW = r.width;
+        lastH = r.height;
+        morphUntilMs = nowMs + 420;
+      }
       rectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
 
       const ps = pointerStateRef.current;
@@ -471,6 +480,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       });
 
       const settled =
+        nowMs >= morphUntilMs &&
         Math.abs(ps.targetX - ps.x) < 0.003 &&
         Math.abs(ps.targetY - ps.y) < 0.003 &&
         Math.abs(ps.targetHover - ps.hover) < 0.005;
@@ -533,7 +543,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
   ]);
 
   useLayoutEffect(() => {
-    if (!isStandaloneGlass) return;
+    // WebGL unified SDF paints directly from live bounding rect inside rAF with zero React re-renders.
+    if (!isStandaloneGlass || webglDrawsUnifiedFill) return;
     const measure = () => {
       const el = hostRef.current;
       if (!el) return;
@@ -552,7 +563,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
       ro?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [isStandaloneGlass, backdropVersion]);
+  }, [isStandaloneGlass, backdropVersion, webglDrawsUnifiedFill]);
 
   useEffect(() => {
     if (!enabled || isReducedMotionPreferred()) return;

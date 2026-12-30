@@ -19,8 +19,8 @@ export const Master: React.FC = () => {
 
   return (
     <AbsoluteFill style={{ backgroundColor: COLORS.bg, overflow: 'hidden' }}>
-      {/* Cleanly separated 3-layer audio stems */}
-      <Audio src={staticFile('audio/voiceover.wav')} volume={1.0} />
+      {/* Cleanly separated 3-layer audio stems (ElevenLabs human VO) */}
+      <Audio src={staticFile('audio/voiceover_elevenlabs.wav')} volume={1.0} />
       <Audio src={staticFile('audio/music.wav')} volume={1.0} />
       <Audio src={staticFile('audio/sfx-master.wav')} volume={1.0} />
 

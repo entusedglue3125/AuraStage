@@ -141,7 +141,7 @@ export function parseAndInterpolateLRC(
 
       // Authentic vocal phrasing:
       // Distribute line duration by syllable/character weight + short punctuation pauses.
-      const naturalVocalTime = Math.max(1100, Math.min(lineGapMs * 0.88, rawTokens.length * 380));
+      const naturalVocalTime = Math.max(1100, Math.min(lineGapMs * 0.86, rawTokens.length * 680));
 
       const rawPauses = rawTokens.map((tok, idx) => getPunctuationPauseMs(tok, idx === rawTokens.length - 1));
       const desiredPauseSum = rawPauses.reduce((sum, p) => sum + p, 0);

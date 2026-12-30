@@ -84,6 +84,11 @@ export interface PowerState {
 export type EdgeGlowMode = 'music_sync' | 'default' | 'idle' | 'off';
 export type EdgeGradientMode = '1_color' | '2_colors';
 export type NowPlayingWidgetStyle = 'none' | 'minimal_pill' | 'vinyl_corner' | 'top_island';
+export type NotchFocusLook = 'thin_line' | 'fade';
+export type NotchClockFormat = '24h' | '12h';
+export type NotchTempUnit = 'c' | 'f';
+export type NotchGamingMode = 'off' | 'fullscreen' | 'always';
+export type NotchAlarmSound = 'chime' | 'bell' | 'pulse' | 'marimba' | 'radar' | 'gentle';
 
 export interface AuraStageMotionSettings {
   style: LyricStyle;
@@ -124,8 +129,25 @@ export interface AuraStageMotionSettings {
   pinnedStyles?: LyricStyle[];
   syncOffsetMs?: number;
   syncOffsetTrackKey?: string;
+  audioLatencyMs?: number;
   reduceMotion?: boolean;
   autoCheckUpdates?: boolean;
+  // L4-NotchBar extra notch hub settings
+  notchToolsOrder?: string[];
+  notchEnabledTools?: string[];
+  notchFocusMode?: boolean;
+  notchFocusLook?: NotchFocusLook;
+  notchPresentationMode?: boolean;
+  notchAutoPresentation?: boolean;
+  notchPrivacyDots?: boolean;
+  notchClockFormat?: NotchClockFormat;
+  notchTempUnit?: NotchTempUnit;
+  notchWeatherCity?: string;
+  notchWeatherLat?: number | null;
+  notchWeatherLon?: number | null;
+  notchGamingMode?: NotchGamingMode;
+  notchAlarmSound?: NotchAlarmSound;
+  notchAlarmVolume?: number;
 }
 
 export type UpdateStatus =

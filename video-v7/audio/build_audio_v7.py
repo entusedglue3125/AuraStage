@@ -264,33 +264,39 @@ def main() -> None:
     s4, s5, s6 = scenes["scene4_standby_studio"], scenes["scene5_tech_stack"], scenes["scene6_outro"]
 
     cues: dict[str, float] = {
-        "s1_error_thud": max(1.8, find_word_t(s1, ["stuck", "lyrics"], 0.30) - 0.15),
-        "s1_white_punch": 2.50,
-        "s1_shatter_drop": find_word_t(s1, ["meet", "verse"], 0.57),
-        "s2_notch_expand": s2["start_s"] + 0.40,
-        "s2_glass_shimmer": find_word_t(s2, ["real", "liquid"], 0.65),
+        "s1_error_thud": max(1.6, find_word_t(s1, ["stuck", "lyrics"], 0.30) - 0.14),
+        "s1_white_punch": find_word_t(s1, ["dead"], 0.40),
+        "s1_shatter_drop": find_word_t(s1, ["meet", "verse"], 0.56),
+        "s2_notch_expand": s2["start_s"] + 0.38,
+        "s2_glass_shimmer": find_word_t(s2, ["real", "liquid"], 0.64),
         "s3_key_thock": find_word_t(s3, ["one", "tap"], 0.03),
-        "s3_cut_stage": s3["start_s"] + 86.0 / FPS,
-        "s3_cut_terminal": s3["start_s"] + 238.0 / FPS,
-        "s3_cut_starmap": s3["start_s"] + 384.0 / FPS,
-        "s3_cut_messages": s3["start_s"] + 528.0 / FPS,
-        "s3_click_through": s3["start_s"] + 668.0 / FPS,
-        "s3_kick_pulse": find_word_t(s3, ["kick", "lands"], 0.84),
+        "s3_cut_stage": round(si[4][1], 3),      # Exact end of "One tap unlocks ten kinetic worlds." (25.60s)
+        "s3_cut_terminal": round(si[5][0], 3),   # Exact onset of "Live terminal code," (27.45s)
+        "s3_cut_starmap": round(si[6][0], 3),    # Exact onset of "drifting star maps," (29.65s)
+        "s3_cut_messages": round(si[7][0], 3),   # Exact onset of "even a scrolling text thread," (31.80s)
+        "s3_click_through": round(si[8][0], 3),  # Exact onset of "Words float click-through" (35.35s)
+        "s3_kick_pulse": find_word_t(s3, ["kick"], 0.85),
         "s4_tap_b": find_word_t(s4, ["b", "tap"], 0.10),
-        "s4_needle_drop": s4["start_s"] + 100.0 / FPS,
-        "s4_studio_cut": s4["start_s"] + 310.0 / FPS,
-        "s4_swatch_1": s4["start_s"] + 370.0 / FPS,
-        "s4_swatch_2": s4["start_s"] + 418.0 / FPS,
-        "s4_swatch_3": s4["start_s"] + 466.0 / FPS,
-        "s4_swatch_4": s4["start_s"] + 514.0 / FPS,
-        "s4_font_tick": s4["start_s"] + 556.0 / FPS,
+        "s4_needle_drop": find_word_t(s4, ["standby", "spinning", "vinyl"], 0.30),
+        "s4_studio_cut": round(si[10][0], 3),    # Exact onset of "Open Verse Studio" (47.72s)
+        "s4_shade_t": find_word_t(s4, ["shade"], 0.66),
+        "s4_font_t": round(si[11][0], 3),        # Exact onset of "font," (50.83s)
+        "s4_sync_t": round(si[12][0], 3),        # Exact onset of "and millisecond of sync." (51.74s)
+        "s4_swatch_1": find_word_t(s4, ["shade"], 0.66) - 0.10,
+        "s4_swatch_2": find_word_t(s4, ["shade"], 0.66) + 0.40,
+        "s4_swatch_3": find_word_t(s4, ["shade"], 0.66) + 0.90,
+        "s4_swatch_4": round(si[11][0], 3) + 0.02,
+        "s4_font_tick": round(si[12][0], 3),
         "s5_pill_1": s5["start_s"] + 0.08,
         "s5_pill_2": find_word_t(s5, ["instant", "sync"], 0.19),
-        "s5_pause_click": s5["start_s"] + 102.0 / FPS,
-        "s5_bass_spike": s5["start_s"] + 268.0 / FPS,
-        "s6_cursor_enter": s6["start_s"] + 2.65,
-        "s6_star_click": find_word_t(s6, ["star", "starverse"], 0.51),
+        "s5_pause_click": find_word_t(s5, ["zero"], 0.30),
+        "s5_bass_spike": find_word_t(s5, ["just"], 0.65),
+        "s6_cursor_enter": max(s6["start_s"] + 2.0, find_word_t(s6, ["star"], 0.65) - 0.60),
+        "s6_star_click": find_word_t(s6, ["github"], 0.80),
     }
+
+    vinyl_dur = cues["s4_studio_cut"] - (cues["s4_tap_b"] + 0.25)
+    assert vinyl_dur <= 4.96, f"StandBy vinyl window {vinyl_dur:.3f}s exceeds 4.96s safety margin!"
 
     music = build_music_bed(n_samples, si, cues["s5_pause_click"], cues["s1_shatter_drop"], cues["s5_bass_spike"])
     music = np.clip(music, -0.82, 0.82)
@@ -323,9 +329,18 @@ def main() -> None:
 
     sfx = np.tanh(sfx * 1.15) * 0.76
     sf.write(str(PUB_AUDIO / "sfx-master.wav"), sfx, SR, subtype="PCM_24")
+
+    # Combined Music + SFX stem for external delivery
+    out_dir = BASE_DIR / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = np.tanh((music + sfx) * 1.0) * 0.89
+    stem = np.clip(stem, -0.89, 0.89).astype(np.float32)
+    stem_path = out_dir / "Verse_Music_SFX_Stem.wav"
+    sf.write(str(stem_path), stem, SR, subtype="PCM_24")
+
     cues_out = {k: {"time_s": round(v, 3), "frame": int(round(v * FPS))} for k, v in cues.items()}
     (CONTRACTS_DIR / "sfx-cues.json").write_text(json.dumps(cues_out, indent=2))
-    print(f"Wrote modular V7 audio stems: voiceover.wav, music.wav, sfx-master.wav + {len(lib)} individual clips in public/audio/sfx/")
+    print(f"Wrote modular V7 audio stems: voiceover_elevenlabs.wav (external), music.wav, sfx-master.wav, out/Verse_Music_SFX_Stem.wav + {len(lib)} individual clips in public/audio/sfx/")
 
 
 if __name__ == "__main__":

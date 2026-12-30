@@ -58,6 +58,7 @@ import { ipcService } from '../../services/ipc';
 import { UpdatePanel } from '../Updates/UpdatePanel';
 import {
   applySyncOffsetMs,
+  clampAudioLatencyMs,
   clampSyncOffsetMs,
   computeDiagnosticChecklist,
   togglePinnedStyle,
@@ -266,7 +267,8 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     : spectrum;
 
   const syncOffsetMs = clampSyncOffsetMs(localSettings.syncOffsetMs);
-  const currentTimeMs = applySyncOffsetMs(previewTrack.position * 1000, usingDemo ? 0 : syncOffsetMs);
+  const audioLatencyMs = clampAudioLatencyMs(localSettings.audioLatencyMs);
+  const currentTimeMs = applySyncOffsetMs(previewTrack.position * 1000, usingDemo ? 0 : audioLatencyMs + syncOffsetMs);
   const checklist = useMemo(() => computeDiagnosticChecklist(diagRaw), [diagRaw]);
   const pinnedList = localSettings.pinnedStyles ?? ['big_words', 'ship', 'branches', 'bubble'];
   const currentTrackKey = track.source && track.title && track.artist

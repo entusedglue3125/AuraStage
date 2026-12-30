@@ -1,0 +1,47 @@
+{
+  "provider": "freesound",
+  "query": "cinematic riser",
+  "license_policy": "cc0",
+  "ordering": "relevance; popularity is supporting evidence only",
+  "results": [
+    {
+      "id": "fs:859482",
+      "title": "Cinematic Riser #3 subtle",
+      "author": "BeaconStudio",
+      "duration_seconds": 3.0,
+      "preview_url": "https://cdn.freesound.org/previews/859/859482_18689440-hq.mp3",
+      "downloads": 908,
+      "page_url": "https://freesound.org/people/BeaconStudio/sounds/859482/",
+      "license_label": "Creative Commons 0",
+      "description": "A short and subtle FX riser created and processed in-studio. The sample was created by taking several different low frequency sounds and combining and processing them.",
+      "rating": 4.8,
+      "rating_count": 10
+    },
+    {
+      "id": "fs:531729",
+      "title": "Energy Riser 3",
+      "author": "magnuswaker",
+      "duration_seconds": 1.09133,
+      "preview_url": "https://cdn.freesound.org/previews/531/531729_11537497-hq.mp3",
+      "downloads": 267,
+      "page_url": "https://freesound.org/people/magnuswaker/sounds/531729/",
+      "license_label": "Creative Commons 0",
+      "description": "Made from twiddling an elastic band, tremelo (modulated stereophonic panning) and a resonant LP filter. More musical than a weapon sound.",
+      "rating": 4.8,
+      "rating_count": 5
+    },
+    {
+      "id": "fs:844244",
+      "title": "Electric Failure – High Voltage Power Down #2 ATP2 (CC0)",
+      "author": "ATP2-kh",
+      "duration_seconds": 2.08981,
+      "preview_url": "https://cdn.freesound.org/previews/844/844244_18042200-hq.mp3",
+      "downloads": 736,
+      "page_url": "https://freesound.org/people/ATP2-kh/sounds/844244/",
+      "license_label": "Creative Commons 0",
+      "description": "Macro Electric failure / high-voltage transformer-style shutdown sound effect. Meso Begins with a sharp, high-frequency electrical drone suggesting overload or unstable current. The tone abruptly destabilizes and collapses into a lower-frequency, decaying power-down tail. Single non-looping event designed to communicate malfunction rather than intentional shutdown. Micro (Sonic Characteristics) - Envelope: Immediate high-energy onset, abrupt drop, followed by short decaying tail - Pitch behavior: High sustained tone that breaks and falls into lower register - Texture: Noise-dominant electrical buzz with glitch-like instability - Timbre: Bright, piercing upper frequencies transitioning to darker low-end hum - Dynamics: Strong initial presence with rapid energy collapse - Stereo image: Centered, stable - Noise floor: Clean digital render Technical / AI Disclosure - Generation service: ElevenLabs Sound Effects Generator - Model: ElevenLabs Legacy Sound Effects Model - Access type: Paid subscription - Exact prompt used: &quot;Electric failure, High Voltage Transformer power down&quot; - Post-processing: None Ownership &amp; Rights Generated under a paid ElevenLabs subscription. Under the subscription terms active at the time of creation, the output is licensed for commercial use by the subscriber. No third-party copyrighted material was sampled or incorporated. Uploaded under CC0 by the generating subscriber. Purpose / Use Cases Suitable for machinery …",
+      "rating": 4.7,
+      "rating_count": 14
+    }
+  ]
+}

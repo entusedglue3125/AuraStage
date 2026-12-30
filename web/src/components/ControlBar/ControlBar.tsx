@@ -1068,6 +1068,147 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             </div>
           </div>
 
+          {/* Notch Hub Preferences (L4-NotchBar Features) */}
+          <div className="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-semibold text-white/85">Notch Hub Preferences</p>
+              <span className="text-[10px] text-white/45">Triple-click closed notch for Focus</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-[10.5px]">
+              <button
+                type="button"
+                onClick={() => update('notchFocusMode', !localSettings.notchFocusMode)}
+                className={`px-2.5 py-1.5 rounded-xl border text-left font-medium transition-colors ${
+                  localSettings.notchFocusMode
+                    ? 'bg-white/15 border-white/25 text-white'
+                    : 'bg-white/5 border-white/10 text-white/60 hover:text-white'
+                }`}
+              >
+                Focus Mode: {localSettings.notchFocusMode ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  update('notchFocusLook', localSettings.notchFocusLook === 'fade' ? 'thin_line' : 'fade')
+                }
+                className="px-2.5 py-1.5 rounded-xl border bg-white/5 border-white/10 text-white/80 hover:text-white text-left font-medium"
+              >
+                Focus Look: {localSettings.notchFocusLook === 'fade' ? 'Fade' : 'Thin Line'}
+              </button>
+              <button
+                type="button"
+                onClick={() => update('notchPresentationMode', !localSettings.notchPresentationMode)}
+                className={`px-2.5 py-1.5 rounded-xl border text-left font-medium transition-colors ${
+                  localSettings.notchPresentationMode
+                    ? 'bg-amber-400/20 border-amber-400/40 text-amber-200'
+                    : 'bg-white/5 border-white/10 text-white/60 hover:text-white'
+                }`}
+              >
+                Presentation: {localSettings.notchPresentationMode ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                onClick={() => update('notchPrivacyDots', localSettings.notchPrivacyDots === false)}
+                className={`px-2.5 py-1.5 rounded-xl border text-left font-medium transition-colors ${
+                  localSettings.notchPrivacyDots !== false
+                    ? 'bg-white/15 border-white/25 text-white'
+                    : 'bg-white/5 border-white/10 text-white/60 hover:text-white'
+                }`}
+              >
+                Privacy Dots: {localSettings.notchPrivacyDots !== false ? 'On' : 'Off'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  update('notchClockFormat', localSettings.notchClockFormat === '12h' ? '24h' : '12h')
+                }
+                className="px-2.5 py-1.5 rounded-xl border bg-white/5 border-white/10 text-white/80 hover:text-white text-left font-medium"
+              >
+                Clock: {localSettings.notchClockFormat === '12h' ? '12-Hour' : '24-Hour'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  update('notchTempUnit', localSettings.notchTempUnit === 'f' ? 'c' : 'f')
+                }
+                className="px-2.5 py-1.5 rounded-xl border bg-white/5 border-white/10 text-white/80 hover:text-white text-left font-medium"
+              >
+                Temperature: °{(localSettings.notchTempUnit || 'c').toUpperCase()}
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-[10.5px] text-white/65">Gaming Bar Mode</span>
+              <div className="flex items-center gap-1">
+                {(['off', 'fullscreen', 'always'] as const).map(gm => (
+                  <button
+                    key={gm}
+                    type="button"
+                    onClick={() => update('notchGamingMode', gm)}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${
+                      (localSettings.notchGamingMode || 'off') === gm
+                        ? 'bg-white/20 text-white'
+                        : 'bg-white/5 text-white/50 hover:text-white'
+                    }`}
+                  >
+                    {gm}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Global Audio Sync Latency (Persists across all songs) */}
+          <div className="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-semibold text-white/85">Global Audio Sync Latency</p>
+              <span className="text-[10.5px] font-mono tabular-nums text-white/80">
+                {(() => {
+                  const lat = localSettings.audioLatencyMs ?? -150;
+                  return `${lat >= 0 ? '+' : ''}${lat}ms`;
+                })()}
+              </span>
+            </div>
+            <p className="text-[10px] text-white/45">
+              Compensates for PipeWire / speaker / Bluetooth output buffer delay. Negative values delay lyrics so text meets the vocals.
+            </p>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { label: 'Direct (0ms)', val: 0 },
+                { label: 'Speakers (-150ms)', val: -150 },
+                { label: 'Bluetooth (-300ms)', val: -300 },
+              ].map(p => (
+                <button
+                  key={p.val}
+                  type="button"
+                  onClick={() => update('audioLatencyMs', p.val)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
+                    (localSettings.audioLatencyMs ?? -150) === p.val
+                      ? 'bg-white/20 border-white/30 text-white'
+                      : 'bg-white/5 border-white/10 text-white/60 hover:text-white'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <div className="ml-auto flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => update('audioLatencyMs', Math.max(-1500, (localSettings.audioLatencyMs ?? -150) - 50))}
+                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-white"
+                >
+                  −50ms
+                </button>
+                <button
+                  type="button"
+                  onClick={() => update('audioLatencyMs', Math.min(1500, (localSettings.audioLatencyMs ?? -150) + 50))}
+                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-mono text-white"
+                >
+                  +50ms
+                </button>
+              </div>
+            </div>
+          </div>
+
           {/* Software Updates Row */}
           <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/5 border border-white/10">
             <div className="flex items-center gap-2 min-w-0">

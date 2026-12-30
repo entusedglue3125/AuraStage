@@ -101,7 +101,7 @@ export function getNowPlayingWindowDimensions(
     return { width: 540, height: 640 };
   }
   if (widgetStyle === 'top_island') {
-    return islandMode === 'expanded' ? { width: 480, height: 350 } : { width: 360, height: 112 };
+    return islandMode === 'expanded' ? { width: 560, height: 400 } : { width: 360, height: 112 };
   }
   if (widgetStyle === 'minimal_pill') {
     return { width: 680, height: 116 };

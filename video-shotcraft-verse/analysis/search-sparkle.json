@@ -1,0 +1,47 @@
+{
+  "provider": "freesound",
+  "query": "shimmer sparkle chime",
+  "license_policy": "cc0",
+  "ordering": "relevance; popularity is supporting evidence only",
+  "results": [
+    {
+      "id": "fs:879797",
+      "title": "Shine Chime",
+      "author": "Qvantor",
+      "duration_seconds": 2.36729,
+      "preview_url": "https://cdn.freesound.org/previews/879/879797_19512113-hq.mp3",
+      "downloads": 854,
+      "page_url": "https://freesound.org/people/Qvantor/sounds/879797/",
+      "license_label": "Creative Commons 0",
+      "description": "Shine: a fast glittering run of high chimes sweeping up, with bright echoes. For shine, sparkle, highlights, reveals and magic. Open its preset in Chisper, a free browser synth, play it and tweak it to your needs: https://chisper.qvantor.org/?preset=121e2961-d1f6-42fb-bea2-600db6d2317a&amp;pack=notification-sounds-chimes",
+      "rating": 5.0,
+      "rating_count": 21
+    },
+    {
+      "id": "fs:880770",
+      "title": "Cartoon Wink Sparkle",
+      "author": "Qvantor",
+      "duration_seconds": 1.20729,
+      "preview_url": "https://cdn.freesound.org/previews/880/880770_19512113-hq.mp3",
+      "downloads": 391,
+      "page_url": "https://freesound.org/people/Qvantor/sounds/880770/",
+      "license_label": "Creative Commons 0",
+      "description": "Cartoon wink: two quick rising &quot;bling&quot; sparkles with a fluttering shine. For winks, cartoon gleams, shiny teeth, clean surfaces and cute UI. Open its preset in Chisper, a free browser synth, play it and tweak it to your needs: https://chisper.qvantor.org/?preset=9574ac9e-13e8-4dbc-a4d6-6725c1c9ed72&amp;pack=magic-sfx-spells-sparkles-teleports-portals",
+      "rating": 4.7,
+      "rating_count": 7
+    },
+    {
+      "id": "fs:878595",
+      "title": "Level Up Bells",
+      "author": "Qvantor",
+      "duration_seconds": 2.00229,
+      "preview_url": "https://cdn.freesound.org/previews/878/878595_19512113-hq.mp3",
+      "downloads": 51,
+      "page_url": "https://freesound.org/people/Qvantor/sounds/878595/",
+      "license_label": "Creative Commons 0",
+      "description": "Level up: a fast rising arpeggio of bright bells landing on a shimmering chord, with echo. For level ups, achievements and rewards. Open its preset in Chisper, a free browser synth, play it and tweak it to your needs: https://chisper.qvantor.org/?preset=520a9dc4-7eb3-4b6a-9293-1bd0095d4152&amp;pack=success-level-up-reward-sounds",
+      "rating": null,
+      "rating_count": null
+    }
+  ]
+}

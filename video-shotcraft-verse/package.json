@@ -1,0 +1,29 @@
+{
+  "name": "video-shotcraft-verse",
+  "version": "1.0.0",
+  "private": true,
+  "description": "43.3s beat-synced Verse v1.3.0 launch film built with video-shotcraft and Remotion",
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "bundle": "remotion bundle src/index.ts --out-dir=build",
+    "render:bgm": "remotion render build VersePromo out/verse-shotcraft-bgm.mp4 --props='{\"bgm\":true}'",
+    "render:sfx": "remotion render build VersePromo out/verse-shotcraft-sfx-only.mp4 --props='{\"bgm\":false}'"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.2.8",
+    "@fontsource/jetbrains-mono": "^5.2.8",
+    "@fontsource/outfit": "^5.2.8",
+    "@remotion/bundler": "4.0.484",
+    "@remotion/cli": "4.0.484",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.484"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "typescript": "^5.8.3"
+  }
+}

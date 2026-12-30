@@ -1,0 +1,73 @@
+{
+  "provider": "freesound",
+  "query": "deep impact hit",
+  "license_policy": "cc0",
+  "ordering": "relevance; popularity is supporting evidence only",
+  "results": [
+    {
+      "id": "fs:802966",
+      "title": "Impact Percs with Bass and fx-048.wav",
+      "author": "CVLTIV8R",
+      "duration_seconds": 1.75918,
+      "preview_url": "https://cdn.freesound.org/previews/802/802966_2520418-hq.mp3",
+      "downloads": 101,
+      "page_url": "https://freesound.org/people/CVLTIV8R/sounds/802966/",
+      "license_label": "Creative Commons 0",
+      "description": "From a collection of impacts created using a myriad of vsts and samples from my studio, Recorded in FL Studio and processed in Reaper",
+      "rating": 4.4,
+      "rating_count": 5
+    },
+    {
+      "id": "fs:826062",
+      "title": "BURIED ELECTRIC RATTLING PUNCH",
+      "author": "ROHHSADOTCOM",
+      "duration_seconds": 3.26422,
+      "preview_url": "https://cdn.freesound.org/previews/826/826062_13332713-hq.mp3",
+      "downloads": 17,
+      "page_url": "https://freesound.org/people/ROHHSADOTCOM/sounds/826062/",
+      "license_label": "Creative Commons 0",
+      "description": "From low end impacts volume one Created entirely by me using only vsts and effects Hybrid reverb for the boom Use as you wish Crediting is not necessary but certainly welcomed You can find this and all of my sounds at rohhsa.com New sound pack half off every week Any support gets our biggest appreciation",
+      "rating": null,
+      "rating_count": null
+    },
+    {
+      "id": "fs:873432",
+      "title": "Thick Hollow Metal Impact",
+      "author": "loganzsound",
+      "duration_seconds": 3.33854,
+      "preview_url": "https://cdn.freesound.org/previews/873/873432_16682330-hq.mp3",
+      "downloads": 29,
+      "page_url": "https://freesound.org/people/loganzsound/sounds/873432/",
+      "license_label": "Creative Commons 0",
+      "description": "Hitting a thick, hollow piece of metal, recorded on an Audio-Technica ATR6550x connected to a Zoom H1n. Denoised with iZotope RX 11.",
+      "rating": null,
+      "rating_count": null
+    },
+    {
+      "id": "fs:846670",
+      "title": "Percussive hits on wooden beams",
+      "author": "NikoletB",
+      "duration_seconds": 1.50591,
+      "preview_url": "https://cdn.freesound.org/previews/846/846670_1856262-hq.mp3",
+      "downloads": 66,
+      "page_url": "https://freesound.org/people/NikoletB/sounds/846670/",
+      "license_label": "Creative Commons 0",
+      "description": "Dry, resonant strikes on solid wooden beams. Organic, raw wooden impact with natural room resonance.",
+      "rating": null,
+      "rating_count": null
+    },
+    {
+      "id": "fs:879272",
+      "title": "Low Thud",
+      "author": "Qvantor",
+      "duration_seconds": 0.526458,
+      "preview_url": "https://cdn.freesound.org/previews/879/879272_19512113-hq.mp3",
+      "downloads": 371,
+      "page_url": "https://freesound.org/people/Qvantor/sounds/879272/",
+      "license_label": "Creative Commons 0",
+      "description": "Low thud: a short dull thump on 49 Hz with a puff of brown noise, dark and dry, half a second. For falls, drops, heavy objects, UI and games. Open its preset in Chisper, a free browser synth, play it and tweak it to your needs: https://chisper.qvantor.org/?preset=8437ba51-188b-4fdd-b0a4-b8afd1b79755&amp;pack=cinematic-booms-trailer-hits",
+      "rating": 4.8,
+      "rating_count": 8
+    }
+  ]
+}

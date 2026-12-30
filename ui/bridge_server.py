@@ -31,6 +31,10 @@ try:
     from ui.updater import UpdateManager, is_safe_update_url
 except ImportError:
     from updater import UpdateManager, is_safe_update_url
+try:
+    from ui.notch_services import NotchServicesManager
+except ImportError:
+    from notch_services import NotchServicesManager
 
 _ARTWORK_LOCK = threading.Lock()
 _ARTWORK_ALLOWLIST: "collections.OrderedDict[str, str]" = collections.OrderedDict()
@@ -129,6 +133,12 @@ MOTION_SETTINGS_FILE = os.path.join(CONFIG_DIR, "motion_settings.json")
 # 1. MOTION GRAPHICS SETTINGS PERSISTENCE & DAEMON FORWARDING
 # ─────────────────────────────────────────────────────────────────────────────
 
+VALID_NOTCH_TOOLS: Tuple[str, ...] = (
+    "overview", "player", "lyrics", "stage", "timer", "todos", "notes",
+    "clipboard", "shelf", "ask", "convert", "weather", "system",
+    "discord", "trading", "usage", "vault",
+)
+
 DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "style": "big_words",
     "background": "aura",
@@ -172,7 +182,24 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "pinnedStyles": ["big_words", "ship", "branches", "bubble"],
     "syncOffsetMs": 0,
     "syncOffsetTrackKey": "",
+    "audioLatencyMs": -150,
     "autoCheckUpdates": True,
+    # L4-NotchBar extra notch hub settings
+    "notchToolsOrder": list(VALID_NOTCH_TOOLS),
+    "notchEnabledTools": list(VALID_NOTCH_TOOLS),
+    "notchFocusMode": False,
+    "notchFocusLook": "thin_line",
+    "notchPresentationMode": False,
+    "notchAutoPresentation": True,
+    "notchPrivacyDots": True,
+    "notchClockFormat": "24h",
+    "notchTempUnit": "c",
+    "notchWeatherCity": "",
+    "notchWeatherLat": None,
+    "notchWeatherLon": None,
+    "notchGamingMode": "off",
+    "notchAlarmSound": "chime",
+    "notchAlarmVolume": 75,
 }
 
 _open_preview_callbacks: List[Callable[[], None]] = []
@@ -529,6 +556,7 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
         "pinnedStyles": _norm_pinned_styles(data.get("pinnedStyles")),
         "syncOffsetMs": _norm_int(data.get("syncOffsetMs"), -2000, 2000, DEFAULT_MOTION_SETTINGS["syncOffsetMs"]),
         "syncOffsetTrackKey": str(data.get("syncOffsetTrackKey") or ""),
+        "audioLatencyMs": _norm_int(data.get("audioLatencyMs"), -1500, 1500, DEFAULT_MOTION_SETTINGS["audioLatencyMs"]),
         "autoCheckUpdates": (
             bool(data.get("autoCheckUpdates"))
             if data.get("autoCheckUpdates") is not None
@@ -538,7 +566,82 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
                 else DEFAULT_MOTION_SETTINGS["autoCheckUpdates"]
             )
         ),
+        # ── L4-NotchBar Extra Notch Hub Settings ───────────────────────────
+        "notchToolsOrder": _norm_notch_tools_order(data.get("notchToolsOrder")),
+        "notchEnabledTools": _norm_notch_enabled_tools(data.get("notchEnabledTools")),
+        "notchFocusMode": bool(data.get("notchFocusMode", DEFAULT_MOTION_SETTINGS["notchFocusMode"])),
+        "notchFocusLook": _norm_choice(
+            data.get("notchFocusLook"), ("thin_line", "fade"), DEFAULT_MOTION_SETTINGS["notchFocusLook"]
+        ),
+        "notchPresentationMode": bool(
+            data.get("notchPresentationMode", DEFAULT_MOTION_SETTINGS["notchPresentationMode"])
+        ),
+        "notchAutoPresentation": (
+            bool(data.get("notchAutoPresentation"))
+            if data.get("notchAutoPresentation") is not None
+            else DEFAULT_MOTION_SETTINGS["notchAutoPresentation"]
+        ),
+        "notchPrivacyDots": (
+            bool(data.get("notchPrivacyDots"))
+            if data.get("notchPrivacyDots") is not None
+            else DEFAULT_MOTION_SETTINGS["notchPrivacyDots"]
+        ),
+        "notchClockFormat": _norm_choice(
+            data.get("notchClockFormat"), ("24h", "12h"), DEFAULT_MOTION_SETTINGS["notchClockFormat"]
+        ),
+        "notchTempUnit": _norm_choice(
+            data.get("notchTempUnit"), ("c", "f"), DEFAULT_MOTION_SETTINGS["notchTempUnit"]
+        ),
+        "notchWeatherCity": str(data.get("notchWeatherCity") or "")[:100],
+        "notchWeatherLat": _norm_opt_float(data.get("notchWeatherLat"), -90.0, 90.0),
+        "notchWeatherLon": _norm_opt_float(data.get("notchWeatherLon"), -180.0, 180.0),
+        "notchGamingMode": _norm_choice(
+            data.get("notchGamingMode"), ("off", "fullscreen", "always"), DEFAULT_MOTION_SETTINGS["notchGamingMode"]
+        ),
+        "notchAlarmSound": _norm_choice(
+            data.get("notchAlarmSound"),
+            ("chime", "bell", "pulse", "marimba", "radar", "gentle"),
+            DEFAULT_MOTION_SETTINGS["notchAlarmSound"],
+        ),
+        "notchAlarmVolume": _norm_int(data.get("notchAlarmVolume"), 0, 100, DEFAULT_MOTION_SETTINGS["notchAlarmVolume"]),
     }
+
+
+def _norm_opt_float(value: Any, lo: float, hi: float) -> Optional[float]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num):
+        return None
+    return max(lo, min(hi, num))
+
+
+def _norm_notch_tools_order(raw: Any) -> List[str]:
+    if not isinstance(raw, list):
+        return list(VALID_NOTCH_TOOLS)
+    out: List[str] = []
+    for item in raw:
+        tid = str(item)
+        if tid in VALID_NOTCH_TOOLS and tid not in out:
+            out.append(tid)
+    for tid in VALID_NOTCH_TOOLS:
+        if tid not in out:
+            out.append(tid)
+    return out
+
+
+def _norm_notch_enabled_tools(raw: Any) -> List[str]:
+    if not isinstance(raw, list):
+        return list(VALID_NOTCH_TOOLS)
+    out: List[str] = []
+    for item in raw:
+        tid = str(item)
+        if tid in VALID_NOTCH_TOOLS and tid not in out:
+            out.append(tid)
+    return out if out else ["overview", "player"]
 
 
 def _norm_pinned_styles(raw: Any) -> List[str]:
@@ -1527,8 +1630,22 @@ def register_eval_callback(cb: Callable[[str], None]):
             _eval_callbacks.append(cb)
 
 
+_notch_services_lock = threading.Lock()
+_notch_services: Optional[NotchServicesManager] = None
+
+
+def get_notch_services() -> NotchServicesManager:
+    global _notch_services
+    with _notch_services_lock:
+        if _notch_services is None:
+            enable_poller = os.environ.get("AURASTAGE_DISABLE_CLIPBOARD_POLLER") != "1"
+            _notch_services = NotchServicesManager(CONFIG_DIR, enable_clipboard_poller=enable_poller)
+        return _notch_services
+
+
 _island_clip_callbacks: List[Callable[[int, int, int, int, int], None]] = []
 _island_pos_callbacks: List[Callable[[int, int], None]] = []
+_island_focus_callbacks: List[Callable[[bool], None]] = []
 
 
 def register_island_clip_callback(cb: Callable[[int, int, int, int, int], None]):
@@ -1541,6 +1658,22 @@ def register_island_pos_callback(cb: Callable[[int, int], None]):
     with _callbacks_lock:
         if cb not in _island_pos_callbacks:
             _island_pos_callbacks.append(cb)
+
+
+def register_island_focus_callback(cb: Callable[[bool], None]):
+    with _callbacks_lock:
+        if cb not in _island_focus_callbacks:
+            _island_focus_callbacks.append(cb)
+
+
+def apply_island_focus(focused: bool) -> None:
+    with _callbacks_lock:
+        cbs = list(_island_focus_callbacks)
+    for cb in cbs:
+        try:
+            cb(bool(focused))
+        except Exception:
+            pass
 
 
 def notify_island_pos(x: int, y: int) -> None:
@@ -1803,7 +1936,7 @@ def reset_island_window():
         py = _primary_monitor_geo.get("y", 0)
         pw = _primary_monitor_geo.get("w", 1920)
         shape = str(load_motion_settings().get("islandShape", "classic"))
-        target = {"x": px + max(0, (pw - 480) // 2), "y": py + (0 if shape == "classic" else 8)}
+        target = {"x": px + max(0, (pw - 560) // 2), "y": py + (0 if shape == "classic" else 8)}
         set_island_pos(target["x"], target["y"])
         save_island_pos(target, widget_style=style)
         return
@@ -2377,7 +2510,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             return False
         return True
 
-    def _read_json_body(self, default_empty: bool = False) -> Optional[Any]:
+    def _read_json_body(self, default_empty: bool = False, max_bytes: int = _MAX_POST_BYTES) -> Optional[Any]:
         """Parse a bounded JSON request body, returning None after sending an error response."""
         raw_len = self.headers.get("Content-Length", "0")
         try:
@@ -2388,7 +2521,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         if content_length < 0:
             self._send_json(400, {"status": "error", "message": "Invalid Content-Length"})
             return None
-        if content_length > _MAX_POST_BYTES:
+        if content_length > max_bytes:
             self._send_json(413, {"status": "error", "message": "Payload too large"})
             return None
         if content_length == 0 and default_empty:
@@ -2416,7 +2549,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             if not is_lite:
                 # Fetch lyrics BEFORE sampling state so slow remote LRC lookups never make track.position stale.
                 lyrics_data = ipc.get_lyrics()
-                raw_lrc = lyrics_data.get("raw_lrc", "")
+                raw_lrc = lyrics_data.get("raw_lrc") or ""
                 wordsync_lines = _parse_wordsync_cached(lyrics_data.get("lyricsfile"))
 
             state = ipc.get_state()
@@ -2620,6 +2753,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, {"status": "ok", "update": get_update_manager().get_state()})
             return
 
+        if parsed.path.startswith("/api/notch/"):
+            self._handle_notch_get(parsed)
+            return
+
         filepath = os.path.join(DIST_DIR, parsed.path.lstrip("/"))
         if not os.path.exists(filepath) and not parsed.path.startswith("/api/"):
             self.path = "/index.html"
@@ -2719,6 +2856,10 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(500, {"status": "error", "message": str(e)})
             return
 
+        if parsed.path.startswith("/api/notch/"):
+            self._handle_notch_post(parsed)
+            return
+
         if parsed.path == "/api/command":
             data = self._read_json_body()
             if data is None:
@@ -2764,12 +2905,15 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     )
                 elif action == "reset_island":
                     reset_island_window()
+                elif action == "set_island_focus" and payload is not None:
+                    focused = bool(payload.get("focused", False)) if isinstance(payload, dict) else bool(payload)
+                    apply_island_focus(focused)
                 elif action == "set_island_mode" and payload is not None:
                     mode = payload if isinstance(payload, str) else payload.get("mode", "compact")
                     if mode == "settings":
                         resize_island_window(540, 640)
                     elif mode == "expanded":
-                        resize_island_window(480, 350)
+                        resize_island_window(560, 400)
                     else:
                         resize_island_window(320, 76)
                     eval_island_js(f"window.setIslandMode && window.setIslandMode({json.dumps(mode)});")
@@ -2883,6 +3027,296 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         self.send_response(404)
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def _handle_notch_get(self, parsed: urllib.parse.ParseResult) -> None:
+        svc = get_notch_services()
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+        try:
+            if path == "/api/notch/system":
+                self._send_json(200, {"status": "ok", "system": svc.get_system_stats()})
+                return
+            if path == "/api/notch/privacy":
+                self._send_json(200, {"status": "ok", "privacy": svc.get_privacy_status()})
+                return
+            if path == "/api/notch/controls/focus":
+                self._send_json(200, {"status": "ok", "focus": svc.get_focus_state()})
+                return
+            if path == "/api/notch/controls/volume":
+                self._send_json(200, {"status": "ok", "volume": svc.get_system_volume()})
+                return
+            if path == "/api/notch/mixer":
+                self._send_json(200, {"status": "ok", **svc.list_mixer_apps()})
+                return
+            if path == "/api/notch/clipboard":
+                self._send_json(200, {"status": "ok", "items": svc.get_clipboard_items()})
+                return
+            if path == "/api/notch/shelf":
+                self._send_json(200, {"status": "ok", "items": svc.get_shelf_items()})
+                return
+            if path == "/api/notch/convert/capabilities":
+                self._send_json(200, {"status": "ok", "capabilities": svc.get_convert_capabilities()})
+                return
+            if path.startswith("/api/notch/convert/download/"):
+                token = path[len("/api/notch/convert/download/"):].strip("/")
+                fpath = svc.resolve_download_path(token)
+                if not fpath:
+                    self.send_error(404, "File not found")
+                    return
+                with open(fpath, "rb") as f:
+                    data = f.read()
+                fname = os.path.basename(fpath)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if path == "/api/notch/vault/status":
+                self._send_json(200, {"status": "ok", "vault": svc.get_vault_status()})
+                return
+            if path == "/api/notch/vault/items":
+                self._send_json(200, {"status": "ok", **svc.get_vault_items()})
+                return
+            if path == "/api/notch/ask/config":
+                self._send_json(200, {"status": "ok", "config": svc.get_ask_config()})
+                return
+            if path == "/api/notch/usage":
+                self._send_json(200, {"status": "ok", "providers": svc.get_ai_usage()})
+                return
+            if path == "/api/notch/trading/config":
+                self._send_json(200, {"status": "ok", "config": svc.get_trading_config()})
+                return
+            if path == "/api/notch/trading/summary":
+                self._send_json(200, {"status": "ok", "trading": svc.get_trading_summary()})
+                return
+            if path == "/api/notch/trading/edgrapi":
+                view = qs.get("view", ["congress"])[0]
+                ticker = qs.get("ticker", [""])[0]
+                force = qs.get("force", ["0"])[0].lower() in ("1", "true", "yes")
+                self._send_json(200, {"status": "ok", "result": svc.query_edgrapi(view, ticker, force)})
+                return
+            if path == "/api/notch/trading/chart":
+                ticker = qs.get("ticker", [""])[0]
+                rng = qs.get("range", ["1mo"])[0]
+                self._send_json(200, {"status": "ok", "chart": svc.get_trading_chart(ticker, rng)})
+                return
+            if path == "/api/notch/trading/charts":
+                raw_tickers = qs.get("tickers", [""])[0]
+                tickers_list = [t.strip() for t in raw_tickers.split(",") if t.strip()] if raw_tickers else None
+                rng = qs.get("range", ["5d"])[0]
+                self._send_json(200, {"status": "ok", "charts": svc.get_trading_watchlist_charts(tickers_list, rng)})
+                return
+            if path == "/api/notch/discord/config":
+                self._send_json(200, {"status": "ok", "config": svc.get_discord_config()})
+                return
+            if path == "/api/notch/discord/status":
+                self._send_json(200, {"status": "ok", "discord": svc.get_discord_status()})
+                return
+            if path == "/api/notch/weather/search":
+                q = qs.get("q", [""])[0]
+                self._send_json(200, {"status": "ok", "results": svc.search_weather_cities(q)})
+                return
+            if path == "/api/notch/weather":
+                raw_lat = qs.get("lat", [None])[0]
+                raw_lon = qs.get("lon", [None])[0]
+                lat = float(raw_lat) if raw_lat not in (None, "") else None
+                lon = float(raw_lon) if raw_lon not in (None, "") else None
+                city = qs.get("city", [""])[0]
+                unit = qs.get("unit", ["c"])[0]
+                self._send_json(200, {"status": "ok", "weather": svc.get_enhanced_weather(lat, lon, city, unit)})
+                return
+            if path.startswith("/api/notch/store/"):
+                key = path[len("/api/notch/store/"):].strip("/")
+                self._send_json(200, {"status": "ok", "value": svc.get_store(key)})
+                return
+            self._send_json(404, {"status": "error", "message": "Not found"})
+        except ValueError as exc:
+            self._send_json(400, {"status": "error", "message": str(exc)})
+        except KeyError as exc:
+            self._send_json(404, {"status": "error", "message": str(exc)})
+        except Exception as exc:
+            self._send_json(500, {"status": "error", "message": str(exc)})
+
+    def _handle_notch_post(self, parsed: urllib.parse.ParseResult) -> None:
+        svc = get_notch_services()
+        path = parsed.path
+        large_upload = path in ("/api/notch/shelf/add", "/api/notch/convert")
+        data = self._read_json_body(
+            default_empty=True,
+            max_bytes=(16 * 1024 * 1024) if large_upload else _MAX_POST_BYTES,
+        )
+        if data is None:
+            return
+        if not isinstance(data, dict):
+            self._send_json(400, {"status": "error", "message": "Expected JSON object"})
+            return
+        try:
+            if path == "/api/notch/controls/focus":
+                self._send_json(200, {"status": "ok", "focus": svc.set_focus_state(bool(data.get("active", False)))})
+                return
+            if path == "/api/notch/controls/volume":
+                lvl = float(data["level"]) if data.get("level") is not None else None
+                muted = bool(data["muted"]) if data.get("muted") is not None else None
+                self._send_json(200, {"status": "ok", "volume": svc.set_system_volume(lvl, muted)})
+                return
+            if path == "/api/notch/mixer":
+                lvl = float(data["level"]) if data.get("level") is not None else None
+                muted = bool(data["muted"]) if data.get("muted") is not None else None
+                res = svc.set_mixer_app(str(data.get("id") or "system"), lvl, muted)
+                self._send_json(200, {"status": "ok", **res})
+                return
+            if path == "/api/notch/media/focus-app":
+                ok = svc.focus_playing_app(str(data.get("source") or ""), str(data.get("title") or ""))
+                self._send_json(200, {"status": "ok", "focused": ok})
+                return
+            if path == "/api/notch/clipboard/copy":
+                ok = svc.copy_clipboard_item(str(data.get("id") or ""))
+                self._send_json(200, {"status": "ok", "copied": ok})
+                return
+            if path == "/api/notch/clipboard/delete":
+                self._send_json(200, {"status": "ok", "items": svc.delete_clipboard_item(str(data.get("id") or ""))})
+                return
+            if path == "/api/notch/clipboard/clear":
+                self._send_json(200, {"status": "ok", "items": svc.clear_clipboard_items()})
+                return
+            if path == "/api/notch/shelf/add":
+                items = svc.add_shelf_items(paths=data.get("paths"), uploads=data.get("uploads"))
+                self._send_json(200, {"status": "ok", "items": items})
+                return
+            if path in (
+                "/api/notch/shelf/open",
+                "/api/notch/shelf/reveal",
+                "/api/notch/shelf/copy",
+                "/api/notch/shelf/delete",
+                "/api/notch/shelf/clear",
+            ):
+                act = path.rsplit("/", 1)[1]
+                self._send_json(200, {"status": "ok", **svc.shelf_action(str(data.get("id") or ""), act)})
+                return
+            if path == "/api/notch/convert":
+                res = svc.convert_file(
+                    target_format=str(data.get("targetFormat") or ""),
+                    path=data.get("path"),
+                    upload=data.get("upload"),
+                )
+                self._send_json(200, {"status": "ok", **res})
+                return
+            if path == "/api/notch/vault/setup":
+                self._send_json(200, {"status": "ok", "vault": svc.vault_setup(str(data.get("pin") or ""))})
+                return
+            if path == "/api/notch/vault/unlock":
+                self._send_json(200, {"status": "ok", "vault": svc.vault_unlock(str(data.get("pin") or ""))})
+                return
+            if path == "/api/notch/vault/lock":
+                self._send_json(200, {"status": "ok", "vault": svc.vault_lock()})
+                return
+            if path == "/api/notch/vault/reset":
+                self._send_json(200, {"status": "ok", "vault": svc.vault_reset()})
+                return
+            if path == "/api/notch/vault/settings":
+                res = svc.vault_update_settings(
+                    pin=str(data.get("pin") or ""),
+                    require_pin_passwords=data.get("requirePinPasswords"),
+                    require_pin_totp=data.get("requirePinTotp"),
+                    new_pin=data.get("newPin"),
+                )
+                self._send_json(200, {"status": "ok", "vault": res})
+                return
+            if path == "/api/notch/vault/passwords":
+                res = svc.vault_upsert_password(
+                    name=str(data.get("name") or ""),
+                    username=str(data.get("username") or ""),
+                    password=str(data.get("password") or ""),
+                    item_id=data.get("id"),
+                )
+                self._send_json(200, {"status": "ok", **res})
+                return
+            if path == "/api/notch/vault/passwords/reveal":
+                pw = svc.vault_reveal_password(str(data.get("id") or ""))
+                self._send_json(200, {"status": "ok", "password": pw})
+                return
+            if path == "/api/notch/vault/passwords/copy":
+                ok = svc.vault_copy_password(str(data.get("id") or ""), str(data.get("field") or "password"))
+                self._send_json(200, {"status": "ok", "copied": ok})
+                return
+            if path == "/api/notch/vault/passwords/delete":
+                self._send_json(200, {"status": "ok", **svc.vault_delete_password(str(data.get("id") or ""))})
+                return
+            if path == "/api/notch/vault/totp":
+                res = svc.vault_add_totp(
+                    label=str(data.get("label") or ""),
+                    issuer=str(data.get("issuer") or ""),
+                    secret=str(data.get("secret") or ""),
+                    otpauth_uri=str(data.get("otpauthUri") or ""),
+                )
+                self._send_json(200, {"status": "ok", **res})
+                return
+            if path == "/api/notch/vault/totp/copy":
+                ok = svc.vault_copy_totp(str(data.get("id") or ""))
+                self._send_json(200, {"status": "ok", "copied": ok})
+                return
+            if path == "/api/notch/vault/totp/delete":
+                self._send_json(200, {"status": "ok", **svc.vault_delete_totp(str(data.get("id") or ""))})
+                return
+            if path == "/api/notch/ask/config":
+                self._send_json(200, {"status": "ok", "config": svc.save_ask_config(data)})
+                return
+            if path == "/api/notch/ask/chat":
+                msgs = data.get("messages") or []
+                if not isinstance(msgs, list) or not msgs:
+                    self._send_json(400, {"status": "error", "message": "Messages required"})
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                try:
+                    for delta in svc.stream_ask_chat(
+                        messages=msgs,
+                        provider=data.get("provider"),
+                        model=data.get("model"),
+                        base_url=data.get("baseUrl"),
+                        effort=data.get("effort"),
+                    ):
+                        chunk = f"data: {json.dumps({'delta': delta})}\n\n".encode("utf-8")
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                    self.wfile.write(b'data: {"done": true}\n\n')
+                    self.wfile.flush()
+                except Exception as exc:
+                    err_chunk = f"data: {json.dumps({'error': str(exc)})}\n\n".encode("utf-8")
+                    try:
+                        self.wfile.write(err_chunk)
+                        self.wfile.flush()
+                    except OSError:
+                        pass
+                return
+            if path == "/api/notch/trading/config":
+                self._send_json(200, {"status": "ok", "config": svc.save_trading_config(data)})
+                return
+            if path == "/api/notch/discord/config":
+                self._send_json(200, {"status": "ok", "config": svc.save_discord_config(data)})
+                return
+            if path == "/api/notch/discord/action":
+                self._send_json(200, {"status": "ok", "discord": svc.discord_action(str(data.get("action") or ""))})
+                return
+            if path.startswith("/api/notch/store/"):
+                key = path[len("/api/notch/store/"):].strip("/")
+                val = svc.set_store(key, data.get("value"))
+                self._send_json(200, {"status": "ok", "value": val})
+                return
+            self._send_json(404, {"status": "error", "message": "Not found"})
+        except PermissionError as exc:
+            self._send_json(403, {"status": "error", "message": str(exc)})
+        except ValueError as exc:
+            self._send_json(400, {"status": "error", "message": str(exc)})
+        except KeyError as exc:
+            self._send_json(404, {"status": "error", "message": str(exc)})
+        except Exception as exc:
+            self._send_json(500, {"status": "error", "message": str(exc)})
 
 
 class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):

@@ -9,48 +9,41 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
-import { CLAMP, COLORS, EASING, FONTS, SPRINGS } from '../../contracts/design-tokens';
+import { CLAMP, COLORS, EASING, FONTS, SFX_CUES, SPRINGS, getScene } from '../../contracts/design-tokens';
 import { FootagePlate } from '../../contracts/motion-primitives';
 
-/* Scene 4 — StandBy Vinyl Deck & Relaxed Verse Studio (global f2055–2748, 693f / 11.56s)
- * V8 fixes:
- * - B keycap slams on s4_tap_b (global f2125 / local f70)
- * - StandBy vinyl trimmed to ~3.83s (f80–310)
- * - Verse Studio extended to 6.38s (f310–693), gentle pan/zoom toward top-right Aesthetics & Font panels
- */
+/* Scene 4 — StandBy Vinyl Deck & Continuous-Camera Verse Studio (VO-locked!) */
 export const Scene4StandByStudio: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const s4 = getScene('scene4_standby_studio');
+  const f0 = s4.start_frame;
 
-  // f0–80: Tactile monochrome "B" keycap slam
+  const fTapB = SFX_CUES.s4_tap_b.frame - f0;
+  const fVinyl = Math.max(fTapB + 14, 80);
+  const fStudio = Math.max(fVinyl + 60, SFX_CUES.s4_studio_cut.frame - f0);
+  const studioDur = Math.max(60, s4.duration_frames - fStudio);
+
   const keyIn = spring({ frame, fps, config: SPRINGS.snappy });
   const keyPress =
-    frame >= 64 && frame <= 80 ? interpolate(frame, [64, 70, 78], [0, 1, 0.2], CLAMP) : 0;
+    frame >= fTapB - 6 && frame <= fTapB + 10
+      ? interpolate(frame, [fTapB - 6, fTapB, fTapB + 8], [0, 1, 0.2], CLAMP)
+      : 0;
   const keyY = interpolate(keyPress, [0, 1], [0, 16]);
   const keyShadow = interpolate(keyPress, [0, 1], [18, 4]);
-  const keyExit = interpolate(frame, [74, 80], [1, 0], CLAMP);
+  const keyExit = interpolate(frame, [fVinyl - 6, fVinyl], [1, 0], CLAMP);
 
-  // f310–693 (383f / 6.38s): Gentle zoom/pan toward top-right Aesthetics & Typefaces panels
-  const studioLocal = frame - 310;
-  const studioTilt = interpolate(studioLocal, [0, 38], [3.6, 0], { ...CLAMP, easing: EASING.easeOut });
+  // ONE smooth continuous camera move anchored top-center (zero navbar clip, zero snap-back!)
+  const studioLocal = frame - fStudio;
   const studioIn = interpolate(studioLocal, [0, 12], [0, 1], CLAMP);
-  const studioScale =
-    studioLocal < 260
-      ? interpolate(studioLocal, [24, 240], [1.0, 1.18], { ...CLAMP, easing: EASING.easeInOut })
-      : interpolate(studioLocal, [260, 383], [1.18, 1.04], { ...CLAMP, easing: EASING.easeInOut });
-  const studioPanX =
-    studioLocal < 260
-      ? interpolate(studioLocal, [24, 240], [0, -148], { ...CLAMP, easing: EASING.easeInOut })
-      : interpolate(studioLocal, [260, 383], [-148, -32], { ...CLAMP, easing: EASING.easeInOut });
-  const studioPanY =
-    studioLocal < 260
-      ? interpolate(studioLocal, [24, 240], [0, 82], { ...CLAMP, easing: EASING.easeInOut })
-      : interpolate(studioLocal, [260, 383], [82, 16], { ...CLAMP, easing: EASING.easeInOut });
+  const studioScale = interpolate(studioLocal, [0, studioDur], [1.0, 1.045], {
+    ...CLAMP,
+    easing: EASING.easeOut,
+  });
 
   return (
     <AbsoluteFill style={{ backgroundColor: COLORS.bg, overflow: 'hidden' }}>
-      {/* f0–80: Tactile monochrome B keycap */}
-      {frame < 82 && (
+      {frame < fVinyl + 2 && (
         <AbsoluteFill
           style={{
             backgroundColor: COLORS.bg,
@@ -103,34 +96,33 @@ export const Scene4StandByStudio: React.FC = () => {
         </AbsoluteFill>
       )}
 
-      {/* f80–310 (3.83s): Real monochrome StandBy vinyl turntable */}
-      <Sequence from={80} durationInFrames={232}>
+      <Sequence from={fVinyl} durationInFrames={fStudio - fVinyl + 2}>
         <FootagePlate
           src="05_standby_vinyl.mp4"
-          startFrom={12}
+          startFrom={0}
           scaleFrom={1.28}
-          scaleTo={1.44}
-          yFrom={10}
-          yTo={-14}
-          durationFrames={232}
+          scaleTo={1.42}
+          yFrom={8}
+          yTo={-12}
+          durationFrames={fStudio - fVinyl + 2}
         />
       </Sequence>
 
-      {/* f310–693 (6.38s): Real Verse Studio with gentle zoom/pan toward top-right panels */}
-      {frame >= 310 && (
-        <AbsoluteFill style={{ opacity: studioIn, perspective: 1400, overflow: 'hidden', backgroundColor: COLORS.bg }}>
-          <Sequence from={310} durationInFrames={383}>
+      {frame >= fStudio && (
+        <AbsoluteFill style={{ opacity: studioIn, overflow: 'hidden', backgroundColor: COLORS.bg }}>
+          <Sequence from={fStudio} durationInFrames={studioDur}>
             <div
               style={{
                 width: '100%',
                 height: '100%',
-                transform: `translate3d(${studioPanX}px, ${studioPanY}px, 0) rotateX(${studioTilt}deg) scale(${studioScale})`,
-                transformOrigin: 'center center',
+                transform: `scale(${studioScale})`,
+                transformOrigin: '50% 0%',
               }}
             >
               <OffthreadVideo
                 src={staticFile('footage/06_studio_live.mp4')}
-                startFrom={12}
+                startFrom={0}
+                playbackRate={1}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
             </div>

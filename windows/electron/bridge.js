@@ -8,6 +8,7 @@ const path = require('path');
 const { URL, fileURLToPath } = require('url');
 const { AuraStageIpcClient, defaultConfigDir } = require('./ipc-client');
 const { UpdateManager, isSafeUpdateUrl } = require('./updater');
+const { NotchServices } = require('./notch-services');
 
 let yamlLib = null;
 try {
@@ -37,6 +38,13 @@ const VALID_STYLES = new Set([
   'big_words', 'lines', 'lens', 'stars', 'terminal',
   'constellation', 'flow', 'ship', 'visual', 'branches', 'web', 'bubble', 'glyphs',
 ]);
+
+const VALID_NOTCH_TOOLS = [
+  'overview', 'player', 'lyrics', 'stage', 'timer', 'todos', 'notes',
+  'clipboard', 'shelf', 'ask', 'convert', 'weather', 'system',
+  'discord', 'trading', 'usage', 'vault',
+];
+const VALID_NOTCH_TOOLS_SET = new Set(VALID_NOTCH_TOOLS);
 
 const DEFAULT_MOTION_SETTINGS = {
   style: 'big_words',
@@ -78,7 +86,23 @@ const DEFAULT_MOTION_SETTINGS = {
   pinnedStyles: ['big_words', 'ship', 'branches', 'bubble'],
   syncOffsetMs: 0,
   syncOffsetTrackKey: '',
+  audioLatencyMs: -150,
   autoCheckUpdates: true,
+  notchToolsOrder: [...VALID_NOTCH_TOOLS],
+  notchEnabledTools: [...VALID_NOTCH_TOOLS],
+  notchFocusMode: false,
+  notchFocusLook: 'thin_line',
+  notchPresentationMode: false,
+  notchAutoPresentation: true,
+  notchPrivacyDots: true,
+  notchClockFormat: '24h',
+  notchTempUnit: 'c',
+  notchWeatherCity: '',
+  notchWeatherLat: null,
+  notchWeatherLon: null,
+  notchGamingMode: 'off',
+  notchAlarmSound: 'chime',
+  notchAlarmVolume: 75,
 };
 
 const MIME_BY_EXT = {
@@ -285,12 +309,63 @@ function normalizeMotionSettings(data = {}) {
     pinnedStyles: normPinnedStyles(src.pinnedStyles),
     syncOffsetMs: normInt(src.syncOffsetMs, -2000, 2000, DEFAULT_MOTION_SETTINGS.syncOffsetMs),
     syncOffsetTrackKey: String(src.syncOffsetTrackKey || ''),
+    audioLatencyMs: normInt(src.audioLatencyMs, -1500, 1500, DEFAULT_MOTION_SETTINGS.audioLatencyMs),
     autoCheckUpdates:
       src.autoCheckUpdates !== undefined && src.autoCheckUpdates !== null
         ? Boolean(src.autoCheckUpdates)
         : src.auto_update !== undefined && src.auto_update !== null
           ? Boolean(src.auto_update)
           : DEFAULT_MOTION_SETTINGS.autoCheckUpdates,
+    notchToolsOrder: (() => {
+      if (!Array.isArray(src.notchToolsOrder)) return [...VALID_NOTCH_TOOLS];
+      const out = [];
+      for (const item of src.notchToolsOrder) {
+        const id = String(item);
+        if (VALID_NOTCH_TOOLS_SET.has(id) && !out.includes(id)) out.push(id);
+      }
+      for (const id of VALID_NOTCH_TOOLS) {
+        if (!out.includes(id)) out.push(id);
+      }
+      return out;
+    })(),
+    notchEnabledTools: (() => {
+      if (!Array.isArray(src.notchEnabledTools)) return [...VALID_NOTCH_TOOLS];
+      const out = [];
+      for (const item of src.notchEnabledTools) {
+        const id = String(item);
+        if (VALID_NOTCH_TOOLS_SET.has(id) && !out.includes(id)) out.push(id);
+      }
+      return out.length > 0 ? out : ['overview', 'player'];
+    })(),
+    notchFocusMode: Boolean(src.notchFocusMode ?? DEFAULT_MOTION_SETTINGS.notchFocusMode),
+    notchFocusLook: normChoice(src.notchFocusLook, ['thin_line', 'fade'], DEFAULT_MOTION_SETTINGS.notchFocusLook),
+    notchPresentationMode: Boolean(src.notchPresentationMode ?? DEFAULT_MOTION_SETTINGS.notchPresentationMode),
+    notchAutoPresentation:
+      src.notchAutoPresentation !== undefined && src.notchAutoPresentation !== null
+        ? Boolean(src.notchAutoPresentation)
+        : DEFAULT_MOTION_SETTINGS.notchAutoPresentation,
+    notchPrivacyDots:
+      src.notchPrivacyDots !== undefined && src.notchPrivacyDots !== null
+        ? Boolean(src.notchPrivacyDots)
+        : DEFAULT_MOTION_SETTINGS.notchPrivacyDots,
+    notchClockFormat: normChoice(src.notchClockFormat, ['24h', '12h'], DEFAULT_MOTION_SETTINGS.notchClockFormat),
+    notchTempUnit: normChoice(src.notchTempUnit, ['c', 'f'], DEFAULT_MOTION_SETTINGS.notchTempUnit),
+    notchWeatherCity: String(src.notchWeatherCity || '').slice(0, 100),
+    notchWeatherLat:
+      typeof src.notchWeatherLat === 'number' && Number.isFinite(src.notchWeatherLat)
+        ? Math.max(-90, Math.min(90, src.notchWeatherLat))
+        : null,
+    notchWeatherLon:
+      typeof src.notchWeatherLon === 'number' && Number.isFinite(src.notchWeatherLon)
+        ? Math.max(-180, Math.min(180, src.notchWeatherLon))
+        : null,
+    notchGamingMode: normChoice(src.notchGamingMode, ['off', 'fullscreen', 'always'], DEFAULT_MOTION_SETTINGS.notchGamingMode),
+    notchAlarmSound: normChoice(
+      src.notchAlarmSound,
+      ['chime', 'bell', 'pulse', 'marimba', 'radar', 'gentle'],
+      DEFAULT_MOTION_SETTINGS.notchAlarmSound,
+    ),
+    notchAlarmVolume: normInt(src.notchAlarmVolume, 0, 100, DEFAULT_MOTION_SETTINGS.notchAlarmVolume),
   };
 }
 
@@ -465,6 +540,10 @@ class BridgeServer {
       cacheDir: opts.updateCacheDir,
       onQuit: () => this.handlers.onQuit?.(),
       onStateChange: st => this.handlers.onUpdateChange?.(st),
+    });
+    this.notchServices = opts.notchServices || new NotchServices(this.configDir, {
+      electron: opts.electron || null,
+      enableClipboardPoller: opts.enableClipboardPoller !== false,
     });
 
     this._writeBridgeToken();
@@ -1062,6 +1141,11 @@ class BridgeServer {
       return;
     }
 
+    if (p.startsWith('/api/notch/')) {
+      await this._handleNotchGet(req, res, parsedUrl);
+      return;
+    }
+
     if (p.startsWith('/api/')) {
       res.writeHead(404, this._commonHeaders(req));
       res.end('Not found');
@@ -1153,6 +1237,11 @@ class BridgeServer {
       return;
     }
 
+    if (p.startsWith('/api/notch/')) {
+      await this._handleNotchPost(req, res, parsedUrl, bodyObj);
+      return;
+    }
+
     if (p === '/api/command') {
       const action = bodyObj.action;
       const payload = bodyObj.payload !== undefined ? bodyObj.payload : bodyObj.value;
@@ -1180,6 +1269,9 @@ class BridgeServer {
         this.handlers.onResizeIsland?.(Number(payload.width || 440), Number(payload.height || 290));
       } else if (action === 'set_island_clip') {
         // Electron handles per-pixel alpha transparency natively; ignore legacy Win32 region clipping.
+      } else if (action === 'set_island_focus') {
+        const focused = typeof payload === 'object' && payload !== null ? Boolean(payload.focused) : Boolean(payload);
+        this.handlers.onFocusIsland?.(focused);
       } else if (action === 'reset_island') {
         this.handlers.onResetIsland?.();
       } else if (action === 'set_island_mode' && payload) {
@@ -1351,7 +1443,131 @@ class BridgeServer {
     });
   }
 
+  async _handleNotchGet(req, res, parsedUrl) {
+    const svc = this.notchServices;
+    const p = parsedUrl.pathname;
+    try {
+      if (p === '/api/notch/system') return this._sendJson(res, req, 200, { status: 'ok', system: await svc.getSystemStats() });
+      if (p === '/api/notch/privacy') return this._sendJson(res, req, 200, { status: 'ok', privacy: await svc.getPrivacyStatus() });
+      if (p === '/api/notch/controls/focus') return this._sendJson(res, req, 200, { status: 'ok', focus: await svc.getFocusState() });
+      if (p === '/api/notch/controls/volume') return this._sendJson(res, req, 200, { status: 'ok', volume: await svc.getSystemVolume() });
+      if (p === '/api/notch/mixer') return this._sendJson(res, req, 200, { status: 'ok', ...(await svc.listMixerApps()) });
+      if (p === '/api/notch/clipboard') return this._sendJson(res, req, 200, { status: 'ok', items: svc.getClipboardItems() });
+      if (p === '/api/notch/shelf') return this._sendJson(res, req, 200, { status: 'ok', items: svc.getShelfItems() });
+      if (p === '/api/notch/convert/capabilities') return this._sendJson(res, req, 200, { status: 'ok', capabilities: svc.getConvertCapabilities() });
+      if (p.startsWith('/api/notch/convert/download/')) {
+        const token = p.slice('/api/notch/convert/download/'.length).replace(/^\/+|\/+$/g, '');
+        const fpath = svc.resolveDownloadPath(token);
+        if (!fpath) { res.writeHead(404, this._commonHeaders(req)); res.end('Not found'); return; }
+        const data = fs.readFileSync(fpath);
+        res.writeHead(200, this._commonHeaders(req, {
+          'Content-Type': 'application/octet-stream',
+          'Content-Disposition': `attachment; filename="${path.basename(fpath)}"`,
+          'Content-Length': String(data.length),
+        }));
+        res.end(data);
+        return;
+      }
+      if (p === '/api/notch/vault/status') return this._sendJson(res, req, 200, { status: 'ok', vault: svc.getVaultStatus() });
+      if (p === '/api/notch/vault/items') return this._sendJson(res, req, 200, { status: 'ok', ...svc.getVaultItems() });
+      if (p === '/api/notch/ask/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.getAskConfig() });
+      if (p === '/api/notch/usage') return this._sendJson(res, req, 200, { status: 'ok', providers: svc.getAiUsage() });
+      if (p === '/api/notch/trading/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.getTradingConfig() });
+      if (p === '/api/notch/trading/summary') return this._sendJson(res, req, 200, { status: 'ok', trading: await svc.getTradingSummary() });
+      if (p === '/api/notch/trading/edgrapi') {
+        const view = parsedUrl.searchParams.get('view') || 'congress';
+        const ticker = parsedUrl.searchParams.get('ticker') || '';
+        const force = ['1', 'true', 'yes'].includes((parsedUrl.searchParams.get('force') || '').toLowerCase());
+        return this._sendJson(res, req, 200, { status: 'ok', result: await svc.queryEdgrapi(view, ticker, force) });
+      }
+      if (p === '/api/notch/trading/chart') {
+        const ticker = parsedUrl.searchParams.get('ticker') || '';
+        const rng = parsedUrl.searchParams.get('range') || '1mo';
+        return this._sendJson(res, req, 200, { status: 'ok', chart: await svc.getTradingChart(ticker, rng) });
+      }
+      if (p === '/api/notch/trading/charts') {
+        const rawTickers = parsedUrl.searchParams.get('tickers') || '';
+        const tickers = rawTickers ? rawTickers.split(',').map(s => s.trim()).filter(Boolean) : undefined;
+        const rng = parsedUrl.searchParams.get('range') || '5d';
+        return this._sendJson(res, req, 200, { status: 'ok', charts: await svc.getTradingWatchlistCharts(tickers, rng) });
+      }
+      if (p === '/api/notch/discord/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.getDiscordConfig() });
+      if (p === '/api/notch/discord/status') return this._sendJson(res, req, 200, { status: 'ok', discord: svc.getDiscordStatus() });
+      if (p === '/api/notch/weather/search') return this._sendJson(res, req, 200, { status: 'ok', results: await svc.searchWeatherCities(parsedUrl.searchParams.get('q') || '') });
+      if (p === '/api/notch/weather') {
+        const rl = parsedUrl.searchParams.get('lat');
+        const rn = parsedUrl.searchParams.get('lon');
+        const lat = rl !== null && rl !== '' ? Number(rl) : null;
+        const lon = rn !== null && rn !== '' ? Number(rn) : null;
+        return this._sendJson(res, req, 200, { status: 'ok', weather: await svc.getEnhancedWeather(lat, lon, parsedUrl.searchParams.get('city') || '', parsedUrl.searchParams.get('unit') || 'c') });
+      }
+      if (p.startsWith('/api/notch/store/')) {
+        const key = p.slice('/api/notch/store/'.length).replace(/^\/+|\/+$/g, '');
+        return this._sendJson(res, req, 200, { status: 'ok', value: svc.getStore(key) });
+      }
+      this._sendJson(res, req, 404, { status: 'error', message: 'Not found' });
+    } catch (err) {
+      this._sendJson(res, req, 500, { status: 'error', message: String(err.message || err) });
+    }
+  }
+
+  async _handleNotchPost(req, res, parsedUrl, data) {
+    const svc = this.notchServices;
+    const p = parsedUrl.pathname;
+    try {
+      if (p === '/api/notch/controls/focus') return this._sendJson(res, req, 200, { status: 'ok', focus: await svc.setFocusState(Boolean(data.active)) });
+      if (p === '/api/notch/controls/volume') return this._sendJson(res, req, 200, { status: 'ok', volume: await svc.setSystemVolume(data.level, data.muted) });
+      if (p === '/api/notch/mixer') return this._sendJson(res, req, 200, { status: 'ok', ...(await svc.setMixerApp(data.id, data.level, data.muted)) });
+      if (p === '/api/notch/media/focus-app') return this._sendJson(res, req, 200, { status: 'ok', focused: await svc.focusPlayingApp(data.source, data.title) });
+      if (p === '/api/notch/clipboard/copy') return this._sendJson(res, req, 200, { status: 'ok', copied: svc.copyClipboardItem(data.id) });
+      if (p === '/api/notch/clipboard/delete') return this._sendJson(res, req, 200, { status: 'ok', items: svc.deleteClipboardItem(data.id) });
+      if (p === '/api/notch/clipboard/clear') return this._sendJson(res, req, 200, { status: 'ok', items: svc.clearClipboardItems() });
+      if (p === '/api/notch/shelf/add') return this._sendJson(res, req, 200, { status: 'ok', items: svc.addShelfItems(data.paths, data.uploads) });
+      if (['/api/notch/shelf/open', '/api/notch/shelf/reveal', '/api/notch/shelf/copy', '/api/notch/shelf/delete', '/api/notch/shelf/clear'].includes(p)) {
+        const act = p.split('/').pop();
+        return this._sendJson(res, req, 200, { status: 'ok', ...svc.shelfAction(data.id, act) });
+      }
+      if (p === '/api/notch/convert') return this._sendJson(res, req, 200, { status: 'ok', ...(await svc.convertFile(data.targetFormat, data.path, data.upload)) });
+      if (p === '/api/notch/vault/setup') return this._sendJson(res, req, 200, { status: 'ok', vault: svc.vaultSetup(data.pin) });
+      if (p === '/api/notch/vault/unlock') return this._sendJson(res, req, 200, { status: 'ok', vault: svc.vaultUnlock(data.pin) });
+      if (p === '/api/notch/vault/lock') return this._sendJson(res, req, 200, { status: 'ok', vault: svc.vaultLock() });
+      if (p === '/api/notch/vault/reset') return this._sendJson(res, req, 200, { status: 'ok', vault: svc.vaultReset() });
+      if (p === '/api/notch/vault/settings') return this._sendJson(res, req, 200, { status: 'ok', vault: svc.vaultUpdateSettings(data.pin, data.requirePinPasswords, data.requirePinTotp, data.newPin) });
+      if (p === '/api/notch/vault/passwords') return this._sendJson(res, req, 200, { status: 'ok', ...svc.vaultUpsertPassword(data.name, data.username, data.password, data.id) });
+      if (p === '/api/notch/vault/passwords/reveal') return this._sendJson(res, req, 200, { status: 'ok', password: svc.vaultRevealPassword(data.id) });
+      if (p === '/api/notch/vault/passwords/copy') return this._sendJson(res, req, 200, { status: 'ok', copied: svc.vaultCopyPassword(data.id, data.field) });
+      if (p === '/api/notch/vault/passwords/delete') return this._sendJson(res, req, 200, { status: 'ok', ...svc.vaultDeletePassword(data.id) });
+      if (p === '/api/notch/vault/totp') return this._sendJson(res, req, 200, { status: 'ok', ...svc.vaultAddTotp(data) });
+      if (p === '/api/notch/vault/totp/copy') return this._sendJson(res, req, 200, { status: 'ok', copied: svc.vaultCopyTotp(data.id) });
+      if (p === '/api/notch/vault/totp/delete') return this._sendJson(res, req, 200, { status: 'ok', ...svc.vaultDeleteTotp(data.id) });
+      if (p === '/api/notch/ask/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.saveAskConfig(data) });
+      if (p === '/api/notch/ask/chat') {
+        res.writeHead(200, this._commonHeaders(req, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'close' }));
+        try {
+          await svc.streamAskChat(res, data);
+        } catch (err) {
+          res.write(`data: ${JSON.stringify({ error: String(err.message || err).replace(/^FORBIDDEN:/, '') })}\n\n`);
+        }
+        res.end();
+        return;
+      }
+      if (p === '/api/notch/trading/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.saveTradingConfig(data) });
+      if (p === '/api/notch/discord/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.saveDiscordConfig(data) });
+      if (p === '/api/notch/discord/action') return this._sendJson(res, req, 200, { status: 'ok', discord: svc.getDiscordStatus() });
+      if (p.startsWith('/api/notch/store/')) {
+        const key = p.slice('/api/notch/store/'.length).replace(/^\/+|\/+$/g, '');
+        return this._sendJson(res, req, 200, { status: 'ok', value: svc.setStore(key, data.value) });
+      }
+      this._sendJson(res, req, 404, { status: 'error', message: 'Not found' });
+    } catch (err) {
+      const msg = String(err.message || err);
+      const code = msg.startsWith('FORBIDDEN:') ? 403 : msg.startsWith('NOTFOUND:') ? 404 : 400;
+      this._sendJson(res, req, code, { status: 'error', message: msg.replace(/^(FORBIDDEN|NOTFOUND):/, '') });
+    }
+  }
+
   stop() {
+    this.notchServices?.destroy?.();
     return new Promise(resolve => {
       if (!this.server) {
         resolve();

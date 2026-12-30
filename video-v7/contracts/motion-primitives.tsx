@@ -92,6 +92,7 @@ export interface EditorialCardProps {
   fontSize?: number;
   startFrame?: number;
   durationFrames?: number;
+  hardExit?: boolean;
 }
 
 export const EditorialCard: React.FC<EditorialCardProps> = ({
@@ -101,6 +102,7 @@ export const EditorialCard: React.FC<EditorialCardProps> = ({
   fontSize = 118,
   startFrame = 0,
   durationFrames = 60,
+  hardExit = false,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -114,7 +116,7 @@ export const EditorialCard: React.FC<EditorialCardProps> = ({
 
   const p1 = spring({ frame: local, fps, config: SPRINGS.punch });
   const p2 = spring({ frame: Math.max(0, local - 5), fps, config: SPRINGS.snappy });
-  const exit = interpolate(local, [durationFrames - 6, durationFrames], [1, 0], CLAMP);
+  const exit = hardExit ? 1 : interpolate(local, [durationFrames - 6, durationFrames], [1, 0], CLAMP);
 
   return (
     <AbsoluteFill
@@ -205,25 +207,27 @@ export const FilmFinish: React.FC<{ grainOpacity?: number; vignetteOpacity?: num
   );
 };
 
-/* ── 4. ReactiveEdgePulse: subtle kick pulse synced to 0:29 sub-bass hit ──── */
+/* ── 4. ReactiveEdgePulse: crisp controlled ice-blue/lime edge rim on kick ─ */
 export const ReactiveEdgePulse: React.FC<{ intensity: number }> = ({ intensity }) => {
   const k = Math.max(0, Math.min(1, intensity));
   if (k < 0.01) return null;
-  const spread = 56 + k * 140;
+  const spread = 32 + k * 64;
   return (
     <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 74 }}>
       <div
         style={{
           position: 'absolute',
           inset: 0,
-          boxShadow: `inset 0 0 ${spread}px rgba(250,250,252,${(k * 0.56).toFixed(3)}), inset 0 0 ${spread * 1.4}px rgba(161,161,170,${(k * 0.42).toFixed(3)})`,
+          boxShadow: `inset 0 0 ${spread}px rgba(56,189,248,${(k * 0.56).toFixed(3)}), inset 0 0 ${spread * 0.72}px rgba(198,255,0,${(k * 0.42).toFixed(3)})`,
         }}
       />
       <div
         style={{
           position: 'absolute',
           inset: 0,
-          border: `${2 + k * 6}px solid rgba(250,250,252,${(k * 0.82).toFixed(3)})`,
+          border: `${2 + k * 4.5}px solid rgba(56,189,248,${(k * 0.85).toFixed(3)})`,
+          outline: `${1.5 + k * 2}px solid rgba(198,255,0,${(k * 0.65).toFixed(3)})`,
+          outlineOffset: -6,
         }}
       />
     </div>

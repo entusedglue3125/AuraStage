@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, Tray, nativeImage, powerMonitor, powerSaveBlocker, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, nativeImage, powerMonitor, powerSaveBlocker, screen, shell } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -203,6 +203,7 @@ function stopActiveDrag() {
 }
 
 function startWindowDrag(win, clampFn, onFinish) {
+  try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
   stopActiveDrag();
   if (!win || win.isDestroyed()) return false;
   const startBounds = win.getBounds();
@@ -212,7 +213,8 @@ function startWindowDrag(win, clampFn, onFinish) {
 
   activeDragInterval = setInterval(() => {
     if (!win || win.isDestroyed() || Date.now() - startedAt > 20000) {
-      stopActiveDrag();
+      try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
+  stopActiveDrag();
       return;
     }
     const cursor = screen.getCursorScreenPoint();
@@ -236,6 +238,7 @@ function resolveLyricsTargetMonitor(monName) {
 }
 
 function startLyricsInteract(mode, edge, monName) {
+  try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
   stopActiveDrag();
   const targetMon = resolveLyricsTargetMonitor(monName);
   if (!targetMon) return false;
@@ -251,7 +254,8 @@ function startLyricsInteract(mode, edge, monName) {
 
   activeDragInterval = setInterval(() => {
     if (!win || win.isDestroyed() || Date.now() - startedAt > 20000) {
-      stopActiveDrag();
+      try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
+  stopActiveDrag();
       return;
     }
     const cursor = screen.getCursorScreenPoint();
@@ -636,6 +640,12 @@ function buildTrayMenu() {
       checked: Boolean(s.keepScreenAwake),
       click: () => bridge.saveMotionSettings({ keepScreenAwake: !s.keepScreenAwake }),
     },
+    {
+      label: 'Notch Focus Mode',
+      type: 'checkbox',
+      checked: Boolean(s.notchFocusMode),
+      click: () => bridge.saveMotionSettings({ notchFocusMode: !s.notchFocusMode }),
+    },
     { type: 'separator' },
     { label: 'Open Studio & Settings', click: () => openPreview() },
     {
@@ -701,6 +711,7 @@ async function shutdownApp() {
   if (isQuitting) return;
   isQuitting = true;
   logLine('INFO', 'Shutting down Verse Electron Windows');
+  try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
   stopActiveDrag();
   if (watchTimer) {
     clearInterval(watchTimer);
@@ -790,6 +801,7 @@ app.whenReady().then(async () => {
       distDir,
       configDir,
       ipc: ipcClient,
+      electron: { clipboard, shell },
       appVersion: app.getVersion(),
       handlers: {
         onSettingsChange: () => {
@@ -847,7 +859,8 @@ app.whenReady().then(async () => {
           bridge.saveWidgetPos({ x: clamped.x, y: clamped.y }, currentWidgetStyle);
         },
         onSaveIslandPos: () => {
-          stopActiveDrag();
+          try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
+  stopActiveDrag();
           if (!islandWin || islandWin.isDestroyed()) return;
           const b = islandWin.getBounds();
           bridge.saveWidgetPos({ x: b.x, y: b.y }, currentWidgetStyle);
@@ -862,7 +875,7 @@ app.whenReady().then(async () => {
           const wasCompact = currentIslandMode === 'compact';
           if (tw === 540 && th === 640) {
             currentIslandMode = 'settings';
-          } else if (tw === 480 && th === 350) {
+          } else if (tw === 560 && th === 400) {
             currentIslandMode = 'expanded';
           } else if (isCompactSize) {
             currentIslandMode = 'compact';
@@ -902,7 +915,7 @@ app.whenReady().then(async () => {
           const wasCompact = currentIslandMode === 'compact';
           currentIslandMode = mode === 'settings' || mode === 'expanded' ? mode : 'compact';
           const dims =
-            mode === 'settings' ? [540, 640] : mode === 'expanded' ? [480, 350] : getWidgetSize(currentWidgetStyle);
+            mode === 'settings' ? [540, 640] : mode === 'expanded' ? [560, 400] : getWidgetSize(currentWidgetStyle);
           if (islandWin && !islandWin.isDestroyed()) {
             const b = islandWin.getBounds();
             let anchor =
@@ -913,6 +926,15 @@ app.whenReady().then(async () => {
             setIslandBounds(anchor.x, anchor.y, dims[0], dims[1]);
           }
           evalAllWindows(`window.setIslandMode && window.setIslandMode(${JSON.stringify(mode)});`);
+        },
+        onFocusIsland: focused => {
+          if (!islandWin || islandWin.isDestroyed()) return;
+          if (focused) {
+            islandWin.setFocusable(true);
+            islandWin.focus();
+          } else {
+            islandWin.blur();
+          }
         },
         getIslandPos: () => {
           if (islandWin && !islandWin.isDestroyed()) {
@@ -1023,6 +1045,21 @@ app.whenReady().then(async () => {
     });
     islandWin.loadURL(buildViewUrl('island')).catch(err => logLine('ERROR', `Island URL failed: ${err}`));
 
+    try {
+      globalShortcut.register('CommandOrControl+Alt+Space', () => {
+        if (!islandWin || islandWin.isDestroyed()) return;
+        const nextMode = currentIslandMode === 'expanded' ? 'compact' : 'expanded';
+        currentIslandMode = nextMode;
+        const dims = nextMode === 'expanded' ? [560, 400] : getWidgetSize(currentWidgetStyle);
+        const b = islandWin.getBounds();
+        const anchor = nextMode === 'compact' ? bridge.loadWidgetPos(currentWidgetStyle) : { x: b.x - Math.round((dims[0] - b.width) / 2), y: b.y };
+        setIslandBounds(anchor.x, anchor.y, dims[0], dims[1]);
+        evalAllWindows(`window.setIslandMode && window.setIslandMode(${JSON.stringify(nextMode)});`);
+      });
+    } catch (err) {
+      logLine('WARN', `Global hotkey registration failed: ${err}`);
+    }
+
     const trayImg = iconPath ? nativeImage.createFromPath(iconPath) : createTrayFallbackImage();
     tray = new Tray(trayImg);
     tray.setToolTip('Verse');
@@ -1060,6 +1097,7 @@ app.whenReady().then(async () => {
           s.standbyModeEnabled,
           s.standbyDesign,
           s.nowPlayingWidget,
+          s.notchFocusMode,
           s.monitorSelection,
           s.enabledMonitors,
         ]);

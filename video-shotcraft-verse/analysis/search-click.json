@@ -1,0 +1,60 @@
+{
+  "provider": "freesound",
+  "query": "mechanical camera shutter",
+  "license_policy": "cc0",
+  "ordering": "relevance; popularity is supporting evidence only",
+  "results": [
+    {
+      "id": "fs:275307",
+      "title": "Shutter",
+      "author": "Mafon2",
+      "duration_seconds": 0.64,
+      "preview_url": "https://cdn.freesound.org/previews/275/275307_1196472-hq.mp3",
+      "downloads": 2079,
+      "page_url": "https://freesound.org/people/Mafon2/sounds/275307/",
+      "license_label": "Creative Commons 0",
+      "description": "The sound of my camera.",
+      "rating": 4.3,
+      "rating_count": 14
+    },
+    {
+      "id": "fs:398412",
+      "title": "Nikon D5200 Camera Shutter (with focusing)",
+      "author": "mitkonikov",
+      "duration_seconds": 0.400703,
+      "preview_url": "https://cdn.freesound.org/previews/398/398412_6408935-hq.mp3",
+      "downloads": 234,
+      "page_url": "https://freesound.org/people/mitkonikov/sounds/398412/",
+      "license_label": "Creative Commons 0",
+      "description": "This is recorded using Takstar SGC-598 Shotgun Microphone and then processed in Audacity. Hope you like it!",
+      "rating": 4.8,
+      "rating_count": 6
+    },
+    {
+      "id": "fs:167556",
+      "title": "Nice Camera click.wav",
+      "author": "mmaruska",
+      "duration_seconds": 0.751429,
+      "preview_url": "https://cdn.freesound.org/previews/167/167556_3046049-hq.mp3",
+      "downloads": 3164,
+      "page_url": "https://freesound.org/people/mmaruska/sounds/167556/",
+      "license_label": "Creative Commons 0",
+      "description": "The sound of my cannon dslr taking a picture. You can also hear a little lens movement at the end. Any suggestions are welcome :) Don&#x27;t forget to rate.",
+      "rating": 4.8,
+      "rating_count": 42
+    },
+    {
+      "id": "fs:693869",
+      "title": "35mm Film Camera Shutter With Motorised Winder (3)",
+      "author": "Fission9",
+      "duration_seconds": 0.881938,
+      "preview_url": "https://cdn.freesound.org/previews/693/693869_9395330-hq.mp3",
+      "downloads": 318,
+      "page_url": "https://freesound.org/people/Fission9/sounds/693869/",
+      "license_label": "Creative Commons 0",
+      "description": "A 35 mm film camera taking a picture. It has an internal motor which advances the film with a loud whir after the shutter is fired. If you&#x27;re interested in specifics, the camera used was a Canon T50. Take 3 of 3. Recorded 20/02/2023 with H4n Pro. Edited in Audacity.",
+      "rating": 4.8,
+      "rating_count": 9
+    }
+  ]
+}

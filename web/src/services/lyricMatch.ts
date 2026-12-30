@@ -1,7 +1,7 @@
 import type { LyricLine, LyricWord } from '../types/aurastage';
 
-/** Subtle visual anticipation lead-in (~70ms) so visual transitions meet the ear cleanly. */
-export const VISUAL_LEAD_IN_MS = 70;
+/** Subtle visual anticipation lead-in (~50ms) so visual transitions meet the ear cleanly. */
+export const VISUAL_LEAD_IN_MS = 50;
 
 export interface ActiveLyricState {
   line: LyricLine;

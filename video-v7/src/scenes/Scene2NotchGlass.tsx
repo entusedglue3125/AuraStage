@@ -2,44 +2,40 @@ import React from 'react';
 import {
   AbsoluteFill,
   OffthreadVideo,
+  Sequence,
   interpolate,
   staticFile,
   useCurrentFrame,
 } from 'remotion';
-import { CLAMP, COLORS, EASING } from '../../contracts/design-tokens';
+import { CLAMP, COLORS, EASING, SFX_CUES, getScene } from '../../contracts/design-tokens';
 
-/* Scene 2 — Dynamic Notch & Liquid Glass (global f523–1125, 602f / 10.03s)
- * V8 fixes:
- * - Notch held 6.52s (f0–391) so Music/Lyrics/Stage each read comfortably
- * - Macro zoom 150% -> 165% anchored top-center (fills upper-to-mid frame, no empty bottom half!)
- * - Liquid Glass macro (f391–602, 3.52s) showing monochrome album cover (zero "00") + cursor sheen
- */
+/* Scene 2 — Dynamic Notch & Live Liquid Glass Cursor Glide (exact VO-locked) */
 export const Scene2NotchGlass: React.FC = () => {
   const frame = useCurrentFrame();
+  const s2 = getScene('scene2_notch_glass');
+  const fGlass = Math.max(60, SFX_CUES.s2_glass_shimmer.frame - s2.start_frame);
 
-  // Shot 2A (f0–391): Real top-bezel Dynamic Notch expanding cleanly through Music, Lyrics, Stage
-  const notchT = interpolate(frame, [0, 391], [0, 1], { ...CLAMP, easing: EASING.easeOut });
+  const notchT = interpolate(frame, [0, fGlass], [0, 1], { ...CLAMP, easing: EASING.easeOut });
   const notchScale = 1.50 + notchT * 0.15;
-  const notchWhipZoom = interpolate(frame, [386, 398], [1, 1.44], { ...CLAMP, easing: EASING.sharpIn });
-  const notchBlur = interpolate(frame, [386, 398], [0, 14], CLAMP);
+  const notchWhipZoom = interpolate(frame, [fGlass - 5, fGlass + 7], [1, 1.44], { ...CLAMP, easing: EASING.sharpIn });
+  const notchBlur = interpolate(frame, [fGlass - 5, fGlass + 7], [0, 14], CLAMP);
 
-  // Shot 2B (f391–602): Whip into macro Liquid Glass cursor specular glide
-  const glassLocal = frame - 391;
-  const glassWhipIn = interpolate(glassLocal, [0, 12], [1.40, 1.0], { ...CLAMP, easing: EASING.easeOut });
-  const glassBlur = interpolate(glassLocal, [0, 12], [14, 0], CLAMP);
-  const glassT = interpolate(glassLocal, [0, 211], [0, 1], { ...CLAMP, easing: EASING.easeOut });
-  const glassScale = (1.62 + glassT * 0.18) * glassWhipIn;
-  const glassPanX = interpolate(glassT, [0, 1], [-16, 16], CLAMP);
+  const glassLocal = frame - fGlass;
+  const glassDur = Math.max(60, s2.duration_frames - fGlass);
+  const glassWhipIn = interpolate(glassLocal, [0, 10], [1.34, 1.0], { ...CLAMP, easing: EASING.easeOut });
+  const glassBlur = interpolate(glassLocal, [0, 10], [12, 0], CLAMP);
+  const glassT = interpolate(glassLocal, [0, glassDur], [0, 1], { ...CLAMP, easing: EASING.easeOut });
+  const glassScale = (1.62 + glassT * 0.14) * glassWhipIn;
+  const glassPanX = interpolate(glassT, [0, 1], [-14, 14], CLAMP);
 
   return (
     <AbsoluteFill style={{ backgroundColor: COLORS.bg, overflow: 'hidden' }}>
-      {/* Shot 2A: Real 01_notch_expand.mp4 at 150–165% macro zoom, anchored top-center */}
-      {frame < 399 && (
+      {frame < fGlass + 8 && (
         <AbsoluteFill
           style={{
             overflow: 'hidden',
             backgroundColor: COLORS.bg,
-            opacity: interpolate(frame, [389, 398], [1, 0], CLAMP),
+            opacity: interpolate(frame, [fGlass - 2, fGlass + 7], [1, 0], CLAMP),
           }}
         >
           <div
@@ -53,20 +49,21 @@ export const Scene2NotchGlass: React.FC = () => {
           >
             <OffthreadVideo
               src={staticFile('footage/01_notch_expand.mp4')}
-              startFrom={22}
+              startFrom={20}
+              playbackRate={1}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
           </div>
         </AbsoluteFill>
       )}
 
-      {/* Shot 2B: Macro 162–180% crop of real 02_liquid_glass.mp4 */}
-      {frame >= 389 && (
+      {/* startFrom={0} inside Sequence so the full continuous left-to-right cursor glide plays from frame 0! */}
+      <Sequence from={fGlass - 2} durationInFrames={glassDur + 2}>
         <AbsoluteFill
           style={{
             overflow: 'hidden',
             backgroundColor: COLORS.bg,
-            opacity: interpolate(frame, [389, 397], [0, 1], CLAMP),
+            opacity: interpolate(frame, [fGlass - 2, fGlass + 6], [0, 1], CLAMP),
           }}
         >
           <div
@@ -80,12 +77,13 @@ export const Scene2NotchGlass: React.FC = () => {
           >
             <OffthreadVideo
               src={staticFile('footage/02_liquid_glass.mp4')}
-              startFrom={18}
+              startFrom={0}
+              playbackRate={1}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
           </div>
         </AbsoluteFill>
-      )}
+      </Sequence>
     </AbsoluteFill>
   );
 };

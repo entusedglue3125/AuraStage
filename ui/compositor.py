@@ -346,6 +346,9 @@ def ensure_x11_signatures(x11: Any) -> None:
     ]
     if hasattr(x11, "XSetWMHints"):
         x11.XSetWMHints.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(_XWMHints)]
+    if hasattr(x11, "XSetInputFocus"):
+        x11.XSetInputFocus.restype = ctypes.c_int
+        x11.XSetInputFocus.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
     if hasattr(x11, "XQueryPointer"):
         x11.XQueryPointer.restype = ctypes.c_int
         x11.XQueryPointer.argtypes = [

@@ -17,7 +17,7 @@ import {
   getOverlayVisibility,
   resolveCanvasMode,
 } from './services/overlayMode';
-import { applySyncOffsetMs, reconcileSyncOffsetForTrack } from './services/syncDiagnostics';
+import { applySyncOffsetMs, clampAudioLatencyMs, clampSyncOffsetMs, reconcileSyncOffsetForTrack } from './services/syncDiagnostics';
 import {
   AudioSpectrum,
   ColorPalette,
@@ -67,8 +67,32 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   pinnedStyles: ['big_words', 'ship', 'branches', 'bubble'],
   syncOffsetMs: 0,
   syncOffsetTrackKey: '',
+  audioLatencyMs: -150,
   reduceMotion: false,
   autoCheckUpdates: true,
+  notchToolsOrder: [
+    'overview', 'player', 'lyrics', 'stage', 'timer', 'todos', 'notes',
+    'clipboard', 'shelf', 'ask', 'convert', 'weather', 'system',
+    'discord', 'trading', 'usage', 'vault',
+  ],
+  notchEnabledTools: [
+    'overview', 'player', 'lyrics', 'stage', 'timer', 'todos', 'notes',
+    'clipboard', 'shelf', 'ask', 'convert', 'weather', 'system',
+    'discord', 'trading', 'usage', 'vault',
+  ],
+  notchFocusMode: false,
+  notchFocusLook: 'thin_line',
+  notchPresentationMode: false,
+  notchAutoPresentation: true,
+  notchPrivacyDots: true,
+  notchClockFormat: '24h',
+  notchTempUnit: 'c',
+  notchWeatherCity: '',
+  notchWeatherLat: null,
+  notchWeatherLon: null,
+  notchGamingMode: 'off',
+  notchAlarmSound: 'chime',
+  notchAlarmVolume: 75,
 };
 
 export type IslandMode = 'compact' | 'expanded' | 'settings';
@@ -388,7 +412,8 @@ export const App: React.FC = () => {
     settings.syncOffsetTrackKey,
   ]);
 
-  const syncedTimeMs = applySyncOffsetMs(track.position * 1000, settings.syncOffsetMs ?? 0);
+  const totalSyncOffsetMs = clampAudioLatencyMs(settings.audioLatencyMs) + clampSyncOffsetMs(settings.syncOffsetMs);
+  const syncedTimeMs = applySyncOffsetMs(track.position * 1000, totalSyncOffsetMs);
   const islandMainRef = useRef<HTMLElement | null>(null);
   const isElectronHost =
     typeof navigator !== 'undefined' && /\bElectron\//i.test(navigator.userAgent || '');
@@ -409,10 +434,10 @@ export const App: React.FC = () => {
     const sendClip = () => {
       rafId = 0;
       if (isLinuxStandaloneIsland && islandMode === 'expanded') {
-        const expKey = '0,0,480,344,28';
+        const expKey = '0,0,560,400,28';
         if (expKey !== lastClipKey) {
           lastClipKey = expKey;
-          ipcService.setIslandClip(0, 0, 480, 344, 28);
+          ipcService.setIslandClip(0, 0, 560, 400, 28);
         }
         return;
       }

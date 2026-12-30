@@ -120,10 +120,23 @@ class AuraStageIPCService {
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', this.onVisibilityChange);
       }
-      // Poll bridge cleanly for MPRIS updates (halts UI timer loops completely when paused/locked)
-      this.pollTimerId = window.setInterval(() => this.pollLocalHttpBridge(), 1000);
+      // Poll bridge cleanly for MPRIS updates (500ms while playing for tight sync, 1000ms idle)
+      this.scheduleNextPoll(1000);
     }
     this.syncLoopActivity();
+  }
+
+  private scheduleNextPoll(delayMs: number): void {
+    if (typeof window === 'undefined') return;
+    if (this.pollTimerId !== null) {
+      window.clearTimeout(this.pollTimerId);
+    }
+    this.pollTimerId = window.setTimeout(async () => {
+      this.pollTimerId = null;
+      await this.pollLocalHttpBridge();
+      const nextDelay = this.currentTrack.playing ? 500 : 1000;
+      this.scheduleNextPoll(nextDelay);
+    }, delayMs);
   }
 
   private detectEnvironment(): void {
@@ -217,11 +230,9 @@ class AuraStageIPCService {
         : this.lastLyricsSig
         ? `${origin}/api/state?lyrics_sig=${encodeURIComponent(this.lastLyricsSig)}`
         : `${origin}/api/state`;
-      const reqStart = performance.now();
       const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(1000) });
       if (res.ok) {
         const data = await res.json();
-        const rttMs = Math.max(0, performance.now() - reqStart);
         const isIdlePlaceholder =
           data.track?.source === 'mpris' &&
           (data.track?.title === 'Verse' || data.track?.title === 'AuraStage') &&
@@ -234,9 +245,10 @@ class AuraStageIPCService {
           this.isSimulation = false;
 
           const remotePlaying = Boolean(data.track.playing);
-          const remotePosMs =
-            (Number(data.track.position) || 0) * 1000 +
-            (remotePlaying ? Math.min(250, rttMs * 0.5) : 0);
+          // Server already interpolates captured_at right before responding; do NOT add RTT
+          // (which includes slow lyrics fetch time and previously pushed text up to +250ms early).
+          const remotePosMs = (Number(data.track.position) || 0) * 1000;
+          const prevTrackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
           const nextTitle = data.track.title || this.currentTrack.title;
           const nextArtist = data.track.artist || this.currentTrack.artist;
           const nextDuration = Number(data.track.duration) || this.currentTrack.duration;
@@ -268,7 +280,6 @@ class AuraStageIPCService {
           // Ignores D-Bus jitter <= 80ms, soft-slews > 80ms, snaps immediately on seek/track change/pause.
           // Holds a short grace window after a local seek so stale in-flight polls don't snap back.
           const incomingTrackKey = `${nextTitle}::${nextArtist}`;
-          const prevTrackKey = `${this.currentTrack.title}::${this.currentTrack.artist}`;
           const trackSwitched = prevTrackKey !== '' && incomingTrackKey !== prevTrackKey;
           if (trackSwitched || (this.lastLocalSeekTrackKey && incomingTrackKey !== this.lastLocalSeekTrackKey)) {
             this.lastLocalSeekTs = 0;
@@ -978,6 +989,10 @@ class AuraStageIPCService {
     this.sendHttpCommand('set_island_clip', { x, y, width, height, radius });
   }
 
+  public setIslandFocus(focused: boolean): void {
+    this.sendHttpCommand('set_island_focus', { focused: Boolean(focused) });
+  }
+
   public isSimulating(): boolean {
     return this.isSimulation;
   }
@@ -991,7 +1006,7 @@ class AuraStageIPCService {
       this.tickRafId = null;
     }
     if (this.pollTimerId !== null) {
-      clearInterval(this.pollTimerId);
+      clearTimeout(this.pollTimerId);
       this.pollTimerId = null;
     }
     if (this.volumeTimerId !== null && typeof window !== 'undefined') {

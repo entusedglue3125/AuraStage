@@ -6,36 +6,38 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
-import { CLAMP, COLORS, FONTS, REPO_URL, SPRINGS } from '../../contracts/design-tokens';
+import { CLAMP, COLORS, FONTS, REPO_URL, SFX_CUES, SPRINGS, getScene } from '../../contracts/design-tokens';
 import { SmoothPointer, VerseLogoMark } from '../../contracts/motion-primitives';
 
-/* Scene 6 — Monochrome Outro & GitHub Star CTA (global f3152–3620, 468f / 7.80s)
- * Cursor strictly OFF-SCREEN until local f159 (global f3311 = s6_cursor_enter),
- * clicks bottom-right rim of pill at local f238 (global f3390 = s6_star_click).
- */
-const POINTER_KEYS = [
-  { frame: 159, x: 1680, y: 1190 },
-  { frame: 234, x: 1094, y: 760 },
-  { frame: 238, x: 1094, y: 760, click: true },
-  { frame: 468, x: 1118, y: 772 },
-];
-
+/* Scene 6 — Monochrome Outro w/ Feathered Text-Clipped Specular Sheen */
 export const Scene6Outro: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const s6 = getScene('scene6_outro');
+
+  const fEnter = Math.max(60, SFX_CUES.s6_cursor_enter.frame - s6.start_frame);
+  const fClick = Math.max(fEnter + 40, SFX_CUES.s6_star_click.frame - s6.start_frame);
+
+  const pointerKeys = [
+    { frame: fEnter, x: 1680, y: 1190 },
+    { frame: fClick - 4, x: 1094, y: 760 },
+    { frame: fClick, x: 1094, y: 760, click: true },
+    { frame: s6.duration_frames, x: 1118, y: 772 },
+  ];
 
   const logoIn = spring({ frame, fps, config: SPRINGS.elastic });
   const wordIn = spring({ frame: Math.max(0, frame - 8), fps, config: SPRINGS.snappy });
   const urlIn = spring({ frame: Math.max(0, frame - 18), fps, config: SPRINGS.snappy });
   const btnIn = spring({ frame: Math.max(0, frame - 26), fps, config: SPRINGS.snappy });
 
-  const clicked = frame >= 238;
-  const clickPop = clicked ? spring({ frame: frame - 238, fps, config: SPRINGS.punch }) : 0;
+  const clicked = frame >= fClick;
+  const clickPop = clicked ? spring({ frame: frame - fClick, fps, config: SPRINGS.punch }) : 0;
   const btnScale = clicked
     ? interpolate(clickPop, [0, 0.45, 1], [0.94, 1.08, 1.0])
     : interpolate(btnIn, [0, 1], [0.88, 1.0]);
 
-  const sweepX = interpolate(frame, [42, 132], [-420, 1280], CLAMP);
+  // Feathered specular sheen clipped STRICTLY to the VERSE letterforms (zero rectangular box behind R!)
+  const sweepPct = interpolate(frame, [40, 145], [-35, 135], CLAMP);
 
   return (
     <AbsoluteFill
@@ -78,7 +80,7 @@ export const Scene6Outro: React.FC = () => {
           <VerseLogoMark size={136} />
         </div>
 
-        <div style={{ position: 'relative', overflow: 'hidden', padding: '0 24px', marginTop: 4 }}>
+        <div style={{ overflow: 'hidden', padding: '0 24px', marginTop: 4 }}>
           <div
             style={{
               fontFamily: FONTS.display,
@@ -86,24 +88,15 @@ export const Scene6Outro: React.FC = () => {
               fontWeight: 900,
               letterSpacing: '-0.05em',
               lineHeight: 0.94,
-              color: COLORS.white,
+              backgroundImage: `linear-gradient(108deg, #D4D4D8 0%, #E4E4E7 ${Math.max(0, sweepPct - 18)}%, #FFFFFF ${sweepPct}%, #E4E4E7 ${Math.min(100, sweepPct + 18)}%, #D4D4D8 100%)`,
+              WebkitBackgroundClip: 'text',
+              backgroundClip: 'text',
+              color: 'transparent',
               transform: `translate3d(0, ${interpolate(wordIn, [0, 1], [72, 0])}px, 0)`,
             }}
           >
             VERSE
           </div>
-          <div
-            style={{
-              position: 'absolute',
-              top: 0,
-              bottom: 0,
-              left: sweepX,
-              width: 140,
-              background: 'linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.45) 50%, transparent 100%)',
-              mixBlendMode: 'overlay',
-              pointerEvents: 'none',
-            }}
-          />
         </div>
 
         <div
@@ -151,8 +144,7 @@ export const Scene6Outro: React.FC = () => {
         </div>
       </div>
 
-      {/* Strictly invisible before f159 (global f3311) */}
-      <SmoothPointer keys={POINTER_KEYS} visibleFromFrame={159} />
+      <SmoothPointer keys={pointerKeys} visibleFromFrame={fEnter} />
     </AbsoluteFill>
   );
 };

@@ -49,12 +49,12 @@ test('resolveActiveLine applies subtle ~70ms visual lead-in and continuous clamp
     },
   ];
 
-  // 50ms before "beautiful" officially starts (within 70ms visual lead-in),
-  // active word anticipates cleanly into "beautiful" with small initial progress
+  // 50ms before "beautiful" officially starts (at exact 50ms visual lead-in),
+  // active word anticipates cleanly into "beautiful" with initial progress >= 0
   const leadState = resolveActiveLine(lines, 1450);
   assert.ok(leadState !== null);
   assert.equal(leadState.cleanActiveIdx, 1);
-  assert.ok(leadState.wordProgress > 0 && leadState.wordProgress < 0.25);
+  assert.ok(leadState.wordProgress >= 0 && leadState.wordProgress < 0.25);
 
   // Mid-word progress is strictly in [0, 1]
   const midState = resolveActiveLine(lines, 1850);
@@ -83,4 +83,16 @@ test('resolveActiveLine preserves cleanWords reference identity across frames on
   assert.ok(first !== null && second !== null);
   assert.equal(first.cleanWords[0].text, 'Riide');
   assert.strictEqual(first.cleanWords, second.cleanWords);
+});
+
+test('parseAndInterpolateLRC paces a 6-word 7.4s line naturally instead of rushing in 2.2s', () => {
+  const lrc = [
+    "[00:01.43] There's no landmines in my room",
+    '[00:08.85] No wounds to dress, just my dress, my mood',
+  ].join('\n');
+
+  const lines = parseAndInterpolateLRC(lrc, 166);
+  const firstWords = lines[0].words;
+  const spanMs = firstWords[firstWords.length - 1].end_ms - firstWords[0].start_ms;
+  assert.ok(spanMs >= 3500 && spanMs <= 6800, `Expected natural span 3500..6800ms, got ${spanMs}ms`);
 });
