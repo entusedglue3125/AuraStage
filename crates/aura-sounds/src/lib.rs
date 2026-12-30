@@ -1,4 +1,4 @@
-//! aura-sounds: keyboard sounds (Michael the typing buddy) using rodio + OGG files.
+//! aura-sounds: keyboard sounds (Michael the typing buddy) using platform-native playback.
 
 pub mod player;
 pub mod wpm;

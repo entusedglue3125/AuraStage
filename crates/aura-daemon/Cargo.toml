@@ -30,7 +30,7 @@ sha2 = "0.10"
 walkdir = "2"
 notify = "6"
 
-[target.'cfg(unix)'.dependencies]
+[target.'cfg(target_os = "linux")'.dependencies]
 zbus = { workspace = true }
 
 [dev-dependencies]

@@ -33,15 +33,28 @@ impl WallpaperStore {
             .user_agent("aurastage/0.1")
             .build()
             .unwrap_or_default();
-        let cache_dir = dirs::cache_dir()
-            .unwrap_or_else(|| PathBuf::from("~/.cache"))
-            .join("aurastage")
-            .join("wallpapers");
+        #[cfg(target_os = "windows")]
+        let base = dirs::cache_dir()
+            .or_else(|| std::env::var("LOCALAPPDATA").ok().map(PathBuf::from))
+            .unwrap_or_else(std::env::temp_dir);
+
+        #[cfg(target_os = "linux")]
+        let base = dirs::cache_dir()
+            .or_else(|| std::env::var("XDG_CACHE_HOME").ok().map(PathBuf::from))
+            .or_else(|| dirs::home_dir().map(|h| h.join(".cache")))
+            .unwrap_or_else(std::env::temp_dir);
+
+        #[cfg(target_os = "macos")]
+        let base = dirs::cache_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join("Library").join("Caches")))
+            .unwrap_or_else(std::env::temp_dir);
+
+        let cache_dir = base.join("aurastage").join("wallpapers");
         Self { client, cache_dir }
     }
 
     /// Set a wallpaper as the current desktop background.
-    /// Downloads the full-res image to cache, then calls `feh` or `gsettings`.
+    /// Downloads the full-res image to cache, then applies it on Linux via `gsettings`, `feh`, or `swaybg`.
     pub async fn set_wallpaper(&self, wallpaper: &Wallpaper) -> Result<()> {
         let cache_path = self.cache_dir.join(format!("{}.jpg", wallpaper.name));
         std::fs::create_dir_all(&self.cache_dir)?;
@@ -53,32 +66,46 @@ impl WallpaperStore {
             std::fs::write(&cache_path, &bytes)?;
         }
 
-        // Try gsettings (GNOME), then feh, then xwallpaper.
-        let path_str = cache_path.to_string_lossy();
-        if std::process::Command::new("gsettings")
-            .args(["set", "org.gnome.desktop.background", "picture-uri", &format!("file://{path_str}")])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
+        #[cfg(target_os = "linux")]
         {
-            return Ok(());
+            // Try gsettings (GNOME), then feh, then swaybg (Wayland).
+            let path_str = cache_path.to_string_lossy();
+            if std::process::Command::new("gsettings")
+                .args(["set", "org.gnome.desktop.background", "picture-uri", &format!("file://{path_str}")])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+            {
+                return Ok(());
+            }
+
+            if std::process::Command::new("feh")
+                .args(["--bg-scale", &path_str])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+            {
+                return Ok(());
+            }
+
+            std::process::Command::new("swaybg")
+                .args(["-i", &path_str, "-m", "fill"])
+                .spawn()?;
+
+            Ok(())
         }
 
-        if std::process::Command::new("feh")
-            .args(["--bg-scale", &path_str])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
+        #[cfg(target_os = "macos")]
         {
-            return Ok(());
+            let _ = cache_path;
+            anyhow::bail!("Wallpaper switching is not supported on macOS")
         }
 
-        // Last resort: swaybg (Wayland)
-        std::process::Command::new("swaybg")
-            .args(["-i", &path_str, "-m", "fill"])
-            .spawn()?;
-
-        Ok(())
+        #[cfg(target_os = "windows")]
+        {
+            let _ = cache_path;
+            anyhow::bail!("Wallpaper switching is not supported on Windows")
+        }
     }
 }
 

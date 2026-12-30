@@ -205,12 +205,22 @@ impl AuraStageSettings {
     /// Path to the settings file.
     #[must_use]
     pub fn path() -> PathBuf {
-        dirs::config_dir()
+        #[cfg(target_os = "windows")]
+        let base = dirs::config_dir()
             .or_else(|| std::env::var("APPDATA").ok().map(PathBuf::from))
+            .unwrap_or_else(std::env::temp_dir);
+
+        #[cfg(target_os = "linux")]
+        let base = dirs::config_dir()
             .or_else(|| std::env::var("XDG_CONFIG_HOME").ok().map(PathBuf::from))
-            .unwrap_or_else(std::env::temp_dir)
-            .join("aurastage")
-            .join("settings.json")
+            .unwrap_or_else(std::env::temp_dir);
+
+        #[cfg(target_os = "macos")]
+        let base = dirs::config_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join("Library").join("Application Support")))
+            .unwrap_or_else(std::env::temp_dir);
+
+        base.join("aurastage").join("settings.json")
     }
 
     /// Load settings from disk, returning defaults if the file is absent or corrupt.

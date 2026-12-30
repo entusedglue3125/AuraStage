@@ -10,6 +10,12 @@ anyhow = { workspace = true }
 tracing = { workspace = true }
 serde = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Linux loopback captures system playback via the system `pw-record` binary (no native PipeWire/ALSA crates).
+
+[target.'cfg(target_os = "macos")'.dependencies]
+screencapturekit = { version = "12.0.2", features = ["macos_13_0"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.58", features = [
     "Win32_Foundation",

@@ -7,10 +7,13 @@ const path = require('path');
 const { BridgeServer, PORT, clampLyricsGeometry, computeResizedRect, getWidgetSize } = require('./bridge');
 const { AuraStageIpcClient, defaultConfigDir } = require('./ipc-client');
 
+const isMac = process.platform === 'darwin';
+const isWin = process.platform === 'win32';
+
 // Smooth 60/120fps overlay animation even when Chrome/Spotify/Games have focus.
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
-if (process.platform === 'win32') {
+if (isWin) {
   app.setAppUserModelId('com.verse.aurastage');
 }
 
@@ -47,28 +50,82 @@ function resolveDistDir() {
   return path.resolve(__dirname, '..', '..', 'web', 'dist');
 }
 
+function ensureExecutable(filePath) {
+  if (isWin) return true;
+  try {
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    try {
+      fs.chmodSync(filePath, 0o755);
+      logLine('INFO', `Set executable permissions (0755) on ${filePath}`);
+      return true;
+    } catch (err) {
+      logLine('WARN', `Failed to set executable permissions on ${filePath}: ${err && err.message ? err.message : err}`);
+      return false;
+    }
+  }
+}
+
 function resolveDaemonExe() {
-  const candidates = [
-    path.join(path.dirname(process.execPath), 'aurastaged.exe'),
-    path.join(process.resourcesPath || '', 'aurastaged.exe'),
-    path.resolve(__dirname, '..', '..', 'target', 'release', 'aurastaged.exe'),
-    path.resolve(__dirname, '..', '..', 'target', 'debug', 'aurastaged.exe'),
-    path.join(process.env.LOCALAPPDATA || '', 'aurastage', 'aurastaged.exe'),
-  ].filter(Boolean);
+  if (isWin) {
+    const candidates = [
+      path.join(path.dirname(process.execPath), 'aurastaged.exe'),
+      path.join(process.resourcesPath || '', 'aurastaged.exe'),
+      path.resolve(__dirname, '..', '..', 'target', 'release', 'aurastaged.exe'),
+      path.resolve(__dirname, '..', '..', 'target', 'debug', 'aurastaged.exe'),
+      path.join(process.env.LOCALAPPDATA || '', 'aurastage', 'aurastaged.exe'),
+    ].filter(Boolean);
+    for (const exe of candidates) {
+      if (fs.existsSync(exe)) return exe;
+    }
+    return null;
+  }
+
+  const packagedCandidates = app.isPackaged
+    ? [
+        path.join(process.resourcesPath || '', 'bin', 'aurastaged'),
+        path.join(process.resourcesPath || '', 'aurastaged'),
+        path.join(path.dirname(process.execPath), 'aurastaged'),
+      ]
+    : [];
+  const devCandidates = [
+    path.resolve(__dirname, '..', '..', 'target', 'aarch64-apple-darwin', 'release', 'aurastaged'),
+    path.resolve(__dirname, '..', '..', 'target', 'x86_64-apple-darwin', 'release', 'aurastaged'),
+    path.resolve(__dirname, '..', '..', 'target', 'release', 'aurastaged'),
+    path.resolve(__dirname, '..', '..', 'target', 'debug', 'aurastaged'),
+    path.join(process.resourcesPath || '', 'bin', 'aurastaged'),
+    path.join(process.resourcesPath || '', 'aurastaged'),
+  ];
+  const candidates = [...packagedCandidates, ...devCandidates].filter(Boolean);
   for (const exe of candidates) {
-    if (fs.existsSync(exe)) return exe;
+    if (fs.existsSync(exe)) {
+      ensureExecutable(exe);
+      return exe;
+    }
   }
   return null;
 }
 
 function resolveIconPath() {
-  const candidates = [
-    path.join(process.resourcesPath || '', 'verse.ico'),
-    path.join(process.resourcesPath || '', 'aurastage.ico'),
-    path.join(__dirname, 'verse.ico'),
-    path.resolve(__dirname, '..', 'verse.ico'),
-    path.resolve(__dirname, '..', 'aurastage.ico'),
-  ];
+  const candidates = isWin
+    ? [
+        path.join(process.resourcesPath || '', 'verse.ico'),
+        path.join(process.resourcesPath || '', 'aurastage.ico'),
+        path.join(__dirname, 'verse.ico'),
+        path.resolve(__dirname, '..', 'verse.ico'),
+        path.resolve(__dirname, '..', 'aurastage.ico'),
+      ]
+    : [
+        path.join(process.resourcesPath || '', 'icons', '256.png'),
+        path.join(process.resourcesPath || '', 'icons', '128.png'),
+        path.join(process.resourcesPath || '', 'icons', '48.png'),
+        path.resolve(__dirname, '..', '..', 'assets', 'icons', '256.png'),
+        path.resolve(__dirname, '..', '..', 'assets', 'icons', '128.png'),
+        path.resolve(__dirname, '..', '..', 'assets', 'icons', '48.png'),
+        path.join(process.resourcesPath || '', 'verse.ico'),
+        path.resolve(__dirname, '..', 'verse.ico'),
+      ];
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
   }
@@ -78,18 +135,27 @@ function resolveIconPath() {
 function collectDisplays() {
   const all = screen.getAllDisplays();
   const primary = screen.getPrimaryDisplay();
-  const list = all.map((d, idx) => ({
-    name: `DISPLAY${idx + 1}`,
-    id: d.id,
-    x: Math.trunc(d.bounds.x),
-    y: Math.trunc(d.bounds.y),
-    width: Math.trunc(d.bounds.width),
-    height: Math.trunc(d.bounds.height),
-    w: Math.trunc(d.bounds.width),
-    h: Math.trunc(d.bounds.height),
-    primary: d.id === primary.id,
-    scale_factor: Number(d.scaleFactor || 1.0),
-  }));
+  const list = all.map((d, idx) => {
+    const wa = d.workArea || d.bounds;
+    const topInset = Math.max(0, Math.trunc(wa.y - d.bounds.y));
+    return {
+      name: `DISPLAY${idx + 1}`,
+      id: d.id,
+      x: Math.trunc(d.bounds.x),
+      y: Math.trunc(d.bounds.y),
+      width: Math.trunc(d.bounds.width),
+      height: Math.trunc(d.bounds.height),
+      w: Math.trunc(d.bounds.width),
+      h: Math.trunc(d.bounds.height),
+      work_x: Math.trunc(wa.x),
+      work_y: Math.trunc(wa.y),
+      work_w: Math.trunc(wa.width),
+      work_h: Math.trunc(wa.height),
+      has_notch: isMac && topInset >= 30,
+      primary: d.id === primary.id,
+      scale_factor: Number(d.scaleFactor || 1.0),
+    };
+  });
   list.sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0) || a.x - b.x || a.y - b.y);
   return list;
 }
@@ -312,6 +378,38 @@ function updateKeepAwake(keepScreenAwake, playing, locked) {
   bridge.setPowerState(playing, locked, inhibited);
 }
 
+function applyOverlayWindowBehavior(win, { alwaysOnTop }) {
+  if (!win || win.isDestroyed()) return;
+  if (isMac) {
+    win.setHasShadow(false);
+    if (typeof win.setFullScreenable === 'function') {
+      win.setFullScreenable(false);
+    }
+    if (typeof win.setHiddenInMissionControl === 'function') {
+      win.setHiddenInMissionControl(true);
+    }
+  }
+  if (alwaysOnTop) {
+    win.setAlwaysOnTop(true, 'screen-saver');
+    if (!isWin) {
+      win.setVisibleOnAllWorkspaces(
+        true,
+        isMac ? { visibleOnFullScreen: true, skipTransformProcessType: true } : { visibleOnFullScreen: true },
+      );
+    }
+  }
+}
+
+function setClickThrough(win, clickThrough) {
+  if (!win || win.isDestroyed()) return;
+  const enabled = Boolean(clickThrough);
+  if (enabled) {
+    win.setIgnoreMouseEvents(true, isMac ? { forward: true } : { forward: false });
+  } else {
+    win.setIgnoreMouseEvents(false);
+  }
+}
+
 function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTop, focusable, clickThrough, bg }) {
   const existing = store.get(mon.name);
   if (existing && !existing.isDestroyed()) {
@@ -324,11 +422,10 @@ function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTo
     width: bounds.width,
     height: bounds.height,
     frame: false,
-    thickFrame: false,
+    ...(isWin ? { thickFrame: false, autoHideMenuBar: true } : {}),
     transparent,
     hasShadow: false,
     roundedCorners: false,
-    autoHideMenuBar: true,
     resizable: Boolean(transparent) || kind === 'standby',
     maximizable: false,
     minimizable: false,
@@ -352,13 +449,10 @@ function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTo
       }
     });
   }
-  if (alwaysOnTop) {
-    win.setAlwaysOnTop(true, 'screen-saver');
-    if (process.platform !== 'win32') {
-      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    }
+  if (kind !== 'standby') {
+    applyOverlayWindowBehavior(win, { alwaysOnTop });
   }
-  win.setIgnoreMouseEvents(Boolean(clickThrough), { forward: false });
+  setClickThrough(win, clickThrough);
   win.loadURL(buildViewUrl(kind, mon.name)).catch(err => logLine('ERROR', `Failed loading ${kind}:${mon.name}: ${err}`));
   store.set(mon.name, win);
   return win;
@@ -426,7 +520,7 @@ function syncOverlays() {
       ) {
         win.setBounds(targetBounds);
       }
-      win.setIgnoreMouseEvents(!editMode, { forward: false });
+      setClickThrough(win, !editMode);
       const wantFocus = Boolean(editMode);
       if (typeof win.isFocusable !== 'function' || win.isFocusable() !== wantFocus) {
         win.setFocusable(wantFocus);
@@ -672,6 +766,9 @@ function refreshTrayMenu() {
 
 function openPreview() {
   if (!previewWin || previewWin.isDestroyed()) return;
+  if (isMac && app.dock && typeof app.dock.show === 'function') {
+    app.dock.show().catch(() => {});
+  }
   if (previewWin.isMinimized()) previewWin.restore();
   previewWin.show();
   previewWin.focus();
@@ -679,34 +776,47 @@ function openPreview() {
 
 async function ensureDaemonRunning() {
   if (await ipcClient.isPortOpen(150)) {
-    logLine('INFO', `Connected to existing aurastaged daemon on port ${ipcClient.getPort()}`);
+    logLine('INFO', `Connected to existing aurastaged daemon on ${ipcClient.getConnectionDescription()}`);
     return;
   }
   const exe = resolveDaemonExe();
   if (!exe) {
-    logLine('WARN', 'aurastaged.exe not found; running UI without native daemon');
+    logLine('WARN', `${isWin ? 'aurastaged.exe' : 'aurastaged'} not found; running UI without native daemon`);
     return;
   }
   logLine('INFO', `Starting daemon: ${exe}`);
   daemonProc = spawn(exe, [], {
-    stdio: ['pipe', 'ignore', 'ignore'],
-    windowsHide: true,
+    stdio: isWin ? ['pipe', 'ignore', 'ignore'] : ['pipe', 'ignore', 'pipe'],
+    windowsHide: isWin,
     env: { ...process.env, AURASTAGE_SHUTDOWN_STDIN: '1' },
   });
+  if (!isWin && daemonProc.stderr) {
+    daemonProc.stderr.on('data', chunk => {
+      const msg = String(chunk || '').trim();
+      if (msg) {
+        logLine('WARN', `aurastaged stderr: ${msg.slice(0, 400)}`);
+      }
+    });
+  }
+  daemonProc.on('error', err => {
+    logLine('ERROR', `Failed to spawn aurastaged (${exe}): ${err && err.message ? err.message : err}`);
+    daemonProc = null;
+  });
   daemonProc.on('exit', code => logLine('INFO', `aurastaged exited with code ${code}`));
-  for (let i = 0; i < 15; i += 1) {
+  for (let i = 0; i < 20; i += 1) {
     if (await ipcClient.isPortOpen(150)) {
-      logLine('INFO', `aurastaged daemon ready on port ${ipcClient.getPort()}`);
+      logLine('INFO', `aurastaged daemon ready on ${ipcClient.getConnectionDescription()}`);
       return;
     }
     await new Promise(r => setTimeout(r, 100));
   }
+  logLine('WARN', `aurastaged did not respond on ${ipcClient.getConnectionDescription()} within startup timeout`);
 }
 
 async function shutdownApp() {
   if (isQuitting) return;
   isQuitting = true;
-  logLine('INFO', 'Shutting down Verse Electron Windows');
+  logLine('INFO', `Shutting down Verse Electron (${process.platform})`);
   try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
   stopActiveDrag();
   if (watchTimer) {
@@ -743,11 +853,11 @@ async function shutdownApp() {
       // ignore
     }
     try {
-      daemonProc.kill();
+      daemonProc.kill(isWin ? undefined : 'SIGTERM');
     } catch {
       // ignore
     }
-    if (process.platform === 'win32' && pid) {
+    if (isWin && pid) {
       try {
         spawn('taskkill', ['/F', '/T', '/PID', String(pid)], {
           windowsHide: true,
@@ -770,14 +880,19 @@ async function shutdownApp() {
   app.exit(0);
 }
 
-app.on('before-quit', () => {
+app.on('before-quit', e => {
   if (!isQuitting) {
+    e.preventDefault();
     shutdownApp().catch(() => {});
   }
 });
 
 app.on('window-all-closed', e => {
   e.preventDefault();
+});
+
+app.on('activate', () => {
+  openPreview();
 });
 
 app.on('second-instance', () => {
@@ -891,10 +1006,15 @@ app.whenReady().then(async () => {
           if (!islandWin || islandWin.isDestroyed()) return;
           const b = islandWin.getBounds();
           const pri = bridge.primaryMon;
+          const activeDisplay = bridge.getDisplays().find(d => d.primary) || pri;
           let resetY = pri.y + 14;
           if (currentWidgetStyle === 'top_island') {
             const s = bridge.loadMotionSettings();
-            resetY = s.islandShape === 'floating' ? pri.y + 14 : pri.y;
+            if (s.islandShape === 'floating') {
+              resetY = isMac && activeDisplay.has_notch ? activeDisplay.work_y + 6 : pri.y + 14;
+            } else {
+              resetY = pri.y;
+            }
           }
           const clamped = setIslandBounds(
             pri.x + Math.floor((pri.width - b.width) / 2),
@@ -929,6 +1049,9 @@ app.whenReady().then(async () => {
             islandWin.focus();
           } else {
             islandWin.blur();
+            if (isMac) {
+              islandWin.setFocusable(false);
+            }
           }
         },
         getIslandPos: () => {
@@ -997,8 +1120,14 @@ app.whenReady().then(async () => {
       if (!isQuitting) {
         e.preventDefault();
         previewWin.hide();
+        if (isMac && app.dock && typeof app.dock.hide === 'function') {
+          app.dock.hide();
+        }
       }
     });
+    if (isMac && startInBackground && app.dock && typeof app.dock.hide === 'function') {
+      app.dock.hide();
+    }
     previewWin.loadURL(buildViewUrl('preview')).catch(err => logLine('ERROR', `Preview URL failed: ${err}`));
 
     islandWin = new BrowserWindow({
@@ -1008,17 +1137,16 @@ app.whenReady().then(async () => {
       width: islBounds.width,
       height: islBounds.height,
       frame: false,
-      thickFrame: false,
+      ...(isWin ? { thickFrame: false, autoHideMenuBar: true } : {}),
       transparent: true,
       hasShadow: false,
       roundedCorners: false,
-      autoHideMenuBar: true,
       resizable: true,
       maximizable: false,
       minimizable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      focusable: true,
+      focusable: !isMac,
       show: false,
       backgroundColor: '#00000000',
       webPreferences: {
@@ -1028,10 +1156,7 @@ app.whenReady().then(async () => {
       },
     });
     islandWin.setMenuBarVisibility(false);
-    islandWin.setAlwaysOnTop(true, 'screen-saver');
-    if (process.platform !== 'win32') {
-      islandWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    }
+    applyOverlayWindowBehavior(islandWin, { alwaysOnTop: true });
     islandWin.once('ready-to-show', () => {
       if (!isQuitting && islandDesiredVisible && islandWin && !islandWin.isDestroyed()) {
         islandWin.showInactive();
@@ -1055,7 +1180,10 @@ app.whenReady().then(async () => {
       logLine('WARN', `Global hotkey registration failed: ${err}`);
     }
 
-    const trayImg = iconPath ? nativeImage.createFromPath(iconPath) : createTrayFallbackImage();
+    let trayImg = iconPath ? nativeImage.createFromPath(iconPath) : createTrayFallbackImage();
+    if (isMac && !trayImg.isEmpty()) {
+      trayImg = trayImg.resize({ width: 18, height: 18 });
+    }
     tray = new Tray(trayImg);
     tray.setToolTip('Verse');
     tray.setContextMenu(buildTrayMenu());

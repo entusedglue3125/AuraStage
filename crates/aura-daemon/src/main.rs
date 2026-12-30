@@ -1,7 +1,8 @@
 //! aurastaged: high-performance native Linux daemon for AuraStage.
 //!
 //! Hosts the MPRIS media listener, lyrics engine, weather monitor,
-//! listening diary, inotify watcher, and local Unix Domain Socket IPC.
+//! listening diary, asset watcher, and local IPC
+//! (Unix Domain Socket on Linux/macOS, loopback TCP on Windows).
 
 use anyhow::Result;
 use aura_beat::{BeatCapture, BeatFrame};
@@ -24,7 +25,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-#[cfg(unix)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::{fs::Permissions, os::unix::fs::PermissionsExt};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -32,9 +33,9 @@ use tokio::{
     sync::{watch, Mutex, RwLock},
     time::interval,
 };
-#[cfg(unix)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use tokio::net::UnixListener;
-#[cfg(not(unix))]
+#[cfg(target_os = "windows")]
 use tokio::net::TcpListener;
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::EnvFilter;
@@ -128,7 +129,7 @@ pub struct DaemonContext {
     pub diary: Arc<DiaryService>,
     pub sounds: Arc<Mutex<Option<SoundPlayer>>>,
     pub tray: Arc<TrayManager>,
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     pub mpris_conn: Arc<zbus::Connection>,
 }
 
@@ -145,7 +146,7 @@ async fn main() -> Result<()> {
     let settings = Arc::new(RwLock::new(AuraStageSettings::load()));
     let (mpris_poller, mpris_rx) = MprisPoller::connect().await?;
     tokio::spawn(mpris_poller.run());
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     let mpris_conn = Arc::new(zbus::Connection::session().await?);
 
     let (state_tx, state_rx) = channel();
@@ -194,7 +195,7 @@ async fn main() -> Result<()> {
         diary: diary.clone(),
         sounds: sounds.clone(),
         tray: tray.clone(),
-        #[cfg(unix)]
+        #[cfg(target_os = "linux")]
         mpris_conn: mpris_conn.clone(),
     });
 
@@ -262,10 +263,22 @@ async fn main() -> Result<()> {
         .parent()
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            dirs::config_dir()
+            #[cfg(target_os = "windows")]
+            let base = dirs::config_dir()
                 .or_else(|| std::env::var("APPDATA").ok().map(PathBuf::from))
-                .unwrap_or_else(std::env::temp_dir)
-                .join("aurastage")
+                .unwrap_or_else(std::env::temp_dir);
+
+            #[cfg(target_os = "linux")]
+            let base = dirs::config_dir()
+                .or_else(|| std::env::var("XDG_CONFIG_HOME").ok().map(PathBuf::from))
+                .unwrap_or_else(std::env::temp_dir);
+
+            #[cfg(target_os = "macos")]
+            let base = dirs::config_dir()
+                .or_else(|| dirs::home_dir().map(|h| h.join("Library").join("Application Support")))
+                .unwrap_or_else(std::env::temp_dir);
+
+            base.join("aurastage")
         });
     let asset_watcher = Arc::new(AssetWatcher::new(config_dir.clone()));
     let _ = asset_watcher.scan_and_update().await;
@@ -301,10 +314,10 @@ async fn main() -> Result<()> {
         }
     });
 
-    // Setup IPC server (Unix Domain Socket on Unix, loopback TCP on Windows)
-    #[cfg(unix)]
+    // Setup IPC server (Unix Domain Socket on Linux/macOS, loopback TCP on Windows)
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let socket_path = get_socket_path();
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         if socket_path.exists() {
             let _ = std::fs::remove_file(&socket_path);
@@ -339,9 +352,9 @@ async fn main() -> Result<()> {
         });
     }
 
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
     let ipc_port_file = config_dir.join("ipc.port");
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
     {
         let base_port: u16 = std::env::var("AURASTAGE_IPC_PORT")
             .ok()
@@ -399,7 +412,7 @@ async fn main() -> Result<()> {
 
     // Wait for SIGINT or SIGTERM (or parent stdin EOF when managed by Windows GUI)
     info!("aurastaged daemon initialized and running");
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         use tokio::signal::unix::{signal, SignalKind};
         let mut sigterm = signal(SignalKind::terminate())?;
@@ -408,7 +421,7 @@ async fn main() -> Result<()> {
             _ = sigterm.recv() => {},
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
     {
         let watch_parent_stdin = std::env::var("AURASTAGE_SHUTDOWN_STDIN").ok().as_deref() == Some("1");
         if watch_parent_stdin {
@@ -433,21 +446,43 @@ async fn main() -> Result<()> {
     }
     info!("Shutting down aurastaged daemon cleanly");
     drop(ctx);
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let _ = std::fs::remove_file(&socket_path);
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
     let _ = std::fs::remove_file(&ipc_port_file);
     Ok(())
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn get_socket_path() -> PathBuf {
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        PathBuf::from(runtime_dir).join("aurastage.sock")
-    } else {
-        let user = std::env::var("USER").unwrap_or_else(|_| "default".to_string());
-        PathBuf::from(format!("/tmp/aurastage-{user}.sock"))
+    if let Ok(explicit) = std::env::var("AURASTAGE_SOCKET") {
+        if !explicit.trim().is_empty() {
+            return PathBuf::from(explicit);
+        }
     }
+    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
+        if !runtime_dir.trim().is_empty() {
+            return PathBuf::from(runtime_dir).join("aurastage.sock");
+        }
+    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "default".to_string());
+    PathBuf::from(format!("/tmp/aurastage-{user}.sock"))
+}
+
+#[cfg(target_os = "macos")]
+fn get_socket_path() -> PathBuf {
+    if let Ok(explicit) = std::env::var("AURASTAGE_SOCKET") {
+        if !explicit.trim().is_empty() {
+            return PathBuf::from(explicit);
+        }
+    }
+    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
+        if !runtime_dir.trim().is_empty() {
+            return PathBuf::from(runtime_dir).join("aurastage.sock");
+        }
+    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "default".to_string());
+    PathBuf::from(format!("/tmp/aurastage-{user}.sock"))
 }
 
 fn unix_now_secs() -> f64 {
@@ -576,9 +611,11 @@ where
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             let _ = aura_mpris::send_player_action_to(&ctx.mpris_conn, &action, preferred.as_deref()).await;
-            #[cfg(not(unix))]
+            #[cfg(target_os = "macos")]
+            let _ = aura_mpris::send_player_action_to(&action, preferred.as_deref()).await;
+            #[cfg(target_os = "windows")]
             let _ = aura_mpris::send_player_action_to(&action, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"action": action, "status": "dispatched"}))
         }
@@ -589,9 +626,11 @@ where
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             let _ = aura_mpris::seek_relative_to(&ctx.mpris_conn, delta_seconds, preferred.as_deref()).await;
-            #[cfg(not(unix))]
+            #[cfg(target_os = "macos")]
+            let _ = aura_mpris::seek_relative_to(delta_seconds, preferred.as_deref()).await;
+            #[cfg(target_os = "windows")]
             let _ = aura_mpris::seek_relative_to(delta_seconds, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"seek_delta": delta_seconds, "status": "dispatched"}))
         }
@@ -602,9 +641,11 @@ where
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             let _ = aura_mpris::set_position_to(&ctx.mpris_conn, position_seconds, preferred.as_deref()).await;
-            #[cfg(not(unix))]
+            #[cfg(target_os = "macos")]
+            let _ = aura_mpris::set_position_to(position_seconds, preferred.as_deref()).await;
+            #[cfg(target_os = "windows")]
             let _ = aura_mpris::set_position_to(position_seconds, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"set_position": position_seconds, "status": "dispatched"}))
         }
@@ -615,9 +656,11 @@ where
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             let _ = aura_mpris::set_volume_to(&ctx.mpris_conn, volume, preferred.as_deref()).await;
-            #[cfg(not(unix))]
+            #[cfg(target_os = "macos")]
+            let _ = aura_mpris::set_volume_to(volume, preferred.as_deref()).await;
+            #[cfg(target_os = "windows")]
             let _ = aura_mpris::set_volume_to(volume, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"volume": aura_mpris::clamp_volume(volume), "status": "dispatched"}))
         }

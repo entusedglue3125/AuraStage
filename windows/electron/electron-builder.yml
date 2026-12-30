@@ -1,0 +1,58 @@
+appId: com.verse.aurastage
+productName: Verse
+copyright: Copyright (c) Verse
+
+directories:
+  output: dist-mac
+
+files:
+  - "**/*"
+  - "!dist-mac/**"
+  - "!**/*.test.js"
+  - "!**/*.test.mjs"
+
+extraResources:
+  - from: ../../target/aarch64-apple-darwin/release/aurastaged
+    to: bin/aurastaged
+  - from: ../../web/dist
+    to: web/dist
+  - from: ../../VERSION
+    to: VERSION
+  - from: ../../assets/icons
+    to: icons
+  - from: ../../ui/assets/KeySounds
+    to: assets/sounds
+  - from: ../../browser-extension
+    to: browser-extension
+    filter:
+      - "**/*"
+      - "!**/*.test.*"
+
+mac:
+  category: public.app-category.music
+  target:
+    - target: dmg
+      arch:
+        - arm64
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  entitlements: ../../build/entitlements.mac.plist
+  entitlementsInherit: ../../build/entitlements.mac.plist
+  extendInfo:
+    NSAppleEventsUsageDescription: Verse uses Automation to read now-playing track info and send playback controls to Apple Music and Spotify.
+    NSScreenCaptureUsageDescription: Verse uses Screen and System Audio Recording to capture system audio for beat-reactive lyrics and edge glow.
+    NSMicrophoneUsageDescription: Verse does not record microphone audio; macOS may request audio access alongside system audio capture.
+    LSUIElement: false
+
+dmg:
+  artifactName: "${productName}-${version}-mac-${arch}.${ext}"
+  sign: false
+  contents:
+    - x: 140
+      y: 220
+    - x: 400
+      y: 220
+      type: link
+      path: /Applications
+
+afterPack: ./after-pack.js
