@@ -69,7 +69,7 @@ try {
 }
 
 $VersionFile = Join-Path $RepoRoot "VERSION"
-$AppVersion = "1.3.0"
+$AppVersion = "1.4.0"
 if (Test-Path $VersionFile) {
     $AppVersion = (Get-Content -Raw $VersionFile).Trim().TrimStart('v', 'V')
 }
