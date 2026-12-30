@@ -203,7 +203,6 @@ function stopActiveDrag() {
 }
 
 function startWindowDrag(win, clampFn, onFinish) {
-  try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
   stopActiveDrag();
   if (!win || win.isDestroyed()) return false;
   const startBounds = win.getBounds();
@@ -213,8 +212,7 @@ function startWindowDrag(win, clampFn, onFinish) {
 
   activeDragInterval = setInterval(() => {
     if (!win || win.isDestroyed() || Date.now() - startedAt > 20000) {
-      try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
-  stopActiveDrag();
+      stopActiveDrag();
       return;
     }
     const cursor = screen.getCursorScreenPoint();
@@ -238,7 +236,6 @@ function resolveLyricsTargetMonitor(monName) {
 }
 
 function startLyricsInteract(mode, edge, monName) {
-  try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
   stopActiveDrag();
   const targetMon = resolveLyricsTargetMonitor(monName);
   if (!targetMon) return false;
@@ -254,8 +251,7 @@ function startLyricsInteract(mode, edge, monName) {
 
   activeDragInterval = setInterval(() => {
     if (!win || win.isDestroyed() || Date.now() - startedAt > 20000) {
-      try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
-  stopActiveDrag();
+      stopActiveDrag();
       return;
     }
     const cursor = screen.getCursorScreenPoint();
@@ -859,8 +855,7 @@ app.whenReady().then(async () => {
           bridge.saveWidgetPos({ x: clamped.x, y: clamped.y }, currentWidgetStyle);
         },
         onSaveIslandPos: () => {
-          try { globalShortcut.unregisterAll(); } catch { /* ignore */ }
-  stopActiveDrag();
+          stopActiveDrag();
           if (!islandWin || islandWin.isDestroyed()) return;
           const b = islandWin.getBounds();
           bridge.saveWidgetPos({ x: b.x, y: b.y }, currentWidgetStyle);
