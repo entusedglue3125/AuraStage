@@ -19,6 +19,7 @@ import {
   FolderGit2,
   Github,
   Globe,
+  History,
   Instagram,
   Keyboard,
   Linkedin,
@@ -31,7 +32,7 @@ import { GlassCard } from '@/components/ui/glass-card';
 import { LiquidGlassNavPill } from '@/components/ui/liquid-glass-tab-bar';
 import { SunMoonThemeToggle } from '@/components/ui/sun-moon-theme-toggle';
 import { AsciiRenderMode } from '@/components/ui/ascii-dither-shader';
-import { CREATOR_CONFIG, RELEASE_CONFIG, ReleaseArtifact, detectClientPlatform } from '@/config/creator';
+import { CREATOR_CONFIG, RECENT_UPDATES, RELEASE_CONFIG, ReleaseArtifact, detectClientPlatform } from '@/config/creator';
 
 interface DownloadGuidePageProps {
   primaryColor: string;
@@ -133,15 +134,15 @@ const PLATFORM_GUIDES: Record<
   },
   macos: {
     label: 'macOS (Apple Silicon)',
-    badge: 'ScreenCaptureKit · osascript · Unsigned arm64 DMG',
+    badge: 'ScreenCaptureKit · osascript · Ad-hoc arm64 DMG',
     summary:
       'Electron + aurastaged desktop app for Apple Silicon (arm64) using ScreenCaptureKit system audio FFT, osascript (Apple Music & Spotify), afplay feedback, IP geolocation weather, and bundled YouTube browser sync.',
     artifactPath: `${RELEASE_CONFIG.macosDmg.filename} (${RELEASE_CONFIG.macosDmg.size})`,
     primaryDownload: RELEASE_CONFIG.macosDmg,
     requirements: [
       'macOS 13.0 (Ventura) or newer on Apple Silicon (arm64)',
-      'Unsigned DMG: first launch requires Gatekeeper approval or xattr -cr',
-      'Screen Recording permission required for ScreenCaptureKit audio capture (auto-update is Windows-only; Karaoke requires Linux PipeWire)',
+      'Ad-hoc signed DMG (no Apple Developer ID): first launch may require Gatekeeper approval or xattr -cr',
+      'Screen Recording permission required for ScreenCaptureKit audio capture (in-app updater checks macOS DMGs; auto-install is Windows-only; Karaoke requires Linux PipeWire)',
     ],
     steps: [
       {
@@ -209,6 +210,7 @@ const SHORTCUTS = [
 
 const DOWNLOAD_NAV_ITEMS = [
   { id: 'install-guide', label: 'Install Guide' },
+  { id: 'recent-updates', label: 'Recent Updates' },
   { id: 'repo-release', label: 'GitHub Repo' },
   { id: 'creator', label: 'About Creator' },
   { id: 'contact', label: 'Contact Me' },
@@ -225,6 +227,9 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
     const stepsListRef = useRef<HTMLDivElement | null>(null);
     const creatorLinksRef = useRef<HTMLDivElement | null>(null);
     const [platform, setPlatform] = useState<PlatformKey>(() => detectClientPlatform());
+    const [selectedReleaseVersion, setSelectedReleaseVersion] = useState<string>(
+      () => RECENT_UPDATES[0]?.version ?? RELEASE_CONFIG.version
+    );
     const [activeNavId, setActiveNavId] = useState<string>('install-guide');
     const scrollLockUntilRef = useRef<number>(0);
     const lenis = useLenis();
@@ -234,6 +239,8 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
     const [contactMessage, setContactMessage] = useState('');
 
     const guide = PLATFORM_GUIDES[platform];
+    const selectedUpdate =
+      RECENT_UPDATES.find((entry) => entry.version === selectedReleaseVersion) ?? RECENT_UPDATES[0];
 
     useEffect(() => {
       const root = pageRootRef.current;
@@ -894,6 +901,154 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          </section>
+
+          {/* Section: Recent Updates & Release Logs */}
+          <section id="recent-updates" className="mb-16 scroll-mt-24">
+            <div
+              data-reveal="header"
+              className="mb-6 flex flex-col justify-between gap-4 border-b border-zinc-950/10 pb-5 dark:border-white/10 md:flex-row md:items-end"
+            >
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
+                  Release Changelog · v{RELEASE_CONFIG.version} Latest
+                </p>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-white sm:text-3xl">
+                  Recent Updates
+                </h2>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Release versions"
+                className="flex flex-wrap gap-1 rounded-xl border border-zinc-950/15 bg-zinc-200/80 p-1 backdrop-blur-md dark:border-white/15 dark:bg-[#09090b]/70"
+              >
+                {RECENT_UPDATES.map((entry) => {
+                  const isActive = entry.version === selectedUpdate.version;
+                  return (
+                    <button
+                      key={entry.version}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setSelectedReleaseVersion(entry.version)}
+                      className={`relative rounded-lg px-3 py-1.5 font-mono text-xs transition-colors ${
+                        isActive
+                          ? 'bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950'
+                          : 'text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100'
+                      }`}
+                    >
+                      v{entry.version}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              {/* Left Version Summary Card */}
+              <div
+                data-reveal="left"
+                className="verse-card flex min-w-0 flex-col justify-between gap-5 rounded-2xl p-6 lg:col-span-4"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-zinc-950 dark:text-white">
+                      <History className="h-4 w-4 text-zinc-700 dark:text-zinc-300" />
+                      <span>v{selectedUpdate.version}</span>
+                    </div>
+                    <span
+                      className="rounded-full border border-zinc-950/15 bg-zinc-950/[0.05] px-2.5 py-0.5 font-mono text-[10px] font-medium text-zinc-800 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200"
+                      style={
+                        selectedUpdate.latest
+                          ? { borderColor: primaryColor, color: primaryColor }
+                          : undefined
+                      }
+                    >
+                      {selectedUpdate.latest ? 'Latest · ' : ''}
+                      {selectedUpdate.date}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-4 text-lg font-semibold text-zinc-950 dark:text-white">
+                    {selectedUpdate.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+                    {selectedUpdate.summary}
+                  </p>
+
+                  <div className="mt-5 flex flex-wrap gap-1.5">
+                    {selectedUpdate.platforms.map((plat) => (
+                      <span
+                        key={plat}
+                        className="verse-glass-inset rounded-lg px-2.5 py-1 font-mono text-[10px] text-zinc-800 dark:text-zinc-200"
+                      >
+                        {plat}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <a
+                    href={`${CREATOR_CONFIG.githubRepo}/releases/tag/v${selectedUpdate.version}`}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-3.5 py-2 font-mono text-[11px] font-semibold text-white transition-transform duration-150 hover:bg-zinc-800 active:translate-y-[1px] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                  >
+                    <span>Release v{selectedUpdate.version}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                  <a
+                    href={`${CREATOR_CONFIG.githubRepo}/blob/main/CHANGELOG.md`}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-950/15 bg-zinc-950/[0.05] px-3 py-2 font-mono text-[11px] text-zinc-800 transition hover:border-zinc-950/30 hover:text-zinc-950 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 dark:hover:border-white/30 dark:hover:text-white"
+                  >
+                    <span>Full Log</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+
+              {/* Right Structured Release Notes */}
+              <div
+                role="tabpanel"
+                aria-label={`Verse v${selectedUpdate.version} release notes`}
+                className="verse-card flex min-w-0 flex-col gap-4 rounded-2xl p-6 lg:col-span-8"
+              >
+                {selectedUpdate.sections.map((sec) => (
+                  <div key={`${selectedUpdate.version}-${sec.label}`}>
+                    <div className="mb-2.5 flex items-center gap-2">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{
+                          backgroundColor:
+                            sec.label === 'Added'
+                              ? '#10b981'
+                              : sec.label === 'Fixed'
+                                ? primaryColor
+                                : '#60a5fa',
+                        }}
+                      />
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-700 dark:text-zinc-300">
+                        {sec.label}
+                      </span>
+                    </div>
+                    <ul className="space-y-2">
+                      {sec.items.map((item) => (
+                        <li
+                          key={item}
+                          className="verse-glass-inset rounded-xl px-3.5 py-2.5 text-xs leading-relaxed text-zinc-800 dark:text-zinc-200"
+                        >
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
             </div>
           </section>

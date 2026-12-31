@@ -94,7 +94,7 @@ Download **`AuraStage-Setup-x64.exe`** (installer) or **`AuraStage-Portable-x64.
 
 ### macOS (Apple Silicon, Beta)
 
-Download **`Verse-<version>-mac-arm64.dmg`** (for example, `Verse-1.5.0-mac-arm64.dmg`) from the [latest release](https://github.com/entusedglue3125/AuraStage/releases/latest), open the `.dmg`, and drag **`Verse.app`** to `/Applications`.
+Download **`Verse-<version>-mac-arm64.dmg`** (for example, `Verse-1.5.1-mac-arm64.dmg`) from the [latest release](https://github.com/entusedglue3125/AuraStage/releases/latest), open the `.dmg`, and drag **`Verse.app`** to `/Applications`.
 
 Because the beta `.dmg` is currently unsigned, macOS Gatekeeper may block first launch. Clear the quarantine flag once after copying to `/Applications`:
 

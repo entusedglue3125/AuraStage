@@ -6,7 +6,7 @@
 
 **Interactive product showcase and download site for [Verse (AuraStage)](../README.md).**
 
-[![Version](https://img.shields.io/badge/version-1.5.0-111111?style=flat-square)](../CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.1-111111?style=flat-square)](../CHANGELOG.md)
 [![Stack](https://img.shields.io/badge/stack-React%2019%20%C2%B7%20Vite%206%20%C2%B7%20Tailwind-3b82f6?style=flat-square)](#tech-stack)
 [![Deploy](https://img.shields.io/badge/deploy-Vercel-000000?style=flat-square)](vercel.json)
 

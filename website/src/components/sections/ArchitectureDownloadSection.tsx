@@ -50,7 +50,7 @@ const INSTALL_SNIPPETS: Record<
   },
   macos: {
     title: 'macOS 13+ (Apple Silicon · arm64)',
-    subtitle: 'Unsigned Electron + aurastaged DMG using ScreenCaptureKit system audio FFT, osascript (Apple Music & Spotify), and YouTube browser sync. Karaoke audio routing requires Linux PipeWire; auto-update is Windows-only.',
+    subtitle: 'Ad-hoc signed Electron + aurastaged DMG using ScreenCaptureKit system audio FFT, osascript (Apple Music & Spotify), and YouTube browser sync. In-app updater checks for new macOS DMGs (auto-install is Windows-only; Karaoke requires Linux PipeWire).',
     artifact: `${RELEASE_CONFIG.macosDmg.filename} (${RELEASE_CONFIG.macosDmg.size})`,
     primaryDownload: RELEASE_CONFIG.macosDmg,
     commands: `# 1. Open ${RELEASE_CONFIG.macosDmg.filename} and drag Verse.app to /Applications\n# 2. First launch (unsigned DMG Gatekeeper clearance):\nxattr -cr /Applications/Verse.app\nopen /Applications/Verse.app`,

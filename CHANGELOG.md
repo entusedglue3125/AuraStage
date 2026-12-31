@@ -4,6 +4,20 @@ All notable changes to **AuraStage** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-31
+
+### Fixed
+- **macOS Overlay Z-Order & System Dialogs**: Lowered `lyricsWins` from `'screen-saver'` to `'floating'` on macOS so Screen Recording TCC alerts and system sheets are never obscured, and automatically suppressed desktop lyrics while Verse Studio is visible and focused.
+- **macOS StandBy Fullscreen Exit**: Deferred `hide()` to Electron's `leave-full-screen` event on macOS so exiting StandBy Mode no longer leaves a stuck fullscreen window over the desktop.
+- **Idle CPU & Memory Usage**: Removed global Chromium `disable-renderer-backgrounding` / `disable-background-timer-throttling` switches, deferred hidden `previewWin` loading under `--background`, paused Studio's demo `requestAnimationFrame`/shader loops when hidden, blurred, paused, or idle (25 s), paced active demo frames to ~30 fps, and throttled hidden status polls.
+- **macOS Bundle-ID Ad-Hoc Signing for TCC**: Added ad-hoc `codesign` binding `com.verse.aurastage`, `Info.plist`, and `build/entitlements.mac.plist` in `after-pack.js` for unsigned `.dmg` builds to avoid `tccd -67062` attribution failures.
+- **Native Menu Bar, Contrast & Security Polish**: Set `productName: "Verse"` and explicit `About Verse` / `Hide Verse` / `Quit Verse` macOS menu labels, added automatic dark-ink contrast (`#111111` / `#4B5563`) on the `Pure White` background across lyric modes, mapped `syncOffsetMs` → `sync_offset_ms` for `aurastaged`, validated weather lat/lon bounds locally before network requests, and tightened `motion_settings.json` permissions to `0600`.
+- **Rust macOS Reliability**: Fixed Rust 1.101 `clippy::chunks_exact_to_as_chunks` errors in `crates/aura-beat/src/macos_capture.rs` and wired deduplicated `DiaryService::record_play()` tracking in `aurastaged`.
+
+### Changed
+- **Website Recent Updates Log**: Added a dedicated **Recent Updates** tab inside the Install & Platform Guide (`/download`) showing versioned release notes matching the site's design system.
+- **In-App macOS Update Metadata**: `latest.json` now ships `macos_dmg` for `Verse-1.5.1-mac-arm64.dmg` so Verse's in-app updater detects new macOS `.dmg` releases directly.
+
 ## [1.5.0] - 2026-12-31
 
 ### Added
