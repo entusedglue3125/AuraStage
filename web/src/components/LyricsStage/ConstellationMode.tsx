@@ -9,6 +9,7 @@
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
+import { isLightCanvas } from '../../services/typography';
 import { lerp, strokeReveal, wordActivation } from '../../services/wordMotion';
 
 interface ConstellationModeProps {
@@ -106,7 +107,7 @@ function sparklePath(r: number): string {
 
 const UNIT_SPARKLE_PATH = sparklePath(14);
 
-const ConstellationGuides = React.memo<{ stars: StarPos[] }>(({ stars }) => (
+const ConstellationGuides = React.memo<{ stars: StarPos[]; lightBg: boolean }>(({ stars, lightBg }) => (
   <g>
     {stars.slice(0, -1).map((p, i) => {
       const q = stars[i + 1];
@@ -117,7 +118,7 @@ const ConstellationGuides = React.memo<{ stars: StarPos[] }>(({ stars }) => (
           y1={p.y}
           x2={q.x}
           y2={q.y}
-          stroke="rgba(255,255,255,0.22)"
+          stroke={lightBg ? 'rgba(17,17,17,0.2)' : 'rgba(255,255,255,0.22)'}
           strokeWidth="1"
           strokeDasharray="4 6"
         />
@@ -161,8 +162,10 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = React.memo(({
 
   const { wordProgress } = activeInfo;
   const { windowWords: words, localActiveIdx } = phrase;
+  const lightBg = isLightCanvas(palette);
   const accent = palette.accent || '#A594F9';
-  const secondary = palette.secondary || '#D4CBFF';
+  const secondary = palette.secondary || (lightBg ? '#4B5563' : '#D4CBFF');
+  const activeText = palette.text || (lightBg ? '#111111' : '#FFFFFF');
   const g = localActiveIdx + wordProgress;
 
   return (
@@ -179,7 +182,7 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = React.memo(({
             </radialGradient>
           </defs>
 
-          <ConstellationGuides stars={stars} />
+          <ConstellationGuides stars={stars} lightBg={lightBg} />
 
           {/* Constellation edges traced continuously, finishing as each next word starts */}
           {stars.slice(0, -1).map((p, i) => {
@@ -230,7 +233,7 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = React.memo(({
                 <path
                   d={UNIT_SPARKLE_PATH}
                   transform={`scale(${(r / 14).toFixed(4)})`}
-                  fill={a > 0.5 ? '#FFFFFF' : isPast ? accent : 'rgba(255,255,255,0.52)'}
+                  fill={a > 0.5 ? activeText : isPast ? accent : lightBg ? 'rgba(17,17,17,0.36)' : 'rgba(255,255,255,0.52)'}
                 />
               </g>
             );
@@ -257,8 +260,14 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = React.memo(({
                 fontSize: 'clamp(1.45rem, 2.7vw, 2.25rem)',
                 fontWeight: 800,
                 opacity,
-                color: a > 0.5 ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
-                textShadow: a > 0.5 ? `0 0 12px ${accent}66` : '0 2px 12px rgba(0,0,0,0.72)',
+                color: a > 0.5
+                  ? activeText
+                  : isPast
+                  ? lightBg ? secondary : '#E2E8F0'
+                  : lightBg ? 'rgba(17,17,17,0.58)' : 'rgba(255,255,255,0.68)',
+                textShadow: a > 0.5
+                  ? lightBg ? `0 0 10px ${accent}33` : `0 0 12px ${accent}66`
+                  : lightBg ? 'none' : '0 2px 12px rgba(0,0,0,0.72)',
                 whiteSpace: 'nowrap',
                 willChange: isNearActive ? 'transform, opacity' : 'auto',
               }}

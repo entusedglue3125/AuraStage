@@ -1,7 +1,7 @@
 /**
  * Typography Catalog, Color Override Resolution & Unified Chrome Helpers
  */
-import type { ColorPalette, LyricStyle } from '../types/aurastage';
+import type { BackgroundMode, ColorPalette, LyricStyle } from '../types/aurastage';
 
 export type FontFamilyId =
   | 'sf_sans'
@@ -116,10 +116,15 @@ export function computeScrubTargetSeconds(
 export interface KineticColorResolutionInput {
   style: LyricStyle;
   palette: ColorPalette;
+  background?: BackgroundMode | string;
   matchAlbumCover?: boolean;
   lyricColor?: string;
   highlightColor?: string;
   secondaryColor?: string;
+}
+
+export function isLightCanvas(palette: Pick<ColorPalette, 'background'>): boolean {
+  return getHexLuminance(palette.background || '#000000') > 0.75;
 }
 
 export function resolveKineticColors(input: KineticColorResolutionInput): ColorPalette {
@@ -129,16 +134,28 @@ export function resolveKineticColors(input: KineticColorResolutionInput): ColorP
   }
 
   const useAlbum = input.matchAlbumCover !== false;
-  if (useAlbum) {
-    return { ...input.palette };
+  const resolved: ColorPalette = useAlbum
+    ? { ...input.palette }
+    : {
+        ...input.palette,
+        text: input.lyricColor || input.palette.text || '#FFFFFF',
+        accent: input.highlightColor || input.palette.accent || '#FF5500',
+        secondary: input.secondaryColor || input.palette.secondary || '#B8C4D4',
+      };
+
+  // Pure White background: auto-switch light/white lyric ink to crisp dark ink
+  // while preserving explicit dark custom colors and vibrant non-white accents.
+  if (input.background === 'white') {
+    return {
+      ...resolved,
+      background: '#FFFFFF',
+      text: getHexLuminance(resolved.text) > 0.72 ? '#111111' : resolved.text,
+      secondary: getHexLuminance(resolved.secondary) > 0.55 ? '#4B5563' : resolved.secondary,
+      accent: getHexLuminance(resolved.accent) > 0.72 ? '#111111' : resolved.accent,
+    };
   }
 
-  return {
-    ...input.palette,
-    text: input.lyricColor || input.palette.text || '#FFFFFF',
-    accent: input.highlightColor || input.palette.accent || '#FF5500',
-    secondary: input.secondaryColor || input.palette.secondary || '#B8C4D4',
-  };
+  return resolved;
 }
 
 function linearizeSrgbChannel(channel: number): number {

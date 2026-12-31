@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import type { AudioSpectrum, ColorPalette, LyricLine, AuraStageMotionSettings } from '../../types/aurastage';
 import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
+import { isLightCanvas } from '../../services/typography';
 
 interface BigWordsModeProps {
   lines: LyricLine[];
@@ -75,9 +76,14 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = React.memo(({
     };
   }, [lines, visualTimeMs]);
 
+  const lightBg = isLightCanvas(palette);
+
   if (!activeInfo) {
     return (
-      <div className="flex items-center justify-center h-full text-white/40 text-2xl font-light transition-opacity duration-500">
+      <div
+        className="flex items-center justify-center h-full text-2xl font-light transition-opacity duration-500"
+        style={{ color: lightBg ? 'rgba(17,17,17,0.4)' : 'rgba(255,255,255,0.4)' }}
+      >
         <span>♪</span>
       </div>
     );
@@ -103,17 +109,25 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = React.memo(({
           style={{
             fontSize: 'clamp(3rem, 8vw, 7rem)',
             color: `${palette.accent}cc`,
-            textShadow: '0 2px 14px rgba(0,0,0,0.55)',
+            textShadow: lightBg ? '0 2px 10px rgba(0,0,0,0.12)' : '0 2px 14px rgba(0,0,0,0.55)',
           }}
         >
           ♪
         </div>
         {nextText && (
-          <div className="mt-10 text-center max-w-2xl px-6 opacity-40 transition-opacity duration-500">
-            <span className="text-xs uppercase tracking-[0.3em] block mb-3 text-white/50 font-light">
+          <div className="mt-10 text-center max-w-2xl px-6 transition-opacity duration-500">
+            <span
+              className="text-xs uppercase tracking-[0.3em] block mb-3 font-light"
+              style={{ color: lightBg ? 'rgba(17,17,17,0.5)' : 'rgba(255,255,255,0.5)' }}
+            >
               Coming up
             </span>
-            <p className="text-xl font-medium text-white/60 italic tracking-wide">{nextText}</p>
+            <p
+              className="text-xl font-medium italic tracking-wide"
+              style={{ color: lightBg ? 'rgba(17,17,17,0.68)' : 'rgba(255,255,255,0.6)' }}
+            >
+              {nextText}
+            </p>
           </div>
         )}
       </div>
@@ -140,15 +154,25 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = React.memo(({
           style={{
             fontSize: 'clamp(3.5rem, 9vw, 8rem)',
             color: palette.accent,
-            textShadow: '0 2px 14px rgba(0,0,0,0.55)',
+            textShadow: lightBg ? '0 2px 10px rgba(0,0,0,0.12)' : '0 2px 14px rgba(0,0,0,0.55)',
           }}
         >
           ♪
         </div>
         {nextText && (
           <div className="absolute bottom-16 text-center max-w-3xl px-6 transition-opacity duration-500">
-            <p className="text-xs font-light text-white/30 tracking-[0.3em] uppercase mb-2">Next</p>
-            <p className="text-xl font-medium text-white/50 tracking-wide">{nextText}</p>
+            <p
+              className="text-xs font-light tracking-[0.3em] uppercase mb-2"
+              style={{ color: lightBg ? 'rgba(17,17,17,0.45)' : 'rgba(255,255,255,0.3)' }}
+            >
+              Next
+            </p>
+            <p
+              className="text-xl font-medium tracking-wide"
+              style={{ color: lightBg ? 'rgba(17,17,17,0.68)' : 'rgba(255,255,255,0.5)' }}
+            >
+              {nextText}
+            </p>
           </div>
         )}
       </div>
@@ -223,7 +247,7 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = React.memo(({
             color: palette.text,
             transform: `scale(${beatScale.toFixed(4)}) translateZ(0)`,
             willChange: 'transform',
-            textShadow: '0 2px 14px rgba(0,0,0,0.55)',
+            textShadow: lightBg ? '0 2px 10px rgba(0,0,0,0.12)' : '0 2px 14px rgba(0,0,0,0.55)',
             transition: 'color 180ms ease',
           }}
         >
@@ -260,10 +284,10 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = React.memo(({
                   color: isCurrent
                     ? palette.accent
                     : isPast
-                    ? 'rgba(255,255,255,0.22)'
-                    : 'rgba(255,255,255,0.45)',
+                    ? lightBg ? 'rgba(17,17,17,0.34)' : 'rgba(255,255,255,0.22)'
+                    : lightBg ? 'rgba(17,17,17,0.62)' : 'rgba(255,255,255,0.45)',
                   transition: 'color 140ms ease',
-                  textShadow: isCurrent ? `0 0 14px ${palette.accent}bb` : 'none',
+                  textShadow: isCurrent ? (lightBg ? `0 0 10px ${palette.accent}55` : `0 0 14px ${palette.accent}bb`) : 'none',
                 }}
               >
                 {w.text}

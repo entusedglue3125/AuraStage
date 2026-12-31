@@ -413,6 +413,7 @@ export const App: React.FC = () => {
     if (!shouldPollKaraoke) return;
     let alive = true;
     const poll = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void notchApi.getKaraokeStatus().then(st => {
         if (!alive || !st) return;
         if (!isSameKaraokeStatus(karaokeStatusRef.current, st)) {
@@ -520,6 +521,7 @@ export const App: React.FC = () => {
     if (!shouldPollKaraoke) return;
     let alive = true;
     const poll = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void ipcService.getBrowserStatus().then(st => {
         if (!alive || !st) return;
         if (!isSameBrowserLinkStatus(browserStatusRef.current, st)) {
@@ -983,6 +985,7 @@ export const App: React.FC = () => {
             onSeek={handleSeek}
             fitToContainer={true}
             bottomSafeAreaPx={macLyricsBottomInsetPx}
+            surfaceBackground={settings.stageModeEnabled ? settings.background : undefined}
           />
         </LyricsDragShell>
       </main>
@@ -1185,6 +1188,7 @@ export const App: React.FC = () => {
             palette={palette}
             spectrum={spectrum}
             onSeek={handleSeek}
+            surfaceBackground={settings.background}
           />
 
           {/* 4. UNIFIED NOW PLAYING CHROME (Single Cohesive Widget) */}

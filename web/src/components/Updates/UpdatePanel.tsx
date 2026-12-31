@@ -50,7 +50,7 @@ export const UpdatePanel: React.FC<UpdatePanelProps> = ({
   accentColor = '#FF5500',
 }) => {
   const status = updateState?.status ?? 'idle';
-  const currentVer = updateState?.currentVersion ?? '1.5.0';
+  const currentVer = updateState?.currentVersion ?? '1.5.1';
   const latestVer = updateState?.latestVersion;
   const installLabel = updateState?.installMode
     ? INSTALL_MODE_LABELS[updateState.installMode] || updateState.installMode

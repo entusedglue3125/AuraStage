@@ -21,6 +21,14 @@ export interface AnimationActivityInput {
   isPreview: boolean;
 }
 
+export interface PreviewDemoLoopInput {
+  usingDemo: boolean;
+  demoPaused: boolean;
+  documentHidden: boolean;
+  windowFocused: boolean;
+  idleExpired: boolean;
+}
+
 export function resolveCanvasMode(search: string): CanvasViewMode {
   const params = new URLSearchParams(search || '');
   const raw = params.get('view');
@@ -120,4 +128,19 @@ export function shouldTickAnimation(input: AnimationActivityInput): boolean {
     return true;
   }
   return Boolean(input.playing);
+}
+
+/**
+ * Determines whether Verse Studio's built-in looping demo clock should tick.
+ * Halts immediately when hidden, minimized, unfocused, paused, or idle-expired
+ * so background/idle Studio renderers drop to ~0% CPU and flat memory.
+ */
+export function shouldRunPreviewDemoLoop(input: PreviewDemoLoopInput): boolean {
+  if (!input.usingDemo || input.demoPaused || input.documentHidden) {
+    return false;
+  }
+  if (!input.windowFocused || input.idleExpired) {
+    return false;
+  }
+  return true;
 }

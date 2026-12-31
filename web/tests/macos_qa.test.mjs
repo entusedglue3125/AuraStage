@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { shouldRunPreviewDemoLoop } from '../src/services/overlayMode.ts';
 import {
   computeMacDockBottomInsetPx,
   detectHostPlatform,
@@ -15,6 +16,7 @@ import {
   shouldIgnoreSingleKeyShortcut,
 } from '../src/services/platform.ts';
 import { computeDiagnosticChecklist } from '../src/services/syncDiagnostics.ts';
+import { isLightCanvas, resolveKineticColors } from '../src/services/typography.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC_ROOT = path.resolve(__dirname, '../src');
@@ -185,4 +187,147 @@ test('PreviewWindow, ControlBar, LiquidGlassSurface, App, and ipc enforce macOS 
   const css = readSrc('index.css');
   assert.ok(css.includes(':focus-visible'), 'index.css must define keyboard focus-visible rings');
   assert.ok(css.includes('.animate-modal-enter'), 'index.css reduced-motion query must disable modal/lyric animations');
+});
+
+test('resolveKineticColors auto-switches light/white lyric ink to dark ink on Pure White background', () => {
+  const darkPalette = {
+    dominant: '#7B2CBF',
+    accent: '#FF5500',
+    secondary: '#E2E8F0',
+    background: '#07060A',
+    text: '#FFFFFF',
+  };
+
+  // Pure White background flips #FFFFFF -> #111111 and light secondary -> #4B5563 while preserving accent
+  const onWhite = resolveKineticColors({
+    style: 'big_words',
+    palette: darkPalette,
+    background: 'white',
+    matchAlbumCover: true,
+  });
+  assert.equal(onWhite.background, '#FFFFFF');
+  assert.equal(onWhite.text, '#111111');
+  assert.equal(onWhite.secondary, '#4B5563');
+  assert.equal(onWhite.accent, '#FF5500');
+  assert.equal(isLightCanvas(onWhite), true);
+
+  // Explicit custom dark lyric color is preserved on Pure White background
+  const customDarkOnWhite = resolveKineticColors({
+    style: 'lines',
+    palette: darkPalette,
+    background: 'white',
+    matchAlbumCover: false,
+    lyricColor: '#1E3A8A',
+    highlightColor: '#DC2626',
+    secondaryColor: '#374151',
+  });
+  assert.equal(customDarkOnWhite.text, '#1E3A8A');
+  assert.equal(customDarkOnWhite.accent, '#DC2626');
+  assert.equal(customDarkOnWhite.secondary, '#374151');
+
+  // Monochrome white accent also flips to dark ink on Pure White background
+  const monoWhiteOnWhite = resolveKineticColors({
+    style: 'big_words',
+    palette: { ...darkPalette, accent: '#FFFFFF' },
+    background: 'white',
+  });
+  assert.equal(monoWhiteOnWhite.accent, '#111111');
+
+  // Dark backgrounds keep #FFFFFF lyric ink untouched
+  const onAura = resolveKineticColors({
+    style: 'big_words',
+    palette: darkPalette,
+    background: 'aura',
+  });
+  assert.equal(onAura.text, '#FFFFFF');
+  assert.equal(isLightCanvas(onAura), false);
+
+  // Bubble/Messages style keeps its native blue/charcoal pill palette
+  const bubbleOnWhite = resolveKineticColors({
+    style: 'bubble',
+    palette: darkPalette,
+    background: 'white',
+  });
+  assert.equal(bubbleOnWhite.accent, '#0A84FF');
+  assert.equal(bubbleOnWhite.text, '#FFFFFF');
+});
+
+test('shouldRunPreviewDemoLoop halts Studio demo rAF when hidden, blurred, paused, or idle-expired', () => {
+  // Active auditioning when focused, visible, not paused, not idle-expired
+  assert.equal(
+    shouldRunPreviewDemoLoop({
+      usingDemo: true,
+      demoPaused: false,
+      documentHidden: false,
+      windowFocused: true,
+      idleExpired: false,
+    }),
+    true,
+  );
+
+  // Hidden (--background / minimized / Cmd+W) must halt immediately
+  assert.equal(
+    shouldRunPreviewDemoLoop({
+      usingDemo: true,
+      demoPaused: false,
+      documentHidden: true,
+      windowFocused: true,
+      idleExpired: false,
+    }),
+    false,
+  );
+
+  // Unfocused / blurred must halt
+  assert.equal(
+    shouldRunPreviewDemoLoop({
+      usingDemo: true,
+      demoPaused: false,
+      documentHidden: false,
+      windowFocused: false,
+      idleExpired: false,
+    }),
+    false,
+  );
+
+  // Idle timeout expired must halt so idle soak drops to ~0% CPU
+  assert.equal(
+    shouldRunPreviewDemoLoop({
+      usingDemo: true,
+      demoPaused: false,
+      documentHidden: false,
+      windowFocused: true,
+      idleExpired: true,
+    }),
+    false,
+  );
+
+  // Explicitly paused or live playback active must halt demo clock
+  assert.equal(
+    shouldRunPreviewDemoLoop({
+      usingDemo: true,
+      demoPaused: true,
+      documentHidden: false,
+      windowFocused: true,
+      idleExpired: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldRunPreviewDemoLoop({
+      usingDemo: false,
+      demoPaused: false,
+      documentHidden: false,
+      windowFocused: true,
+      idleExpired: false,
+    }),
+    false,
+  );
+
+  // Verify PreviewWindow wires shouldRunPreviewDemoLoop, visibilitychange, focus/blur, and 30fps pacing
+  const preview = readSrc('components/Preview/PreviewWindow.tsx');
+  assert.ok(preview.includes('shouldRunPreviewDemoLoop('), 'PreviewWindow must gate demo rAF via shouldRunPreviewDemoLoop');
+  assert.ok(preview.includes('DEMO_FRAME_INTERVAL_MS'), 'PreviewWindow demo loop must be paced');
+  assert.ok(preview.includes("addEventListener('visibilitychange'"), 'PreviewWindow must listen to visibilitychange');
+  assert.ok(preview.includes('active={previewActive}'), 'PreviewWindow must pass previewActive to AuraShader and BeatGlowRim');
+  assert.ok(preview.includes('surfaceBackground={localSettings.background}'), 'PreviewWindow must pass surfaceBackground to LyricsStage');
 });

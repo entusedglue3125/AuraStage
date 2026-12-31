@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { AudioSpectrum, ColorPalette, LyricLine, AuraStageMotionSettings, TrackState } from '../../types/aurastage';
+import type { AudioSpectrum, BackgroundMode, ColorPalette, LyricLine, AuraStageMotionSettings, TrackState } from '../../types/aurastage';
 import { clampTextScalePct, resolveFontStack, resolveKineticColors } from '../../services/typography';
 import { BigWordsMode } from './BigWordsMode';
 import { LensMode } from './LensMode';
@@ -24,6 +24,7 @@ interface LyricsStageProps {
   onSeek?: (seconds: number) => void;
   fitToContainer?: boolean;
   bottomSafeAreaPx?: number;
+  surfaceBackground?: BackgroundMode;
 }
 
 export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
@@ -36,6 +37,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
   onSeek,
   fitToContainer = false,
   bottomSafeAreaPx = 0,
+  surfaceBackground,
 }) => {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
@@ -62,6 +64,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
       resolveKineticColors({
         style: settings.style,
         palette,
+        background: surfaceBackground,
         matchAlbumCover: settings.matchAlbumCover,
         lyricColor: settings.lyricColor,
         highlightColor: settings.highlightColor,
@@ -69,6 +72,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
       }),
     [
       settings.style,
+      surfaceBackground,
       palette,
       settings.matchAlbumCover,
       settings.lyricColor,

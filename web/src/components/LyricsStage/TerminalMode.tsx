@@ -8,6 +8,7 @@
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine, TrackState } from '../../types/aurastage';
 import { resolveActiveLine } from '../../services/lyricMatch';
+import { isLightCanvas } from '../../services/typography';
 
 interface TerminalModeProps {
   lines: LyricLine[];
@@ -35,13 +36,18 @@ export const TerminalMode: React.FC<TerminalModeProps> = React.memo(({
     [cleanWords, cleanActiveIdx],
   );
 
-  const secondary = palette.secondary || '#7DD3FC';
+  const lightBg = isLightCanvas(palette);
+  const secondary = palette.secondary || (lightBg ? '#4B5563' : '#7DD3FC');
   const accent = palette.accent || '#FF6B2B';
+  const primaryText = palette.text || (lightBg ? '#111111' : '#F1F5F9');
 
   if (!activeInfo) {
     return (
       <div className="w-full h-full flex items-center justify-center px-10 font-mono select-none pointer-events-none">
-        <div className="text-2xl text-white/50">
+        <div
+          className="text-2xl"
+          style={{ color: lightBg ? 'rgba(17,17,17,0.55)' : 'rgba(255,255,255,0.5)' }}
+        >
           <span style={{ color: secondary }}>await</span> stream.<span style={{ color: accent }}>lyrics</span>()
           <span className="inline-block w-[0.45em] h-[1em] align-middle ml-2" style={{ backgroundColor: '#FF3B30' }} />
         </div>
@@ -64,13 +70,24 @@ export const TerminalMode: React.FC<TerminalModeProps> = React.memo(({
     >
       <div className="w-full max-w-4xl flex flex-col space-y-5">
         {/* Subtle clean comment header matching Verci Codestyle */}
-        <div className="text-xs sm:text-sm tracking-wide text-white/45">
+        <div
+          className="text-xs sm:text-sm tracking-wide"
+          style={{ color: lightBg ? 'rgba(17,17,17,0.55)' : 'rgba(255,255,255,0.45)' }}
+        >
           // {track.artist || 'Artist'} — {track.title || 'Track'}
         </div>
 
         {prevLine && (
-          <div className="text-base sm:text-lg text-white/40 truncate">
-            <span className="text-white/25 mr-2">{lineIdx}</span>
+          <div
+            className="text-base sm:text-lg truncate"
+            style={{ color: lightBg ? 'rgba(17,17,17,0.45)' : 'rgba(255,255,255,0.4)' }}
+          >
+            <span
+              className="mr-2"
+              style={{ color: lightBg ? 'rgba(17,17,17,0.3)' : 'rgba(255,255,255,0.25)' }}
+            >
+              {lineIdx}
+            </span>
             {prevLine.text}
           </div>
         )}
@@ -89,8 +106,8 @@ export const TerminalMode: React.FC<TerminalModeProps> = React.memo(({
               key={idx}
               className="inline-block mr-[0.32em]"
               style={{
-                color: '#F1F5F9',
-                textShadow: '0 2px 18px rgba(0,0,0,0.65)',
+                color: primaryText,
+                textShadow: lightBg ? 'none' : '0 2px 18px rgba(0,0,0,0.65)',
               }}
             >
               {w.text}
@@ -101,7 +118,7 @@ export const TerminalMode: React.FC<TerminalModeProps> = React.memo(({
             className="inline-block mr-[0.12em]"
             style={{
               color: accent,
-              textShadow: `0 0 24px ${accent}66`,
+              textShadow: lightBg ? 'none' : `0 0 24px ${accent}66`,
             }}
           >
             {typedActivePrefix}

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
+import { isLightCanvas } from '../../services/typography';
 
 interface StarsModeProps {
   lines: LyricLine[];
@@ -106,7 +107,7 @@ export const StarsMode: React.FC<StarsModeProps> = React.memo(({
           const radius = Math.max(0.8, s.size * k);
 
           ctx.globalAlpha = alpha * 0.8;
-          ctx.fillStyle = '#FFFFFF';
+          ctx.fillStyle = isLightCanvas(curPalette) ? '#4B5563' : '#FFFFFF';
           if (radius < 1.8) {
             ctx.fillRect(px - radius, py - radius, radius * 2, radius * 2);
           } else {
@@ -192,6 +193,7 @@ export const StarsMode: React.FC<StarsModeProps> = React.memo(({
   }, [lines, visualTimeMs]);
 
   if (!activeInfo) return null;
+  const lightBg = isLightCanvas(palette);
   const { line, activeWordIdx } = activeInfo;
   const activeWord = line.words[activeWordIdx] || line.words[0];
 
@@ -206,7 +208,7 @@ export const StarsMode: React.FC<StarsModeProps> = React.memo(({
           style={{
             fontSize: 'clamp(4rem, 11vw, 10rem)',
             color: palette.text,
-            textShadow: `0 0 14px ${palette.accent}aa`,
+            textShadow: lightBg ? `0 0 10px ${palette.accent}44` : `0 0 14px ${palette.accent}aa`,
             transform: `scale(${(1.0 + Math.round(spectrum.bass * 8) * 0.01).toFixed(2)}) translateZ(0)`,
             willChange: 'transform',
           }}
@@ -224,9 +226,13 @@ export const StarsMode: React.FC<StarsModeProps> = React.memo(({
                 key={idx}
                 className="text-2xl font-light tracking-wider"
                 style={{
-                  color: isCurrent ? palette.accent : isPast ? 'rgba(255,255,255,0.62)' : 'rgba(255,255,255,0.4)',
+                  color: isCurrent
+                    ? palette.accent
+                    : isPast
+                    ? lightBg ? 'rgba(17,17,17,0.68)' : 'rgba(255,255,255,0.62)'
+                    : lightBg ? 'rgba(17,17,17,0.45)' : 'rgba(255,255,255,0.4)',
                   transform: `scale(${isCurrent ? 1.14 : 1}) translateZ(0)`,
-                  textShadow: isCurrent ? `0 0 12px ${palette.accent}` : 'none',
+                  textShadow: isCurrent ? (lightBg ? `0 0 10px ${palette.accent}44` : `0 0 12px ${palette.accent}`) : 'none',
                   transition: 'transform 90ms ease-out, color 70ms linear',
                   willChange: isCurrent ? 'transform' : 'auto',
                 }}

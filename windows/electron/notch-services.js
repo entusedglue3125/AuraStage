@@ -1565,6 +1565,16 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
 
   async getEnhancedWeather(lat, lon, city = '', unit = 'c') {
     const useF = String(unit || 'c').toLowerCase() === 'f';
+    const hasCoords = lat !== null && lat !== undefined && lon !== null && lon !== undefined;
+    if (hasCoords) {
+      const nLat = Number(lat);
+      const nLon = Number(lon);
+      if (!Number.isFinite(nLat) || !Number.isFinite(nLon) || nLat < -90 || nLat > 90 || nLon < -180 || nLon > 180) {
+        return { error: 'Invalid coordinates (lat must be -90..90, lon -180..180)', unit: useF ? 'f' : 'c' };
+      }
+      lat = nLat;
+      lon = nLon;
+    }
     const key = `${lat}:${lon}:${city}:${useF ? 'f' : 'c'}`;
     const hit = this.weatherCache.get(key);
     if (hit && Date.now() - hit.ts < 600000) return hit.data;
@@ -1576,8 +1586,19 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
         const gr = await fetch('https://ipwho.is/', { signal: AbortSignal.timeout(5000) });
         if (gr.ok) {
           const g = await gr.json();
-          if (g.latitude != null && g.longitude != null) {
-            rLat = g.latitude; rLon = g.longitude;
+          const gLat = Number(g.latitude);
+          const gLon = Number(g.longitude);
+          if (
+            g.latitude != null &&
+            g.longitude != null &&
+            Number.isFinite(gLat) &&
+            Number.isFinite(gLon) &&
+            gLat >= -90 &&
+            gLat <= 90 &&
+            gLon >= -180 &&
+            gLon <= 180
+          ) {
+            rLat = gLat; rLon = gLon;
             if (!rCity) rCity = g.city || '';
           }
         }

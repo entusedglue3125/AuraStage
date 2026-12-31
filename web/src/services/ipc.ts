@@ -124,7 +124,12 @@ class AuraStageIPCService {
   private stageBgMode = 'aura';
   private needsSpectrum = true;
 
-  private readonly onVisibilityChange = () => this.syncLoopActivity();
+  private readonly onVisibilityChange = () => {
+    this.syncLoopActivity();
+    if (typeof document !== 'undefined' && !document.hidden && this.isPreviewView && !this.destroyed) {
+      void this.pollLocalHttpBridge();
+    }
+  };
 
   constructor() {
     this.initBeatChannel();
@@ -162,7 +167,12 @@ class AuraStageIPCService {
       if (this.destroyed) return;
       await this.pollLocalHttpBridge();
       if (this.destroyed) return;
-      const nextDelay = this.currentTrack.playing ? 500 : 1000;
+      const hidden = typeof document !== 'undefined' && document.hidden;
+      const nextDelay = this.currentTrack.playing
+        ? 500
+        : hidden && this.isPreviewView
+        ? 5000
+        : 1000;
       this.scheduleNextPoll(nextDelay);
     }, delayMs);
   }

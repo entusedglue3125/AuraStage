@@ -9,6 +9,7 @@ import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurasta
 import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
 import { lerp, strokeReveal, travelFraction, wordActivation } from '../../services/wordMotion';
 import { computeBranchCameraOffset } from '../../services/viewportBounds';
+import { isLightCanvas } from '../../services/typography';
 
 interface BranchesModeProps {
   lines: LyricLine[];
@@ -162,9 +163,10 @@ export const BranchesMode: React.FC<BranchesModeProps> = React.memo(({
 
   const { wordProgress } = activeInfo;
   const { windowWords: words, localActiveIdx } = phrase;
+  const lightBg = isLightCanvas(palette);
   const n = Math.max(1, words.length);
   const branchAccent = palette.accent || '#74C883';
-  const branchSub = palette.secondary || '#9BE5A8';
+  const branchSub = palette.secondary || (lightBg ? '#4B5563' : '#9BE5A8');
 
   // Continuous timeline position: node i is reached exactly when word i starts
   const g = localActiveIdx + wordProgress;
@@ -203,7 +205,7 @@ export const BranchesMode: React.FC<BranchesModeProps> = React.memo(({
           </defs>
 
           {/* Subtle guide stem */}
-          <path d={branchGeom.fullPath} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="1.8" strokeLinecap="round" />
+          <path d={branchGeom.fullPath} fill="none" stroke={lightBg ? 'rgba(17,17,17,0.18)' : 'rgba(255,255,255,0.16)'} strokeWidth="1.8" strokeLinecap="round" />
 
           {/* Soft glow under-stroke (lightweight, no per-frame SVG filter) */}
           <path
@@ -241,20 +243,20 @@ export const BranchesMode: React.FC<BranchesModeProps> = React.memo(({
                 <path
                   d={twigPath}
                   fill="none"
-                  stroke={a > 0.5 ? palette.text : reached ? branchSub : 'rgba(255,255,255,0.16)'}
+                  stroke={a > 0.5 ? palette.text : reached ? branchSub : lightBg ? 'rgba(17,17,17,0.18)' : 'rgba(255,255,255,0.16)'}
                   strokeWidth={lerp(1.6, 2.4, a)}
                   strokeLinecap="round"
                   pathLength={1}
                   strokeDasharray="1"
                   strokeDashoffset={1 - reveal}
                 />
-                <circle cx={pt.x} cy={pt.y} r={lerp(3, 4.5, a)} fill={reached ? branchAccent : 'rgba(255,255,255,0.28)'} />
+                <circle cx={pt.x} cy={pt.y} r={lerp(3, 4.5, a)} fill={reached ? branchAccent : lightBg ? 'rgba(17,17,17,0.3)' : 'rgba(255,255,255,0.28)'} />
                 {a > 0.02 && <circle cx={pt.tipX} cy={pt.tipY} r={26} fill="url(#branch-node-glow)" fillOpacity={a} />}
                 <circle
                   cx={pt.tipX}
                   cy={pt.tipY}
                   r={lerp(reached ? 4.8 : 3.2, 7.5, a)}
-                  fill={a > 0.5 ? palette.text : reached ? branchAccent : 'rgba(255,255,255,0.28)'}
+                  fill={a > 0.5 ? palette.text : reached ? branchAccent : lightBg ? 'rgba(17,17,17,0.3)' : 'rgba(255,255,255,0.28)'}
                   stroke={branchAccent}
                   strokeWidth={3 * a}
                 />
@@ -288,8 +290,10 @@ export const BranchesMode: React.FC<BranchesModeProps> = React.memo(({
                 fontSize: 'clamp(1.55rem, 2.8vw, 2.35rem)',
                 fontWeight: 800,
                 opacity,
-                color: a > 0.5 ? palette.text : isPast ? branchSub : 'rgba(255,255,255,0.68)',
-                textShadow: a > 0.5 ? `0 0 12px ${branchAccent}66` : '0 2px 10px rgba(0,0,0,0.72)',
+                color: a > 0.5 ? palette.text : isPast ? branchSub : lightBg ? 'rgba(17,17,17,0.58)' : 'rgba(255,255,255,0.68)',
+                textShadow: a > 0.5
+                  ? lightBg ? `0 0 10px ${branchAccent}33` : `0 0 12px ${branchAccent}66`
+                  : lightBg ? 'none' : '0 2px 10px rgba(0,0,0,0.72)',
                 whiteSpace: 'nowrap',
                 willChange: isNearActive ? 'transform, opacity' : 'auto',
               }}

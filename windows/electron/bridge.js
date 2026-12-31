@@ -552,12 +552,19 @@ function sniffImageMime(buf, filePath) {
   return 'image/jpeg';
 }
 
-function atomicWriteJson(filePath, obj) {
+function atomicWriteJson(filePath, obj, mode = null) {
   try {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     const tmp = `${filePath}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), 'utf8');
+    const opts = process.platform !== 'win32' && mode !== null ? { encoding: 'utf8', mode } : 'utf8';
+    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), opts);
+    if (process.platform !== 'win32' && mode !== null) {
+      fs.chmodSync(tmp, mode);
+    }
     fs.renameSync(tmp, filePath);
+    if (process.platform !== 'win32' && mode !== null) {
+      fs.chmodSync(filePath, mode);
+    }
   } catch {
     // ignore disk errors cleanly
   }
@@ -617,6 +624,18 @@ class BridgeServer {
     });
 
     this._writeBridgeToken();
+    this._tightenSettingsPerms();
+  }
+
+  _tightenSettingsPerms() {
+    if (process.platform === 'win32') return;
+    try {
+      if (fs.existsSync(this.settingsFile)) {
+        fs.chmodSync(this.settingsFile, 0o600);
+      }
+    } catch {
+      // ignore
+    }
   }
 
   _writeBridgeToken() {
@@ -704,7 +723,7 @@ class BridgeServer {
     const merged = { ...this.loadMotionSettings(), ...(patch || {}) };
     const normalized = normalizeMotionSettings(merged);
     this.cachedSettings = normalized;
-    atomicWriteJson(this.settingsFile, normalized);
+    atomicWriteJson(this.settingsFile, normalized, 0o600);
 
     const ipcSettings = {
       island_shape: normalized.islandShape,
@@ -718,6 +737,8 @@ class BridgeServer {
       keep_screen_awake: normalized.keepScreenAwake,
       monitor_selection: normalized.monitorSelection,
       enabled_monitors: normalized.enabledMonitors,
+      sync_offset_ms: normalized.syncOffsetMs,
+      sync_offset_track_key: normalized.syncOffsetTrackKey,
       youtube_sync_mode: normalized.youtubeSyncMode,
       youtube_caption_lang: normalized.youtubeCaptionLang,
       ...normalized,

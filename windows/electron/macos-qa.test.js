@@ -18,6 +18,11 @@ const {
   detectInstallMode,
   parseReleasePayload,
 } = require('./updater');
+const {
+  buildAdhocCodesignArgs,
+  ensureAdhocSignedMacBundle,
+  isAlreadyDeveloperSigned,
+} = require('./after-pack');
 
 function httpGet(url) {
   return new Promise((resolve, reject) => {
@@ -266,4 +271,263 @@ test('macOS packaging assets: verse.icns header, electron-builder.yml, entitleme
   const plist = fs.readFileSync(path.resolve(__dirname, '..', '..', 'build', 'entitlements.mac.plist'), 'utf8');
   assert.match(plist, /com\.apple\.security\.automation\.apple-events/);
   assert.match(plist, /com\.apple\.security\.cs\.allow-jit/);
+});
+
+test('BridgeServer saves motion_settings.json with 0600 perms and maps syncOffsetMs -> sync_offset_ms', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verse-settings-qa-'));
+  try {
+    const settingsPath = path.join(tmp, 'motion_settings.json');
+    fs.writeFileSync(settingsPath, '{}', 'utf8');
+    if (process.platform !== 'win32') {
+      fs.chmodSync(settingsPath, 0o644);
+    }
+
+    const savedToIpc = [];
+    const fakeIpc = {
+      saveSettings: async payload => {
+        savedToIpc.push(payload);
+        return true;
+      },
+    };
+    const server = new BridgeServer({
+      port: 0,
+      allowFallback: false,
+      distDir: tmp,
+      configDir: tmp,
+      ipc: fakeIpc,
+      enableClipboardPoller: false,
+    });
+
+    // Startup tightens pre-existing motion_settings.json to 0600
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(settingsPath).mode & 0o777, 0o600);
+    }
+
+    server.saveMotionSettings({
+      syncOffsetMs: 125,
+      syncOffsetTrackKey: 'artist::title',
+    });
+
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(settingsPath).mode & 0o777, 0o600);
+    }
+    assert.equal(savedToIpc.length, 1);
+    assert.equal(savedToIpc[0].sync_offset_ms, 125);
+    assert.equal(savedToIpc[0].sync_offset_track_key, 'artist::title');
+    assert.equal(savedToIpc[0].syncOffsetMs, 125);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('NotchServices getEnhancedWeather rejects NaN and out-of-bounds coordinates locally without fetch', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verse-weather-bounds-'));
+  const origFetch = global.fetch;
+  let fetchCalls = 0;
+  global.fetch = async () => {
+    fetchCalls += 1;
+    throw new Error('fetch must not be called for invalid coordinates');
+  };
+  try {
+    const svc = new NotchServices(tmp, { enableClipboardPoller: false });
+    for (const [lat, lon] of [
+      [Number.NaN, 0],
+      [0, Number.NaN],
+      [Number.POSITIVE_INFINITY, 10],
+      [999, 0],
+      [-999, 0],
+      [10, 999],
+      [10, -999],
+      ['not-a-number', 10],
+    ]) {
+      const res = await svc.getEnhancedWeather(lat, lon, 'Bad', 'c');
+      assert.ok(res && typeof res.error === 'string' && res.error.includes('Invalid coordinates'), `Expected error for (${lat}, ${lon})`);
+    }
+    assert.equal(fetchCalls, 0);
+    svc.destroy();
+  } finally {
+    global.fetch = origFetch;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('after-pack.js ad-hoc codesign binds com.verse.aurastage + entitlements and skips developer-signed bundles', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verse-afterpack-'));
+  const appPath = path.join(tmp, 'Verse.app');
+  fs.mkdirSync(appPath, { recursive: true });
+  const entPath = path.resolve(__dirname, '..', '..', 'build', 'entitlements.mac.plist');
+  try {
+    const args = buildAdhocCodesignArgs({ appPath, bundleId: 'com.verse.aurastage', entitlementsPath: entPath });
+    assert.deepEqual(args, [
+      '--force',
+      '--deep',
+      '--sign',
+      '-',
+      '--identifier',
+      'com.verse.aurastage',
+      '--entitlements',
+      entPath,
+      appPath,
+    ]);
+
+    // Non-darwin host skips cleanly
+    const nonMac = ensureAdhocSignedMacBundle({ appPath, entitlementsPath: entPath, platform: 'linux' });
+    assert.deepEqual(nonMac, { signed: false, reason: 'non-darwin-host' });
+
+    // Already Developer-ID signed bundle is left untouched
+    assert.equal(
+      isAlreadyDeveloperSigned(appPath, () => ({
+        status: 0,
+        stdout: '',
+        stderr: 'Executable=...\nAuthority=Developer ID Application: Verse (TEAM123)\n',
+      })),
+      true,
+    );
+    const devCalls = [];
+    const devRes = ensureAdhocSignedMacBundle({
+      appPath,
+      entitlementsPath: entPath,
+      platform: 'darwin',
+      spawnSyncFn: (cmd, cmdArgs) => {
+        devCalls.push([cmd, cmdArgs]);
+        return { status: 0, stdout: '', stderr: 'Authority=Developer ID Application: Verse\n' };
+      },
+    });
+    assert.equal(devRes.signed, false);
+    assert.equal(devRes.reason, 'already-developer-signed');
+    assert.equal(devCalls.length, 1);
+
+    // Unsigned / adhoc Electron bundle gets signed with bundle ID + entitlements
+    const signCalls = [];
+    const signedRes = ensureAdhocSignedMacBundle({
+      appPath,
+      entitlementsPath: entPath,
+      platform: 'darwin',
+      spawnSyncFn: (cmd, cmdArgs) => {
+        signCalls.push([cmd, cmdArgs]);
+        if (cmdArgs[0] === '-dv') {
+          return { status: 0, stdout: '', stderr: 'Identifier=Electron\nSignature=adhoc\n' };
+        }
+        return { status: 0, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(signedRes.signed, true);
+    assert.equal(signCalls.length, 2);
+    assert.deepEqual(signCalls[1], ['codesign', args]);
+
+    // Missing codesign binary fails gracefully
+    const noBin = ensureAdhocSignedMacBundle({
+      appPath,
+      entitlementsPath: entPath,
+      platform: 'darwin',
+      logger: { warn: () => {} },
+      spawnSyncFn: () => ({ error: Object.assign(new Error('ENOENT'), { code: 'ENOENT' }) }),
+    });
+    assert.equal(noBin.signed, false);
+    assert.equal(noBin.reason, 'codesign-unavailable');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('main.js macOS helpers: lyrics floating level, Studio focus suppression, deferred Standby hide, menu labels & no global throttle switches', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+
+  // Bug #3: global throttling disable switches removed; previewWin uses backgroundThrottling: true
+  assert.doesNotMatch(mainSrc, /appendSwitch\(['"]disable-renderer-backgrounding['"]\)/);
+  assert.doesNotMatch(mainSrc, /appendSwitch\(['"]disable-background-timer-throttling['"]\)/);
+  assert.match(mainSrc, /backgroundThrottling:\s*true/);
+
+  // Bug #7: Verse app name & explicit macOS menu labels
+  assert.equal(pkg.productName, 'Verse');
+  assert.match(mainSrc, /app\.setName\(['"]Verse['"]\)/);
+  assert.match(mainSrc, /role:\s*'about',\s*label:\s*`About \$\{appName\}`/);
+  assert.match(mainSrc, /role:\s*'hide',\s*label:\s*`Hide \$\{appName\}`/);
+  assert.match(mainSrc, /label:\s*`Quit \$\{appName\}`/);
+
+  // Extract pure helper functions from main.js to verify behavior directly
+  const extractFn = name => {
+    const start = mainSrc.indexOf(`function ${name}(`);
+    assert.ok(start >= 0, `Missing function ${name} in main.js`);
+    const sigClose = mainSrc.indexOf(')', start);
+    assert.ok(sigClose >= 0, `Missing parameter list close for ${name}`);
+    const bodyStart = mainSrc.indexOf('{', sigClose);
+    assert.ok(bodyStart >= 0, `Missing function body for ${name}`);
+    let depth = 0;
+    for (let i = bodyStart; i < mainSrc.length; i += 1) {
+      if (mainSrc[i] === '{') depth += 1;
+      else if (mainSrc[i] === '}') {
+        depth -= 1;
+        if (depth === 0) {
+          return mainSrc.slice(start, i + 1);
+        }
+      }
+    }
+    throw new Error(`Unterminated function ${name}`);
+  };
+
+  const fnCode = `
+    const standbyPendingHide = new WeakSet();
+    ${extractFn('getOverlayTopLevel')}
+    ${extractFn('shouldSuppressLyricsForStudio')}
+    ${extractFn('hideStandbyWindow')}
+    return { getOverlayTopLevel, shouldSuppressLyricsForStudio, hideStandbyWindow };
+  `;
+  const { getOverlayTopLevel, shouldSuppressLyricsForStudio, hideStandbyWindow } = new Function(fnCode)();
+
+  // Bug #1: lyrics uses 'floating' on darwin; edge/island remain 'screen-saver'; non-mac unchanged
+  assert.equal(getOverlayTopLevel('lyrics', 'darwin'), 'floating');
+  assert.equal(getOverlayTopLevel('edge', 'darwin'), 'screen-saver');
+  assert.equal(getOverlayTopLevel('lyrics', 'win32'), 'screen-saver');
+
+  // Bug #1: desktop lyrics suppressed when Studio is visible & focused, unless editing layout
+  assert.equal(shouldSuppressLyricsForStudio({ isPreviewVisible: true, isPreviewFocused: true, editMode: false }), true);
+  assert.equal(shouldSuppressLyricsForStudio({ isPreviewVisible: true, isPreviewFocused: false, editMode: false }), false);
+  assert.equal(shouldSuppressLyricsForStudio({ isPreviewVisible: false, isPreviewFocused: true, editMode: false }), false);
+  assert.equal(shouldSuppressLyricsForStudio({ isPreviewVisible: true, isPreviewFocused: true, editMode: true }), false);
+
+  // Bug #2: darwin fullscreen Standby exit defers hide() until leave-full-screen
+  const events = {};
+  let fullScreen = true;
+  let visible = true;
+  let setFsCalls = 0;
+  let hideCalls = 0;
+  const fakeWin = {
+    isDestroyed: () => false,
+    isFullScreen: () => fullScreen,
+    isVisible: () => visible,
+    setFullScreen: v => {
+      setFsCalls += 1;
+      fullScreen = v;
+    },
+    hide: () => {
+      hideCalls += 1;
+      visible = false;
+    },
+    once: (ev, cb) => {
+      events[ev] = cb;
+    },
+  };
+
+  let standbyWanted = false;
+  hideStandbyWindow(fakeWin, () => standbyWanted, 'darwin');
+  assert.equal(setFsCalls, 1);
+  assert.equal(fullScreen, false);
+  assert.equal(hideCalls, 0, 'Must NOT call hide() synchronously while leaving macOS fullscreen');
+  assert.equal(typeof events['leave-full-screen'], 'function');
+
+  // If Standby was re-enabled before animation finished, leave-full-screen must NOT hide it
+  standbyWanted = true;
+  events['leave-full-screen']();
+  assert.equal(hideCalls, 0);
+
+  // Now test normal exit where Standby stays disabled
+  fullScreen = true;
+  standbyWanted = false;
+  hideStandbyWindow(fakeWin, () => standbyWanted, 'darwin');
+  assert.equal(hideCalls, 0);
+  events['leave-full-screen']();
+  assert.equal(hideCalls, 1);
+  assert.equal(visible, false);
 });

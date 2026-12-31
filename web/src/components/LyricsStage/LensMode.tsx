@@ -9,6 +9,7 @@
 import React, { useMemo } from 'react';
 import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { resolveActiveLine } from '../../services/lyricMatch';
+import { isLightCanvas } from '../../services/typography';
 import { sampleKeys, travelFraction } from '../../services/wordMotion';
 
 interface LensModeProps {
@@ -32,9 +33,14 @@ export const LensMode: React.FC<LensModeProps> = React.memo(({ lines, currentTim
     [lines, currentTimeMs]
   );
 
+  const lightBg = isLightCanvas(palette);
+
   if (!activeInfo) {
     return (
-      <div className="flex items-center justify-center h-full text-white/45 text-2xl font-light">
+      <div
+        className="flex items-center justify-center h-full text-2xl font-light"
+        style={{ color: lightBg ? 'rgba(17,17,17,0.45)' : 'rgba(255,255,255,0.45)' }}
+      >
         ♪
       </div>
     );
@@ -50,7 +56,8 @@ export const LensMode: React.FC<LensModeProps> = React.memo(({ lines, currentTim
   const endIdx = Math.min(cleanWords.length - 1, Math.floor(f) + 3);
 
   const accent = palette.accent || '#EE8A58';
-  const secondary = palette.secondary || '#F6BD9A';
+  const secondary = palette.secondary || (lightBg ? '#4B5563' : '#F6BD9A');
+  const activeColor = palette.text || (lightBg ? '#111111' : '#FFFFFF');
 
   const nodes: React.ReactNode[] = [];
   for (let idx = startIdx; idx <= endIdx; idx++) {
@@ -65,7 +72,14 @@ export const LensMode: React.FC<LensModeProps> = React.memo(({ lines, currentTim
     const sy = sampleKeys(SCALE_Y_KEYS, absD);
     const rot = -sign * sampleKeys(ROT_KEYS, absD);
     const z = sampleKeys(Z_KEYS, absD);
-    const color = absD < 0.5 ? '#FFFFFF' : d < 0 ? secondary : 'rgba(255, 255, 255, 0.78)';
+    const color =
+      absD < 0.5
+        ? activeColor
+        : d < 0
+        ? secondary
+        : lightBg
+        ? 'rgba(17, 17, 17, 0.65)'
+        : 'rgba(255, 255, 255, 0.78)';
 
     nodes.push(
       <div
@@ -80,7 +94,9 @@ export const LensMode: React.FC<LensModeProps> = React.memo(({ lines, currentTim
           color,
           transform: `translate3d(-50%, calc(-50% + ${y.toFixed(2)}px), ${z.toFixed(1)}px) rotateX(${rot.toFixed(2)}deg) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
           opacity,
-          textShadow: `0 0 14px ${accent}66, 0 4px 14px rgba(0,0,0,0.6)`,
+          textShadow: lightBg
+            ? `0 0 10px ${accent}33, 0 2px 8px rgba(0,0,0,0.12)`
+            : `0 0 14px ${accent}66, 0 4px 14px rgba(0,0,0,0.6)`,
           willChange: absD <= 1.2 ? 'transform, opacity' : 'auto',
           backfaceVisibility: 'hidden',
         }}

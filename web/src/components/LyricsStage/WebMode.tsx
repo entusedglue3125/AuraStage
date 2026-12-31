@@ -9,6 +9,7 @@
 import React, { useMemo } from 'react';
 import { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { getPhraseWindow, resolveActiveLine } from '../../services/lyricMatch';
+import { isLightCanvas } from '../../services/typography';
 import { lerp, strokeReveal, wordActivation } from '../../services/wordMotion';
 
 interface WebModeProps {
@@ -22,11 +23,17 @@ const CX = 500;
 const CY = 290;
 const MAX_R = 225;
 
-const WebFrame = React.memo<{ catenaryPaths: { key: string; d: string }[]; spokeAngles: number[] }>(
-  ({ catenaryPaths, spokeAngles }) => (
+const WebFrame = React.memo<{ catenaryPaths: { key: string; d: string }[]; spokeAngles: number[]; lightBg: boolean }>(
+  ({ catenaryPaths, spokeAngles, lightBg }) => (
     <g>
       {catenaryPaths.map(arc => (
-        <path key={arc.key} d={arc.d} fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="1" />
+        <path
+          key={arc.key}
+          d={arc.d}
+          fill="none"
+          stroke={lightBg ? 'rgba(17,17,17,0.18)' : 'rgba(255,255,255,0.18)'}
+          strokeWidth="1"
+        />
       ))}
       {spokeAngles.map((a, sIdx) => (
         <line
@@ -35,7 +42,7 @@ const WebFrame = React.memo<{ catenaryPaths: { key: string; d: string }[]; spoke
           y1={CY}
           x2={CX + Math.cos(a) * MAX_R}
           y2={CY + Math.sin(a) * MAX_R}
-          stroke="rgba(255,255,255,0.13)"
+          stroke={lightBg ? 'rgba(17,17,17,0.14)' : 'rgba(255,255,255,0.13)'}
           strokeWidth="1"
         />
       ))}
@@ -123,8 +130,10 @@ export const WebMode: React.FC<WebModeProps> = React.memo(({ lines, currentTimeM
   const { wordProgress } = activeInfo;
   const { localActiveIdx } = phrase;
   const { spokeAngles, catenaryPaths, wordNodes, threads } = webGeom;
+  const lightBg = isLightCanvas(palette);
   const accent = palette.accent || '#E99E55';
-  const secondary = palette.secondary || '#FFD59E';
+  const secondary = palette.secondary || (lightBg ? '#4B5563' : '#FFD59E');
+  const activeText = palette.text || (lightBg ? '#111111' : '#FFFFFF');
   const g = localActiveIdx + wordProgress;
 
   return (
@@ -134,7 +143,7 @@ export const WebMode: React.FC<WebModeProps> = React.memo(({ lines, currentTimeM
     >
       <div className="relative w-full max-w-[980px] aspect-[1000/580] max-h-[82vh] flex items-center justify-center">
         <svg viewBox="0 0 1000 580" className="w-full h-full" style={{ overflow: 'visible' }} aria-hidden="true">
-          <WebFrame catenaryPaths={catenaryPaths} spokeAngles={spokeAngles} />
+          <WebFrame catenaryPaths={catenaryPaths} spokeAngles={spokeAngles} lightBg={lightBg} />
 
           {wordNodes.map((n, i) => {
             const a = wordActivation(g - i);
@@ -184,7 +193,7 @@ export const WebMode: React.FC<WebModeProps> = React.memo(({ lines, currentTimeM
                   cx={n.x}
                   cy={n.y}
                   r={lerp(2.5 + 1.3 * reveal, 6, a)}
-                  fill={a > 0.5 ? '#FFFFFF' : reveal >= 1 ? accent : 'rgba(255,255,255,0.34)'}
+                  fill={a > 0.5 ? activeText : reveal >= 1 ? accent : lightBg ? 'rgba(17,17,17,0.3)' : 'rgba(255,255,255,0.34)'}
                   stroke={accent}
                   strokeWidth={2.5 * a}
                 />
@@ -213,8 +222,14 @@ export const WebMode: React.FC<WebModeProps> = React.memo(({ lines, currentTimeM
                 fontSize: 'clamp(1.55rem, 2.9vw, 2.4rem)',
                 fontWeight: 800,
                 opacity,
-                color: a > 0.5 ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
-                textShadow: a > 0.5 ? `0 0 12px ${accent}66` : '0 2px 10px rgba(0,0,0,0.72)',
+                color: a > 0.5
+                  ? activeText
+                  : isPast
+                  ? lightBg ? secondary : '#E2E8F0'
+                  : lightBg ? 'rgba(17,17,17,0.58)' : 'rgba(255,255,255,0.68)',
+                textShadow: a > 0.5
+                  ? lightBg ? `0 0 10px ${accent}33` : `0 0 12px ${accent}66`
+                  : lightBg ? 'none' : '0 2px 10px rgba(0,0,0,0.72)',
                 whiteSpace: 'nowrap',
                 willChange: isNearActive ? 'transform, opacity' : 'auto',
               }}

@@ -57,6 +57,7 @@ import type {
 } from '../../types/aurastage';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from '../../services/demoData';
 import { ipcService } from '../../services/ipc';
+import { shouldRunPreviewDemoLoop } from '../../services/overlayMode';
 import { UpdatePanel } from '../Updates/UpdatePanel';
 import {
   applySyncOffsetMs,
@@ -90,6 +91,10 @@ interface PreviewWindowProps {
 }
 
 type PopoverKey = 'size' | 'font' | 'screen' | 'aesthetics' | 'diagnostics' | 'updates' | null;
+
+const DEMO_IDLE_PAUSE_MS = 25000;
+const DEMO_FRAME_INTERVAL_MS = 33; // ~30 fps preview clock pacing
+const IDLE_SPECTRUM: AudioSpectrum = { bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: [] };
 
 const STYLE_CARDS: { id: LyricStyle; label: string; icon: React.ReactNode }[] = [
   { id: 'big_words', label: 'Big Words', icon: <Type className="w-3.5 h-3.5" /> },
@@ -132,6 +137,13 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   const [forceDemo, setForceDemo] = useState(false);
   const [demoPaused, setDemoPaused] = useState(false);
   const [demoPosSec, setDemoPosSec] = useState(1.2);
+  const [documentHidden, setDocumentHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false,
+  );
+  const [windowFocused, setWindowFocused] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? !document.hidden : true,
+  );
+  const [idleExpired, setIdleExpired] = useState(false);
   const [islandPreviewExpanded, setIslandPreviewExpanded] = useState(false);
   const [studioTab, setStudioTab] = useState<'lyrics' | 'standby'>(() =>
     settings.standbyModeEnabled ? 'standby' : 'lyrics',
@@ -140,11 +152,31 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const demoRafRef = useRef<number | null>(null);
   const demoLastTsRef = useRef<number>(performance.now());
+  const demoLastEmitRef = useRef<number>(0);
+  const demoIdleTimerRef = useRef<number | null>(null);
+  const idleExpiredRef = useRef<boolean>(false);
+  idleExpiredRef.current = idleExpired;
+  const wokeFromIdleRef = useRef<boolean>(false);
   const demoFreeLoopRef = useRef<boolean>(false);
   const barRef = useRef<HTMLDivElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const syncTimerRef = useRef<number | null>(null);
   const lastDragTsRef = useRef<number>(0);
+
+  const scheduleDemoIdlePause = () => {
+    if (demoIdleTimerRef.current !== null) {
+      window.clearTimeout(demoIdleTimerRef.current);
+    }
+    demoIdleTimerRef.current = window.setTimeout(() => {
+      demoIdleTimerRef.current = null;
+      setIdleExpired(true);
+    }, DEMO_IDLE_PAUSE_MS);
+  };
+
+  const wakeDemo = () => {
+    setIdleExpired(false);
+    scheduleDemoIdlePause();
+  };
 
   useEffect(() => {
     if (Date.now() - lastDragTsRef.current < 320) return;
@@ -155,15 +187,82 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     return () => {
       if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
       if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+      if (demoIdleTimerRef.current !== null) window.clearTimeout(demoIdleTimerRef.current);
+    };
+  }, []);
+
+  // Track window visibility, focus, and user interaction so idle/hidden Studio drops to ~0% CPU
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const syncVisibility = () => {
+      const hidden = document.hidden;
+      setDocumentHidden(hidden);
+      if (hidden) {
+        if (demoIdleTimerRef.current !== null) {
+          window.clearTimeout(demoIdleTimerRef.current);
+          demoIdleTimerRef.current = null;
+        }
+      } else {
+        setWindowFocused(true);
+        wakeDemo();
+      }
+    };
+    const onFocus = () => {
+      setDocumentHidden(document.hidden);
+      setWindowFocused(true);
+      wakeDemo();
+    };
+    const onBlur = () => {
+      setWindowFocused(false);
+      if (demoIdleTimerRef.current !== null) {
+        window.clearTimeout(demoIdleTimerRef.current);
+        demoIdleTimerRef.current = null;
+      }
+    };
+    const onUserInteract = () => {
+      if (document.hidden) return;
+      wokeFromIdleRef.current = idleExpiredRef.current;
+      setWindowFocused(true);
+      wakeDemo();
+    };
+    (window as any).__setPreviewVisible = (visible: boolean) => {
+      const nextHidden = !visible;
+      setDocumentHidden(nextHidden);
+      setWindowFocused(visible);
+      if (visible) wakeDemo();
+    };
+    if (!document.hidden) {
+      scheduleDemoIdlePause();
+    }
+    document.addEventListener('visibilitychange', syncVisibility);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('pointerdown', onUserInteract, { passive: true });
+    window.addEventListener('keydown', onUserInteract, { passive: true });
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('pointerdown', onUserInteract);
+      window.removeEventListener('keydown', onUserInteract);
+      delete (window as any).__setPreviewVisible;
     };
   }, []);
 
   const hasLivePlayback = Boolean(track.playing && track.source && track.source !== 'mpris');
   const usingDemo = forceDemo || !hasLivePlayback;
+  const demoLoopActive = shouldRunPreviewDemoLoop({
+    usingDemo,
+    demoPaused,
+    documentHidden,
+    windowFocused,
+    idleExpired,
+  });
+  const previewActive = !documentHidden && (usingDemo ? demoLoopActive : Boolean(track.playing));
 
-  // Looping built-in demo clock when idle so styles can be auditioned anytime
+  // Looping built-in demo clock when actively auditioning; pauses cleanly when hidden/blurred/idle
   useEffect(() => {
-    if (!usingDemo || demoPaused) {
+    if (!demoLoopActive) {
       if (demoRafRef.current !== null) {
         window.cancelAnimationFrame(demoRafRef.current);
         demoRafRef.current = null;
@@ -171,11 +270,19 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
       return;
     }
     demoLastTsRef.current = performance.now();
+    demoLastEmitRef.current = demoLastTsRef.current - DEMO_FRAME_INTERVAL_MS;
     const tick = (now: number) => {
-      const dt = Math.min(0.08, Math.max(0, (now - demoLastTsRef.current) / 1000));
-      demoLastTsRef.current = now;
-      const loopLimit = demoFreeLoopRef.current ? DEMO_TRACK.duration : 16.2;
-      setDemoPosSec(prev => (prev + dt) % loopLimit);
+      if (typeof document !== 'undefined' && document.hidden) {
+        demoRafRef.current = null;
+        return;
+      }
+      if (now - demoLastEmitRef.current >= DEMO_FRAME_INTERVAL_MS) {
+        const dt = Math.min(0.12, Math.max(0, (now - demoLastTsRef.current) / 1000));
+        demoLastTsRef.current = now;
+        demoLastEmitRef.current = now;
+        const loopLimit = demoFreeLoopRef.current ? DEMO_TRACK.duration : 16.2;
+        setDemoPosSec(prev => (prev + dt) % loopLimit);
+      }
       demoRafRef.current = window.requestAnimationFrame(tick);
     };
     demoRafRef.current = window.requestAnimationFrame(tick);
@@ -185,7 +292,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
         demoRafRef.current = null;
       }
     };
-  }, [usingDemo, demoPaused]);
+  }, [demoLoopActive]);
 
   // Refresh diagnostics periodically (faster when diagnostics popover is open)
   useEffect(() => {
@@ -302,13 +409,31 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     commitSettings({ ...localSettings, [key]: val }, debounce);
   };
 
+  const handlePlayPause = () => {
+    if (!usingDemo) {
+      ipcService.playPause();
+      return;
+    }
+    if (wokeFromIdleRef.current) {
+      wokeFromIdleRef.current = false;
+      setDemoPaused(false);
+      wakeDemo();
+      return;
+    }
+    setDemoPaused(prev => {
+      const next = !prev;
+      if (!next) wakeDemo();
+      return next;
+    });
+  };
+
   const previewTrack: TrackState = usingDemo
-    ? { ...DEMO_TRACK, position: demoPosSec, playing: !demoPaused }
+    ? { ...DEMO_TRACK, position: demoPosSec, playing: demoLoopActive }
     : track;
   const previewLyrics: LyricLine[] = usingDemo ? DEMO_LYRICS : lyrics;
   const previewPalette: ColorPalette = usingDemo ? DEMO_PALETTE : palette;
   const previewSpectrum: AudioSpectrum = usingDemo
-    ? (demoPaused ? { bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: [] } : generateSyntheticSpectrum(demoPosSec))
+    ? (demoLoopActive ? generateSyntheticSpectrum(demoPosSec) : IDLE_SPECTRUM)
     : spectrum;
 
   const syncOffsetMs = clampSyncOffsetMs(localSettings.syncOffsetMs);
@@ -1034,7 +1159,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
         style={{ contain: 'layout paint' }}
       >
         {localSettings.background === 'aura' && (
-          <AuraShader palette={previewPalette} spectrum={previewSpectrum} active={!usingDemo || !demoPaused} />
+          <AuraShader palette={previewPalette} spectrum={previewSpectrum} active={previewActive} />
         )}
         {localSettings.background === 'album' && (
           <AlbumCoverBg artworkUrl={previewTrack.artwork_url} palette={previewPalette} spectrum={previewSpectrum} />
@@ -1047,7 +1172,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           palette={previewPalette}
           spectrum={previewSpectrum}
           enabled={localSettings.edgeGlowEnabled && localSettings.edgeGlowMode !== 'off'}
-          active={!usingDemo || !demoPaused}
+          active={previewActive}
           mode={localSettings.edgeGlowMode}
           gradientMode={localSettings.edgeGradientMode}
           thickness={localSettings.edgeThickness}
@@ -1068,7 +1193,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
             settings={localSettings}
             contained={true}
             onUpdateSettings={next => commitSettings(next)}
-            onPlayPause={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
+            onPlayPause={handlePlayPause}
             onNext={() => {
               if (usingDemo) {
                 demoFreeLoopRef.current = false;
@@ -1116,6 +1241,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
               settings={localSettings}
               palette={previewPalette}
               spectrum={previewSpectrum}
+              surfaceBackground={localSettings.background}
               onSeek={sec => {
                 if (usingDemo) {
                   const clamped = Math.max(0, Math.min(DEMO_TRACK.duration, sec));
@@ -1148,7 +1274,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
               onExpand={() => setIslandPreviewExpanded(true)}
               onCollapse={() => setIslandPreviewExpanded(false)}
               onOpenSettings={() => setOpenPopover('screen')}
-              onPlayPause={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
+              onPlayPause={handlePlayPause}
               onNext={() => {
                 if (usingDemo) {
                   demoFreeLoopRef.current = false;
@@ -1202,7 +1328,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                   contentClassName="w-full h-full flex items-center gap-2 px-3 py-1.5 text-xs"
                 >
                   <button
-                    onClick={() => (usingDemo ? setDemoPaused(p => !p) : ipcService.playPause())}
+                    onClick={handlePlayPause}
                     className="w-6 h-6 rounded-full flex items-center justify-center"
                     style={{ backgroundColor: previewPalette.accent, color: getContrastingInk(previewPalette.accent) }}
                     title="Play/Pause Preview"

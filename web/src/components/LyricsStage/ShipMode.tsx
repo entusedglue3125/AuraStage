@@ -10,7 +10,7 @@ import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurasta
 import { resolveActiveLine } from '../../services/lyricMatch';
 import { useMorphingPillRef } from '../../services/motionRuntime';
 import { computeWordTransitionTargets, type RectBounds } from '../../services/springEngine';
-import { getContrastingInk } from '../../services/typography';
+import { getContrastingInk, isLightCanvas } from '../../services/typography';
 
 interface ShipModeProps {
   lines: LyricLine[];
@@ -111,6 +111,7 @@ export const ShipMode: React.FC<ShipModeProps> = React.memo(({
   const driftX = Math.sin(t * 0.5) * 26;
   const driftY = Math.cos(t * 0.65) * 14;
 
+  const lightBg = isLightCanvas(palette);
   const pillBg = palette.text === '#FFFFFF' ? '#F4F7FB' : (palette.text || '#F4F7FB');
   const activeInk = getContrastingInk(pillBg);
 
@@ -186,9 +187,9 @@ export const ShipMode: React.FC<ShipModeProps> = React.memo(({
                   color: isCurrent
                     ? activeInk
                     : isFuture
-                    ? 'rgba(220, 232, 246, 0.72)'
-                    : (palette.secondary || '#F1F6FC'),
-                  textShadow: isCurrent ? 'none' : '0 4px 14px rgba(0,0,0,0.68)',
+                    ? lightBg ? 'rgba(17, 17, 17, 0.52)' : 'rgba(220, 232, 246, 0.72)'
+                    : (palette.secondary || (lightBg ? '#4B5563' : '#F1F6FC')),
+                  textShadow: isCurrent ? 'none' : lightBg ? '0 2px 8px rgba(0,0,0,0.12)' : '0 4px 14px rgba(0,0,0,0.68)',
                   transform: `scale(${(isCurrent ? activeScale : 1).toFixed(4)}) translateZ(0)`,
                   willChange: isCurrent ? 'transform' : undefined,
                   transition: isCurrent ? 'none' : 'color 65ms ease-out',

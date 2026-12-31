@@ -48,7 +48,7 @@ import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurasta
 import { resolveActiveLine } from '../../services/lyricMatch';
 import { useMorphingPillRef } from '../../services/motionRuntime';
 import { computeWordTransitionTargets, type RectBounds } from '../../services/springEngine';
-import { getContrastingInk } from '../../services/typography';
+import { getContrastingInk, isLightCanvas } from '../../services/typography';
 
 interface VisualModeProps {
   lines: LyricLine[];
@@ -171,9 +171,10 @@ export const VisualMode: React.FC<VisualModeProps> = React.memo(({
     lineIdx: -1,
     wordProgress: 0,
   };
+  const lightBg = isLightCanvas(palette);
   const accent = palette.accent || '#FF6B2B';
   const activeInk = getContrastingInk(accent);
-  const secondary = palette.secondary || '#FFD0B0';
+  const secondary = palette.secondary || (lightBg ? '#4B5563' : '#FFD0B0');
   const activeTargets = computeWordTransitionTargets('active', wordProgress, 0);
   const popScale = activeTargets.scale + (spectrum.bass || 0) * 0.015;
   const activeTilt = -1.4;
@@ -235,7 +236,7 @@ export const VisualMode: React.FC<VisualModeProps> = React.memo(({
             ? 0.88
             : 0.72;
           const iconSize = 44;
-          const iconColor = isCurrent ? '#FFFFFF' : secondary;
+          const iconColor = isCurrent ? (lightBg ? activeInk : '#FFFFFF') : secondary;
           const icon = getWordIcon(word.text, iconColor, iconSize);
 
           return (
@@ -261,8 +262,12 @@ export const VisualMode: React.FC<VisualModeProps> = React.memo(({
                   className="inline-block font-extrabold tracking-[-0.03em] leading-[1.02] px-5 py-1.5"
                   style={{
                     fontSize: 'clamp(3.0rem, 6.8vw, 5.8rem)',
-                    color: isCurrent ? activeInk : isFuture ? 'rgba(255,255,255,0.68)' : secondary,
-                    textShadow: isCurrent ? 'none' : '0 2px 12px rgba(0,0,0,0.58)',
+                    color: isCurrent
+                      ? activeInk
+                      : isFuture
+                      ? lightBg ? 'rgba(17,17,17,0.55)' : 'rgba(255,255,255,0.68)'
+                      : secondary,
+                    textShadow: isCurrent ? 'none' : lightBg ? 'none' : '0 2px 12px rgba(0,0,0,0.58)',
                     transition: 'color 200ms ease-out',
                   }}
                 >

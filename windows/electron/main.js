@@ -11,9 +11,10 @@ const { isSafeUpdateUrl } = require('./updater');
 const isMac = process.platform === 'darwin';
 const isWin = process.platform === 'win32';
 
-// Smooth 60/120fps overlay animation even when Chrome/Spotify/Games have focus.
-app.commandLine.appendSwitch('disable-background-timer-throttling');
-app.commandLine.appendSwitch('disable-renderer-backgrounding');
+// Ensure native macOS menus/about/dock labels always say "Verse", never "aurastage-desktop".
+if (isMac && typeof app.setName === 'function') {
+  app.setName('Verse');
+}
 if (isWin) {
   app.setAppUserModelId('com.verse.aurastage');
 }
@@ -179,11 +180,12 @@ function attachWebContentsSecurity(win) {
 
 function installApplicationMenu() {
   if (!isMac) return;
+  const appName = 'Verse';
   const template = [
     {
-      label: app.name || 'Verse',
+      label: appName,
       submenu: [
-        { role: 'about' },
+        { role: 'about', label: `About ${appName}` },
         { type: 'separator' },
         {
           label: 'Settings…',
@@ -212,12 +214,12 @@ function installApplicationMenu() {
         { type: 'separator' },
         { role: 'services' },
         { type: 'separator' },
-        { role: 'hide' },
+        { role: 'hide', label: `Hide ${appName}` },
         { role: 'hideOthers' },
         { role: 'unhide' },
         { type: 'separator' },
         {
-          label: 'Quit Verse',
+          label: `Quit ${appName}`,
           accelerator: 'Command+Q',
           click: () => shutdownApp(),
         },
@@ -365,7 +367,10 @@ let tray = null;
 let isQuitting = false;
 let playbackPlaying = false;
 let screenLocked = false;
+let previewFocused = false;
+let previewLoaded = false;
 let awakeBlockerId = null;
+const standbyPendingHide = new WeakSet();
 let currentWidgetStyle = 'top_island';
 let currentIslandMode = 'compact';
 let islandDesiredVisible = true;
@@ -515,7 +520,44 @@ function updateKeepAwake(keepScreenAwake, playing, locked) {
   bridge.setPowerState(playing, locked, inhibited);
 }
 
-function applyOverlayWindowBehavior(win, { alwaysOnTop }) {
+function getOverlayTopLevel(kind, platform = process.platform) {
+  // On macOS, keep desktop lyrics at 'floating' so system TCC permission alerts
+  // and modal sheets (which sit above 'floating') are never obscured.
+  if (platform === 'darwin' && kind === 'lyrics') {
+    return 'floating';
+  }
+  return 'screen-saver';
+}
+
+function shouldSuppressLyricsForStudio({ isPreviewVisible, isPreviewFocused, editMode }) {
+  if (editMode) return false;
+  return Boolean(isPreviewVisible && isPreviewFocused);
+}
+
+function hideStandbyWindow(win, isStandbyStillWantedFn, platform = process.platform) {
+  if (!win || win.isDestroyed()) return;
+  if (platform === 'darwin' && typeof win.isFullScreen === 'function' && win.isFullScreen()) {
+    if (!standbyPendingHide.has(win)) {
+      standbyPendingHide.add(win);
+      win.once('leave-full-screen', () => {
+        standbyPendingHide.delete(win);
+        if (!win.isDestroyed() && !isStandbyStillWantedFn()) {
+          win.hide();
+        }
+      });
+      win.setFullScreen(false);
+    }
+    return;
+  }
+  if (typeof win.isFullScreen === 'function' && win.isFullScreen()) {
+    win.setFullScreen(false);
+  }
+  if (win.isVisible()) {
+    win.hide();
+  }
+}
+
+function applyOverlayWindowBehavior(win, { alwaysOnTop, level = 'screen-saver' }) {
   if (!win || win.isDestroyed()) return;
   if (isMac) {
     win.setHasShadow(false);
@@ -527,7 +569,7 @@ function applyOverlayWindowBehavior(win, { alwaysOnTop }) {
     }
   }
   if (alwaysOnTop) {
-    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setAlwaysOnTop(true, level);
     if (!isWin) {
       win.setVisibleOnAllWorkspaces(
         true,
@@ -589,7 +631,7 @@ function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTo
     });
   }
   if (kind !== 'standby') {
-    applyOverlayWindowBehavior(win, { alwaysOnTop });
+    applyOverlayWindowBehavior(win, { alwaysOnTop, level: getOverlayTopLevel(kind) });
   }
   setClickThrough(win, clickThrough);
   win.loadURL(buildViewUrl(kind, mon.name)).catch(err => logLine('ERROR', `Failed loading ${kind}:${mon.name}: ${err}`));
@@ -646,8 +688,21 @@ function syncOverlays() {
     }
   }
 
-  // 2. Desktop Lyrics (All 10 animated Chromium designs! Suppressed during Standby Mode)
-  const lyricsOn = !standbyActive && shouldRenderOverlay(s.lyricsOverlayEnabled, playbackPlaying, screenLocked, editMode);
+  // 2. Desktop Lyrics (All 12 animated Chromium designs! Suppressed during Standby or focused Studio)
+  const previewVisibleNow = Boolean(
+    previewWin && !previewWin.isDestroyed() && previewWin.isVisible() && !previewWin.isMinimized(),
+  );
+  const previewFocusedNow = previewVisibleNow && (previewFocused || Boolean(previewWin?.isFocused?.()));
+  const suppressedForStudio = shouldSuppressLyricsForStudio({
+    isPreviewVisible: previewVisibleNow,
+    isPreviewFocused: previewFocusedNow,
+    editMode,
+  });
+  const lyricsOn =
+    !standbyActive &&
+    !suppressedForStudio &&
+    shouldRenderOverlay(s.lyricsOverlayEnabled, playbackPlaying, screenLocked, editMode);
+  const lyricsTopLevel = getOverlayTopLevel('lyrics');
   const lyricsMeta = bridge.getLyricsWindowState().overlays;
   for (const [mname, mon] of byName.entries()) {
     const wantLyr = lyricsOn && enabledSet.has(mname);
@@ -680,7 +735,7 @@ function syncOverlays() {
       if (typeof win.isFocusable !== 'function' || win.isFocusable() !== wantFocus) {
         win.setFocusable(wantFocus);
       }
-      win.setAlwaysOnTop(true, 'screen-saver');
+      win.setAlwaysOnTop(true, lyricsTopLevel);
       if (!win.isVisible()) win.showInactive();
     } else {
       const existing = lyricsWins.get(mname);
@@ -759,9 +814,18 @@ function syncOverlays() {
       }
     } else {
       const existing = standbyWins.get(mname);
-      if (existing && !existing.isDestroyed() && existing.isVisible()) {
-        if (existing.isFullScreen()) existing.setFullScreen(false);
-        existing.hide();
+      if (existing && !existing.isDestroyed() && (existing.isVisible() || existing.isFullScreen())) {
+        hideStandbyWindow(existing, () => {
+          if (isQuitting || !bridge) return false;
+          const curS = bridge.loadMotionSettings();
+          if (!curS.standbyModeEnabled || screenLocked) return false;
+          const curEnabled = filterEnabledMonitors(
+            bridge.getDisplays(),
+            curS.monitorSelection,
+            curS.enabledMonitors,
+          );
+          return curEnabled.some(d => d.name === mname);
+        });
       }
     }
   }
@@ -919,14 +983,26 @@ function refreshTrayMenu() {
   }
 }
 
+function ensurePreviewLoaded() {
+  if (!previewWin || previewWin.isDestroyed() || previewLoaded) return;
+  previewLoaded = true;
+  previewWin.loadURL(buildViewUrl('preview')).catch(err => {
+    previewLoaded = false;
+    logLine('ERROR', `Preview URL failed: ${err}`);
+  });
+}
+
 function openPreview() {
   if (!previewWin || previewWin.isDestroyed()) return;
+  ensurePreviewLoaded();
   if (isMac && app.dock && typeof app.dock.show === 'function') {
     app.dock.show().catch(() => {});
   }
   if (previewWin.isMinimized()) previewWin.restore();
   previewWin.show();
   previewWin.focus();
+  previewFocused = true;
+  syncOverlays();
 }
 
 async function ensureDaemonRunning() {
@@ -1280,23 +1356,52 @@ app.whenReady().then(async () => {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        backgroundThrottling: true,
       },
     });
     previewWin.setMenuBarVisibility(false);
     attachWebContentsSecurity(previewWin);
+    previewWin.on('focus', () => {
+      previewFocused = true;
+      syncOverlays();
+    });
+    previewWin.on('blur', () => {
+      previewFocused = false;
+      syncOverlays();
+    });
+    previewWin.on('show', () => {
+      ensurePreviewLoaded();
+      syncOverlays();
+    });
+    previewWin.on('hide', () => {
+      previewFocused = false;
+      syncOverlays();
+    });
+    previewWin.on('minimize', () => {
+      previewFocused = false;
+      syncOverlays();
+    });
+    previewWin.on('restore', () => {
+      syncOverlays();
+    });
     previewWin.on('close', e => {
       if (!isQuitting) {
         e.preventDefault();
+        previewFocused = false;
         previewWin.hide();
         if (isMac && app.dock && typeof app.dock.hide === 'function') {
           app.dock.hide();
         }
+        syncOverlays();
       }
     });
     if (isMac && startInBackground && app.dock && typeof app.dock.hide === 'function') {
       app.dock.hide();
     }
-    previewWin.loadURL(buildViewUrl('preview')).catch(err => logLine('ERROR', `Preview URL failed: ${err}`));
+    // Defer loading Studio's heavy canvas renderer when started hidden (--background) until opened.
+    if (!startInBackground) {
+      ensurePreviewLoaded();
+    }
 
     islandWin = new BrowserWindow({
       title: '',

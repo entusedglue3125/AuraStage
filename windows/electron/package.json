@@ -1,6 +1,7 @@
 {
   "name": "aurastage-desktop",
-  "version": "1.5.0",
+  "productName": "Verse",
+  "version": "1.5.1",
   "description": "Verse Desktop Stage & Lyrics (Electron Shell)",
   "main": "main.js",
   "private": true,

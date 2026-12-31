@@ -1524,7 +1524,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               <Download className="w-3.5 h-3.5 shrink-0 text-white/70" />
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-white/85 truncate tabular-nums">
-                  Verse v{updateState?.currentVersion ?? '1.5.0'}
+                  Verse v{updateState?.currentVersion ?? '1.5.1'}
                   {updateState?.status === 'available' && updateState.latestVersion
                     ? ` · v${updateState.latestVersion} available`
                     : updateState?.status === 'ready' && updateState.latestVersion

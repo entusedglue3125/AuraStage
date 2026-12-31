@@ -157,6 +157,7 @@ export const StandbyStage: React.FC<StandbyStageProps> = ({
       resolveKineticColors({
         style: 'lines',
         palette,
+        background: settings.background,
         matchAlbumCover: settings.matchAlbumCover,
         lyricColor: settings.lyricColor,
         highlightColor: settings.highlightColor,
@@ -164,6 +165,7 @@ export const StandbyStage: React.FC<StandbyStageProps> = ({
       }),
     [
       palette,
+      settings.background,
       settings.matchAlbumCover,
       settings.lyricColor,
       settings.highlightColor,

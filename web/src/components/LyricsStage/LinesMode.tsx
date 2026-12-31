@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { AudioSpectrum, ColorPalette, LyricLine } from '../../types/aurastage';
 import { VISUAL_LEAD_IN_MS } from '../../services/lyricMatch';
+import { isLightCanvas } from '../../services/typography';
 
 interface LinesModeProps {
   lines: LyricLine[];
@@ -18,6 +19,7 @@ interface LyricLineRowProps {
   activeWordIdx: number;
   paletteText: string;
   paletteAccent: string;
+  lightBg: boolean;
   onSeek?: (seconds: number) => void;
 }
 
@@ -30,6 +32,7 @@ const LyricLineRow = React.memo<LyricLineRowProps>(
     activeWordIdx,
     paletteText,
     paletteAccent,
+    lightBg,
     onSeek,
   }) => {
     const opacity = isActive ? 1.0 : Math.max(0.16, 0.56 - distFromActive * 0.16);
@@ -40,7 +43,7 @@ const LyricLineRow = React.memo<LyricLineRowProps>(
       <div
         data-line-idx={lIdx}
         onClick={() => onSeek && onSeek(line.timestamp_ms / 1000)}
-        className="aura-line cursor-pointer py-2 px-4 rounded-xl hover:bg-white/5"
+        className={`aura-line cursor-pointer py-2 px-4 rounded-xl ${lightBg ? 'hover:bg-black/5' : 'hover:bg-white/5'}`}
         style={{
           opacity,
           transform: `scale(${scale}) translateZ(0)`,
@@ -53,8 +56,8 @@ const LyricLineRow = React.memo<LyricLineRowProps>(
           className="font-bold tracking-tight leading-snug"
           style={{
             fontSize: 'clamp(2.3rem, 4.8vw, 4.5rem)',
-            color: isActive ? paletteText : 'rgba(255,255,255,0.65)',
-            textShadow: isActive ? `0 0 16px ${paletteAccent}66` : 'none',
+            color: isActive ? paletteText : lightBg ? 'rgba(17,17,17,0.62)' : 'rgba(255,255,255,0.65)',
+            textShadow: isActive ? (lightBg ? `0 0 12px ${paletteAccent}33` : `0 0 16px ${paletteAccent}66`) : 'none',
             transition: 'color 260ms ease',
           }}
         >
@@ -72,12 +75,12 @@ const LyricLineRow = React.memo<LyricLineRowProps>(
                     : isWordPast
                     ? paletteText
                     : isActive
-                    ? 'rgba(255,255,255,0.42)'
+                    ? lightBg ? 'rgba(17,17,17,0.36)' : 'rgba(255,255,255,0.42)'
                     : undefined,
                   transition: 'color 150ms ease, transform 200ms cubic-bezier(0.22,1,0.36,1)',
                   transform: isWordActive ? 'scale(1.07) translateY(-1px) translateZ(0)' : 'scale(1) translateY(0) translateZ(0)',
                   transformOrigin: 'center center',
-                  textShadow: isWordActive ? `0 0 12px ${paletteAccent}99` : 'none',
+                  textShadow: isWordActive ? (lightBg ? `0 0 10px ${paletteAccent}44` : `0 0 12px ${paletteAccent}99`) : 'none',
                 }}
               >
                 {w.text}
@@ -175,6 +178,8 @@ export const LinesMode: React.FC<LinesModeProps> = React.memo(({
     };
   }, [activeLineIdx]);
 
+  const lightBg = isLightCanvas(palette);
+
   return (
     <div
       ref={containerRef}
@@ -195,6 +200,7 @@ export const LinesMode: React.FC<LinesModeProps> = React.memo(({
               activeWordIdx={isActive ? activeWordIdx : -1}
               paletteText={palette.text}
               paletteAccent={palette.accent}
+              lightBg={lightBg}
               onSeek={onSeek}
             />
           );
