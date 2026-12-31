@@ -214,6 +214,8 @@ export type UpdateInstallMode =
   | 'linux_portable'
   | 'windows_setup'
   | 'windows_portable'
+  | 'macos_dmg'
+  | 'macos_app'
   | 'source_checkout';
 
 export interface UpdateState {

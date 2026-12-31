@@ -46,8 +46,9 @@ fn spawn_pw_monitor() -> Option<Child> {
 }
 
 fn decode_f32_samples(byte_buf: &[u8], sample_buf: &mut [f32]) {
-    for (dst, src) in sample_buf.iter_mut().zip(byte_buf.chunks_exact(4)) {
-        *dst = f32::from_le_bytes([src[0], src[1], src[2], src[3]]);
+    let (chunks, _) = byte_buf.as_chunks::<4>();
+    for (dst, &src) in sample_buf.iter_mut().zip(chunks.iter()) {
+        *dst = f32::from_le_bytes(src);
     }
 }
 

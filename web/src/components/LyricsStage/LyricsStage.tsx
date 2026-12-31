@@ -23,6 +23,7 @@ interface LyricsStageProps {
   spectrum: AudioSpectrum;
   onSeek?: (seconds: number) => void;
   fitToContainer?: boolean;
+  bottomSafeAreaPx?: number;
 }
 
 export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
@@ -34,6 +35,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
   spectrum,
   onSeek,
   fitToContainer = false,
+  bottomSafeAreaPx = 0,
 }) => {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
@@ -77,11 +79,13 @@ export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
 
   const fontStack = useMemo(() => resolveFontStack(settings.fontFamily), [settings.fontFamily]);
   const textScale = clampTextScalePct(settings.textScalePct) / 100;
+  const safeBottom = Math.max(0, Math.round(bottomSafeAreaPx || 0));
   const fitScale = useMemo(() => {
-    if (!fitToContainer || boxSize.w <= 0 || boxSize.h <= 0) return 1;
-    if (boxSize.w >= 860 && boxSize.h >= 460) return 1;
-    return Math.max(0.36, Math.min(1, boxSize.w / 860, boxSize.h / 460));
-  }, [fitToContainer, boxSize.w, boxSize.h]);
+    const usableH = Math.max(0, boxSize.h - safeBottom);
+    if (!fitToContainer || boxSize.w <= 0 || usableH <= 0) return 1;
+    if (boxSize.w >= 860 && usableH >= 460) return 1;
+    return Math.max(0.36, Math.min(1, boxSize.w / 860, usableH / 460));
+  }, [fitToContainer, boxSize.w, boxSize.h, safeBottom]);
   const combinedScale = textScale * fitScale;
   const virtualSpanPct = fitScale < 0.999 ? `${(100 / fitScale).toFixed(3)}%` : '100%';
 
@@ -92,6 +96,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = React.memo(({
       style={{
         zIndex: 10,
         fontFamily: fontStack,
+        paddingBottom: safeBottom > 0 ? `${safeBottom}px` : undefined,
       }}
     >
       {/* Outer style-transition fade wrapper (animate-node-enter kept separate from scale transform) */}

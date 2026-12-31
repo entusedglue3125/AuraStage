@@ -6,7 +6,7 @@
 
 use aura_core::{
     state::{channel, NowPlayingState},
-    track::Track,
+    track::{sanitize_artwork_url, Track},
 };
 use std::{
     collections::HashSet,
@@ -23,7 +23,10 @@ use tracing::{debug, warn};
 
 const POLL_INTERVAL_PLAYING_MS: u64 = 350;
 const POLL_INTERVAL_IDLE_MS: u64 = 800;
+const POLL_INTERVAL_DISCONNECTED_MS: u64 = 1_500;
+const POLL_INTERVAL_PERM_DENIED_MS: u64 = 5_000;
 const OSASCRIPT_TIMEOUT: Duration = Duration::from_secs(2);
+const MAX_SEEK_SECONDS: f64 = 1_000_000.0;
 
 const FIELD_SEP: char = '\x1f';
 const RECORD_SEP: char = '\x1e';
@@ -131,37 +134,59 @@ impl MprisPoller {
     pub async fn run(self) {
         let mut last_active: Option<MacPlayer> = None;
         let mut warned_perm: HashSet<MacPlayer> = HashSet::new();
+        let mut consecutive_errors: u32 = 0;
 
         loop {
-            let is_playing = match run_osascript(POLL_SCRIPT).await {
+            let sleep_ms = match run_osascript(POLL_SCRIPT).await {
                 Ok(stdout) => {
+                    consecutive_errors = 0;
                     let now = unix_now_secs();
-                    let (state, active, perm_denied, errors) =
-                        parse_poll_output(&stdout, last_active, now);
+                    let parsed = parse_poll_output(&stdout, last_active, now);
 
-                    for player in perm_denied {
-                        if warned_perm.insert(player) {
+                    for player in &parsed.perm_denied {
+                        if warned_perm.insert(*player) {
                             warn!(
                                 app = player.app_name(),
                                 "macOS Automation permission denied (-1743); grant access in System Settings > Privacy & Security > Automation"
                             );
                         }
                     }
-                    for (player, code, msg) in errors {
+                    for (player, code, msg) in &parsed.errors {
                         debug!(app = player.app_name(), code = %code, "osascript poll error: {msg}");
                     }
-                    if let Some(p) = active {
+                    if let Some(p) = parsed.active {
                         last_active = Some(p);
                         warned_perm.remove(&p);
                     }
 
-                    let playing = state.track.as_ref().is_some_and(|t| t.playing);
-                    let _ = self.tx.send(state);
-                    playing
+                    let playing = parsed.state.track.as_ref().is_some_and(|t| t.playing);
+                    let connected = parsed.state.player_connected;
+                    let perm_blocked = !connected && !parsed.perm_denied.is_empty();
+
+                    self.tx.send_if_modified(|cur| {
+                        if *cur != parsed.state {
+                            *cur = parsed.state;
+                            true
+                        } else {
+                            false
+                        }
+                    });
+
+                    if playing {
+                        POLL_INTERVAL_PLAYING_MS
+                    } else if perm_blocked {
+                        POLL_INTERVAL_PERM_DENIED_MS
+                    } else if connected {
+                        POLL_INTERVAL_IDLE_MS
+                    } else {
+                        POLL_INTERVAL_DISCONNECTED_MS
+                    }
                 }
                 Err(e) => {
+                    consecutive_errors = consecutive_errors.saturating_add(1);
                     let msg = e.to_string();
-                    if is_permission_error(&msg) {
+                    let perm_err = is_permission_error(&msg);
+                    if perm_err {
                         let guessed = if msg.to_ascii_lowercase().contains("spotify") {
                             MacPlayer::Spotify
                         } else {
@@ -174,18 +199,29 @@ impl MprisPoller {
                             );
                         }
                     } else {
-                        debug!("macOS media poll failed: {msg}");
+                        debug!("macOS media poll failed (attempt {consecutive_errors}): {msg}");
                     }
-                    let _ = self.tx.send(NowPlayingState::default());
-                    false
+                    // Clear state immediately on permission denial or after 2 consecutive errors
+                    // so a single transient osascript timeout does not flicker the UI.
+                    if perm_err || consecutive_errors >= 2 {
+                        self.tx.send_if_modified(|cur| {
+                            let idle = NowPlayingState::default();
+                            if *cur != idle {
+                                *cur = idle;
+                                true
+                            } else {
+                                false
+                            }
+                        });
+                    }
+                    if perm_err {
+                        POLL_INTERVAL_PERM_DENIED_MS
+                    } else {
+                        POLL_INTERVAL_IDLE_MS
+                    }
                 }
             };
 
-            let sleep_ms = if is_playing {
-                POLL_INTERVAL_PLAYING_MS
-            } else {
-                POLL_INTERVAL_IDLE_MS
-            };
             time::sleep(Duration::from_millis(sleep_ms)).await;
         }
     }
@@ -368,7 +404,10 @@ fn parse_poll_record(record: &str) -> Option<PollRecord> {
         .map(|v| clamp_volume(v / 100.0))
         .unwrap_or(1.0);
 
-    let artwork_url = parts.get(9).and_then(|s| normalize_optional_field(s));
+    let artwork_url = parts
+        .get(9)
+        .and_then(|s| normalize_optional_field(s))
+        .and_then(|url| sanitize_artwork_url(&url));
 
     Some(PollRecord::Ok {
         player,
@@ -383,16 +422,18 @@ fn parse_poll_record(record: &str) -> Option<PollRecord> {
     })
 }
 
+struct PollParseResult {
+    state: NowPlayingState,
+    active: Option<MacPlayer>,
+    perm_denied: Vec<MacPlayer>,
+    errors: Vec<(MacPlayer, String, String)>,
+}
+
 fn parse_poll_output(
     stdout: &str,
     preferred: Option<MacPlayer>,
     now: f64,
-) -> (
-    NowPlayingState,
-    Option<MacPlayer>,
-    Vec<MacPlayer>,
-    Vec<(MacPlayer, String, String)>,
-) {
+) -> PollParseResult {
     let mut ok_records = Vec::new();
     let mut perm_denied = Vec::new();
     let mut errors = Vec::new();
@@ -433,7 +474,12 @@ fn parse_poll_output(
     }
 
     if ok_records.is_empty() {
-        return (NowPlayingState::default(), None, perm_denied, errors);
+        return PollParseResult {
+            state: NowPlayingState::default(),
+            active: None,
+            perm_denied,
+            errors,
+        };
     }
 
     // Priority:
@@ -483,22 +529,31 @@ fn parse_poll_output(
 
     debug!(?track, player = player.app_name(), "macOS media track");
 
-    (
-        NowPlayingState {
+    PollParseResult {
+        state: NowPlayingState {
             track,
             player_connected: true,
         },
-        Some(player),
+        active: Some(player),
         perm_denied,
         errors,
-    )
+    }
 }
 
 const POLL_SCRIPT: &str = r#"
 on safeText(v)
     try
         if v is missing value then return ""
-        return v as text
+        set t to v as text
+        set oldTIDs to AppleScript's text item delimiters
+        repeat with badChar in {character id 30, character id 31, return, linefeed}
+            set AppleScript's text item delimiters to badChar
+            set pieces to text items of t
+            set AppleScript's text item delimiters to " "
+            set t to pieces as text
+        end repeat
+        set AppleScript's text item delimiters to oldTIDs
+        return t
     on error
         return ""
     end try
@@ -511,7 +566,16 @@ set out to ""
 if application "Music" is running then
     try
         tell application "Music"
-            set pState to my safeText(player state)
+            set ps to player state
+            if ps is playing then
+                set pState to "playing"
+            else if ps is paused then
+                set pState to "paused"
+            else if ps is stopped then
+                set pState to "stopped"
+            else
+                set pState to my safeText(ps)
+            end if
             set pTitle to ""
             set pArtist to ""
             set pAlbum to ""
@@ -546,7 +610,16 @@ end if
 if application "Spotify" is running then
     try
         tell application "Spotify"
-            set pState to my safeText(player state)
+            set ps to player state
+            if ps is playing then
+                set pState to "playing"
+            else if ps is paused then
+                set pState to "paused"
+            else if ps is stopped then
+                set pState to "stopped"
+            else
+                set pState to my safeText(ps)
+            end if
             set pTitle to ""
             set pArtist to ""
             set pAlbum to ""
@@ -673,7 +746,7 @@ fn build_action_script(action: &str, preferred: Option<MacPlayer>) -> Option<Str
 }
 
 fn build_set_position_script(position_seconds: f64, preferred: Option<MacPlayer>) -> String {
-    let target = position_seconds.max(0.0);
+    let target = position_seconds.clamp(0.0, MAX_SEEK_SECONDS);
     let music_body = format!(
         r#"
 set targetPos to {target:.3}
@@ -698,9 +771,10 @@ set player position to targetPos
 }
 
 fn build_seek_relative_script(delta_seconds: f64, preferred: Option<MacPlayer>) -> String {
+    let clamped_delta = delta_seconds.clamp(-MAX_SEEK_SECONDS, MAX_SEEK_SECONDS);
     let music_body = format!(
         r#"
-set targetPos to (player position) + ({delta_seconds:.3})
+set targetPos to (player position) + ({clamped_delta:.3})
 if targetPos < 0 then set targetPos to 0
 try
     set maxDur to duration of current track
@@ -711,7 +785,7 @@ set player position to targetPos
     );
     let spotify_body = format!(
         r#"
-set targetPos to (player position) + ({delta_seconds:.3})
+set targetPos to (player position) + ({clamped_delta:.3})
 if targetPos < 0 then set targetPos to 0
 try
     set maxDur to (duration of current track) / 1000.0
@@ -799,15 +873,14 @@ mod tests {
         ]);
         let stdout = format!("{music_rec}{RECORD_SEP}{spotify_rec}{RECORD_SEP}");
 
-        let (state, active, perm_denied, errors) =
-            parse_poll_output(&stdout, Some(MacPlayer::Music), 1_750_000_000.0);
+        let parsed = parse_poll_output(&stdout, Some(MacPlayer::Music), 1_750_000_000.0);
 
-        assert!(perm_denied.is_empty());
-        assert!(errors.is_empty());
-        assert_eq!(active, Some(MacPlayer::Spotify));
-        assert!(state.player_connected);
+        assert!(parsed.perm_denied.is_empty());
+        assert!(parsed.errors.is_empty());
+        assert_eq!(parsed.active, Some(MacPlayer::Spotify));
+        assert!(parsed.state.player_connected);
 
-        let track = state.track.expect("expected active track");
+        let track = parsed.state.track.expect("expected active track");
         assert_eq!(track.source, SOURCE_SPOTIFY);
         assert_eq!(track.title.as_deref(), Some("Track Two"));
         assert_eq!(track.artist.as_deref(), Some("Artist Two"));
@@ -838,10 +911,10 @@ mod tests {
             "missing value",
         ]);
         let stdout = format!("{music_rec}{RECORD_SEP}");
-        let (state, active, _, _) = parse_poll_output(&stdout, None, 1000.0);
+        let parsed = parse_poll_output(&stdout, None, 1000.0);
 
-        assert_eq!(active, Some(MacPlayer::Music));
-        let track = state.track.expect("expected music track");
+        assert_eq!(parsed.active, Some(MacPlayer::Music));
+        let track = parsed.state.track.expect("expected music track");
         assert_eq!(track.source, SOURCE_MUSIC);
         assert_eq!(track.title.as_deref(), Some("Song, With | Punctuation"));
         assert_eq!(track.artist, None);
@@ -856,29 +929,48 @@ mod tests {
 
     #[test]
     fn test_parse_poll_output_handles_empty_stopped_and_errors() {
-        let (empty, active, perm, errs) = parse_poll_output("", None, 1000.0);
-        assert!(!empty.player_connected);
-        assert!(empty.track.is_none());
-        assert!(active.is_none());
-        assert!(perm.is_empty());
-        assert!(errs.is_empty());
+        let parsed_empty = parse_poll_output("", None, 1000.0);
+        assert!(!parsed_empty.state.player_connected);
+        assert!(parsed_empty.state.track.is_none());
+        assert!(parsed_empty.active.is_none());
+        assert!(parsed_empty.perm_denied.is_empty());
+        assert!(parsed_empty.errors.is_empty());
 
         let stopped = mk_rec(&["music", "OK", "stopped", "", "", "", "0", "0", "75", ""]);
         let perm_rec = mk_rec(&["spotify", "ERR_PERM"]);
         let stdout = format!("{stopped}{RECORD_SEP}{perm_rec}{RECORD_SEP}");
-        let (state, active, perm, errs) = parse_poll_output(&stdout, None, 1000.0);
-        assert!(state.player_connected);
-        assert!(state.track.is_none());
-        assert_eq!(active, Some(MacPlayer::Music));
-        assert_eq!(perm, vec![MacPlayer::Spotify]);
-        assert!(errs.is_empty());
+        let parsed = parse_poll_output(&stdout, None, 1000.0);
+        assert!(parsed.state.player_connected);
+        assert!(parsed.state.track.is_none());
+        assert_eq!(parsed.active, Some(MacPlayer::Music));
+        assert_eq!(parsed.perm_denied, vec![MacPlayer::Spotify]);
+        assert!(parsed.errors.is_empty());
 
         let err_rec = mk_rec(&["music", "ERR", "-1728", "Can't get current track."]);
-        let (state, _, _, errs) = parse_poll_output(&err_rec, None, 1000.0);
-        assert!(!state.player_connected);
-        assert_eq!(errs.len(), 1);
-        assert_eq!(errs[0].0, MacPlayer::Music);
-        assert_eq!(errs[0].1, "-1728");
+        let parsed_err = parse_poll_output(&err_rec, None, 1000.0);
+        assert!(!parsed_err.state.player_connected);
+        assert_eq!(parsed_err.errors.len(), 1);
+        assert_eq!(parsed_err.errors[0].0, MacPlayer::Music);
+        assert_eq!(parsed_err.errors[0].1, "-1728");
+    }
+
+    #[test]
+    fn test_parse_poll_output_rejects_unsafe_artwork_url() {
+        let rec = mk_rec(&[
+            "spotify",
+            "OK",
+            "playing",
+            "Track",
+            "Artist",
+            "Album",
+            "180000",
+            "10.0",
+            "70",
+            "javascript:alert(1)",
+        ]);
+        let parsed = parse_poll_output(&rec, None, 1000.0);
+        let track = parsed.state.track.expect("track");
+        assert_eq!(track.artwork_url, None);
     }
 
     #[test]
@@ -909,5 +1001,9 @@ mod tests {
         let seek = build_seek_relative_script(-15.5, Some(MacPlayer::Spotify));
         assert!(seek.contains("(player position) + (-15.500)"));
         assert!(seek.contains("if targetPos < 0 then set targetPos to 0"));
+
+        let huge_pos = build_set_position_script(1e20, None);
+        assert!(huge_pos.contains("set targetPos to 1000000.000"));
+        assert!(POLL_SCRIPT.contains("if ps is playing then"));
     }
 }

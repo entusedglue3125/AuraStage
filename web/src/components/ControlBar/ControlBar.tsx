@@ -28,6 +28,11 @@ import {
 import { motionSync } from '../../services/motionSync';
 import { ipcService } from '../../services/ipc';
 import type { KaraokeStatus } from '../../services/notchApi';
+import {
+  detectHostPlatform,
+  getAudioSubsystemLabel,
+  getKaraokeUnsupportedNotice,
+} from '../../services/platform';
 import { CURATED_FONTS, clampTextScalePct, getContrastingInk } from '../../services/typography';
 import { BrowserSyncPanel } from '../Chrome/BrowserSyncPanel';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
@@ -317,13 +322,16 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   ];
 
   if (!isRendered) return null;
+  const hostPlatform = detectHostPlatform();
+  const audioSubsystemLabel = getAudioSubsystemLabel(hostPlatform);
   const useLiquidGlass = localSettings.islandLook !== 'black';
   const karaokeProfile: 'cpu' | 'gpu' = karaokeStatus?.profile ?? localSettings.karaokeProfile ?? 'cpu';
   const karaokeGpuAvailable = Boolean(karaokeStatus?.gpuAvailable);
   const karaokeCpuInstalled = karaokeStatus?.cpuInstalled ?? karaokeStatus?.aiInstalled ?? true;
   const karaokeGpuInstalled = Boolean(karaokeStatus?.gpuInstalled);
   const karaokeInstalling = karaokeStatus?.installState?.status === 'installing';
-  const karaokeSupported = karaokeStatus ? karaokeStatus.supported : true;
+  const karaokeSupported = karaokeStatus ? karaokeStatus.supported : hostPlatform === 'linux';
+  const karaokeUnsupportedMsg = karaokeStatus?.error || getKaraokeUnsupportedNotice(hostPlatform);
   const karaokeMemoryMb =
     typeof karaokeStatus?.memoryMb === 'number' &&
     Number.isFinite(karaokeStatus.memoryMb) &&
@@ -340,8 +348,11 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Verse Settings & Styles"
       onClick={handleRequestClose}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-3 bg-transparent select-none transition-opacity duration-[160ms] ease-out ${
+      className={`fixed inset-0 z-[120] isolate flex items-center justify-center p-2.5 sm:p-3 bg-transparent select-none transition-opacity duration-[160ms] ease-out ${
         isVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
     >
@@ -400,6 +411,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             <h2 className="text-sm font-bold tracking-tight">Verse Settings & Styles</h2>
           </div>
           <button
+            type="button"
+            aria-label="Close Settings"
             onClick={handleRequestClose}
             className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs text-white/70 hover:text-white transition-colors"
           >
@@ -873,18 +886,31 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                   Karaoke Mode (Vocal Remover)
                 </label>
               </div>
-              <button
-                type="button"
-                onClick={() => onToggleKaraoke?.()}
-                disabled={karaokeStatus ? !karaokeStatus.supported : false}
-                className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 disabled:opacity-40 ${
-                  karaokeStatus?.enabled ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
-                }`}
-              >
-                <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
-              </button>
+              {karaokeSupported ? (
+                <button
+                  type="button"
+                  aria-label="Toggle Karaoke Mode"
+                  aria-pressed={Boolean(karaokeStatus?.enabled)}
+                  onClick={() => onToggleKaraoke?.()}
+                  className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 ${
+                    karaokeStatus?.enabled ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                  }`}
+                >
+                  <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+                </button>
+              ) : (
+                <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/10 text-[9.5px] font-semibold text-white/60 shrink-0">
+                  Linux Only
+                </span>
+              )}
             </div>
 
+            {!karaokeSupported ? (
+              <p className="text-[10.5px] text-white/55 leading-relaxed">
+                {karaokeUnsupportedMsg}
+              </p>
+            ) : (
+              <>
             <div className="grid grid-cols-2 gap-2">
               {([
                 {
@@ -1081,6 +1107,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                 ? `Active (${karaokeProfileLabel}${karaokeStatus.latencyMs > 0 ? ` · ~${karaokeStatus.latencyMs}ms` : ''}${karaokeMemoryMb !== null ? ` · ${karaokeMemoryMb} MB RAM` : ''}${karaokePeakMemoryMb !== null ? ` · peak ${karaokePeakMemoryMb} MB` : ''})${karaokeStatus.routedStreams.length ? ` · Routing ${karaokeStatus.routedStreams.map(s => s.name).join(', ')}` : ' · Waiting for playback stream'}${karaokeStatus.targetSink ? ` → ${karaokeStatus.targetSink}` : ''}`
                 : 'Uses a process-bound PipeWire virtual sink — never modifies your default speakers. Shortcut: K.'}
             </p>
+              </>
+            )}
           </div>
 
           {/* Section 5b: Lumn Edge Glow Controls (Phase 2) */}
@@ -1450,7 +1478,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               </span>
             </div>
             <p className="text-[10px] text-white/45">
-              Compensates for PipeWire / speaker / Bluetooth output buffer delay. Negative values delay lyrics so text meets the vocals.
+              Compensates for {audioSubsystemLabel} / speaker / Bluetooth output buffer delay. Negative values delay lyrics so text meets the vocals.
             </p>
             <div className="flex items-center gap-1.5 flex-wrap">
               {[
@@ -1496,7 +1524,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               <Download className="w-3.5 h-3.5 shrink-0 text-white/70" />
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-white/85 truncate tabular-nums">
-                  Verse v{updateState?.currentVersion ?? '1.1.1'}
+                  Verse v{updateState?.currentVersion ?? '1.5.0'}
                   {updateState?.status === 'available' && updateState.latestVersion
                     ? ` · v${updateState.latestVersion} available`
                     : updateState?.status === 'ready' && updateState.latestVersion

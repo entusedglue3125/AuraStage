@@ -35,7 +35,10 @@ const DEFAULT_SAMPLE_RATE: f32 = 48_000.0;
 const DEFAULT_SAMPLE_RATE_HZ: i32 = 48_000;
 const DEFAULT_CHANNELS: i32 = 2;
 const CHUNK_SAMPLES: usize = 1024;
+const MAX_RING_SAMPLES: usize = CHUNK_SAMPLES * 16;
 const MIN_MACOS_MAJOR_FOR_AUDIO: u32 = 13;
+const INITIAL_PERMISSION_BACKOFF_SECS: u64 = 30;
+const MAX_PERMISSION_BACKOFF_SECS: u64 = 300;
 
 /// Structured outcome when starting or running ScreenCaptureKit audio capture.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +77,7 @@ impl Default for AudioFormat {
 struct AudioProcessorState {
     detector: BeatDetector,
     ring: Vec<f32>,
+    chunk: Vec<f32>,
 }
 
 struct AudioOutputHandler {
@@ -109,10 +113,17 @@ impl SCStreamOutputTrait for AudioOutputHandler {
         if guard.ring.len() == prev_len {
             return;
         }
+        // Bound buffered samples if a malformed or oversized callback arrives.
+        if guard.ring.len() > MAX_RING_SAMPLES {
+            let excess = guard.ring.len() - MAX_RING_SAMPLES;
+            guard.ring.drain(..excess);
+        }
 
         while guard.ring.len() >= CHUNK_SAMPLES {
-            let chunk: Vec<f32> = guard.ring.drain(..CHUNK_SAMPLES).collect();
-            let df = guard.detector.process(&chunk, fmt.sample_rate, true);
+            let state = &mut *guard;
+            state.chunk.clear();
+            state.chunk.extend(state.ring.drain(..CHUNK_SAMPLES));
+            let df = state.detector.process(&state.chunk, fmt.sample_rate, true);
             if self.tx.send(df.frame).is_err() {
                 self.stopped.store(true, Ordering::Release);
                 self.stop_notify.notify_one();
@@ -185,8 +196,13 @@ impl BeatCapture {
         tokio::spawn(async move {
             let mut logged_permission_warning = false;
             let mut backoff_ms: u64 = 1_000;
+            let mut perm_backoff_secs: u64 = INITIAL_PERMISSION_BACKOFF_SECS;
 
-            if let Some(version) = unsupported_macos_version() {
+            if let Some(version) = tokio::task::spawn_blocking(unsupported_macos_version)
+                .await
+                .ok()
+                .flatten()
+            {
                 warn!(
                     backend = "screencapturekit",
                     status = "unsupported_macos_version",
@@ -207,6 +223,7 @@ impl BeatCapture {
                 // Wait with zero CPU wakeups until playback starts.
                 if !*playing_rx.borrow_and_update() {
                     send_idle_once(&tx);
+                    perm_backoff_secs = INITIAL_PERMISSION_BACKOFF_SECS;
                     tokio::select! {
                         changed = playing_rx.changed() => {
                             if changed.is_err() {
@@ -240,6 +257,7 @@ impl BeatCapture {
                         );
                         logged_permission_warning = false;
                         backoff_ms = 1_000;
+                        perm_backoff_secs = INITIAL_PERMISSION_BACKOFF_SECS;
                         s
                     }
                     Ok(Err(status)) => {
@@ -272,8 +290,10 @@ impl BeatCapture {
                                         "ScreenCaptureKit permission still unavailable; keeping Beat Glow idle"
                                     );
                                 }
-                                // Retry infrequently so we do not spam TCC prompts or logs.
-                                Duration::from_secs(20)
+                                // Exponentially back off so denied TCC never spams prompts/tccd.
+                                let d = Duration::from_secs(perm_backoff_secs);
+                                perm_backoff_secs = (perm_backoff_secs * 2).min(MAX_PERMISSION_BACKOFF_SECS);
+                                d
                             }
                             CaptureStatus::NoDisplay => {
                                 debug!(
@@ -363,6 +383,9 @@ impl BeatCapture {
                     }
                 }
 
+                // Gate audio callbacks BEFORE stopping the stream so no late CoreAudio
+                // callback can overwrite the idle BeatFrame after stop_capture().
+                stopped.store(true, Ordering::Release);
                 // Always stop capture on a blocking worker thread so Tokio is never stalled.
                 let _ = tokio::task::spawn_blocking(move || {
                     let _ = stream.stop_capture();
@@ -450,6 +473,7 @@ fn create_and_start_stream(
         state: Mutex::new(AudioProcessorState {
             detector: BeatDetector::new(0.62, 0.10),
             ring: Vec::with_capacity(CHUNK_SAMPLES * 2),
+            chunk: Vec::with_capacity(CHUNK_SAMPLES),
         }),
         tx,
         stopped,
@@ -559,9 +583,9 @@ fn decode_sample_slice(bytes: &[u8], fmt: AudioFormat, out: &mut Vec<f32>) {
     out.clear();
     match (fmt.is_float, fmt.bits_per_channel) {
         (true, 32) => {
-            out.reserve(bytes.len() / 4);
-            for chunk in bytes.chunks_exact(4) {
-                let raw = [chunk[0], chunk[1], chunk[2], chunk[3]];
+            let (chunks, _) = bytes.as_chunks::<4>();
+            out.reserve(chunks.len());
+            for &raw in chunks {
                 let s = if fmt.is_big_endian {
                     f32::from_be_bytes(raw)
                 } else {
@@ -571,9 +595,9 @@ fn decode_sample_slice(bytes: &[u8], fmt: AudioFormat, out: &mut Vec<f32>) {
             }
         }
         (false, 32) => {
-            out.reserve(bytes.len() / 4);
-            for chunk in bytes.chunks_exact(4) {
-                let raw = [chunk[0], chunk[1], chunk[2], chunk[3]];
+            let (chunks, _) = bytes.as_chunks::<4>();
+            out.reserve(chunks.len());
+            for &raw in chunks {
                 let s = if fmt.is_big_endian {
                     i32::from_be_bytes(raw)
                 } else {
@@ -583,9 +607,9 @@ fn decode_sample_slice(bytes: &[u8], fmt: AudioFormat, out: &mut Vec<f32>) {
             }
         }
         (false, 16) => {
-            out.reserve(bytes.len() / 2);
-            for chunk in bytes.chunks_exact(2) {
-                let raw = [chunk[0], chunk[1]];
+            let (chunks, _) = bytes.as_chunks::<2>();
+            out.reserve(chunks.len());
+            for &raw in chunks {
                 let s = if fmt.is_big_endian {
                     i16::from_be_bytes(raw)
                 } else {
@@ -598,6 +622,14 @@ fn decode_sample_slice(bytes: &[u8], fmt: AudioFormat, out: &mut Vec<f32>) {
     }
 }
 
+fn resolve_interleaved_channels(buffer_channels: u32, format_channels: usize) -> usize {
+    if buffer_channels > 0 {
+        buffer_channels as usize
+    } else {
+        format_channels.max(1)
+    }
+}
+
 fn append_audio_buffer_list_mono(abl: &AudioBufferList, fmt: AudioFormat, out: &mut Vec<f32>) {
     let num_buffers = abl.num_buffers();
     if num_buffers == 0 {
@@ -606,7 +638,7 @@ fn append_audio_buffer_list_mono(abl: &AudioBufferList, fmt: AudioFormat, out: &
 
     if num_buffers == 1 {
         let Some(buf) = abl.get(0) else { return };
-        let channels = (buf.number_channels as usize).max(fmt.channels).max(1);
+        let channels = resolve_interleaved_channels(buf.number_channels, fmt.channels);
         append_interleaved_buffer_mono(buf, channels, fmt, out);
     } else {
         // Non-interleaved (planar): ScreenCaptureKit normally delivers one f32 buffer per channel.
@@ -747,5 +779,13 @@ mod tests {
             &mut out,
         );
         assert_eq!(out, vec![0.25, -0.5, 0.0, 0.75]);
+    }
+
+    #[test]
+    fn prefers_buffer_channel_count_over_format_default() {
+        assert_eq!(resolve_interleaved_channels(1, 2), 1);
+        assert_eq!(resolve_interleaved_channels(2, 1), 2);
+        assert_eq!(resolve_interleaved_channels(0, 2), 2);
+        assert_eq!(resolve_interleaved_channels(0, 0), 1);
     }
 }

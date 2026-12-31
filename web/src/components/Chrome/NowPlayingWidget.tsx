@@ -33,6 +33,7 @@ import type {
 import type { KaraokeStatus } from '../../services/notchApi';
 import { ipcService } from '../../services/ipc';
 import { formatTrackClock } from '../../services/islandModel';
+import { detectHostPlatform, getKaraokeUnsupportedNotice } from '../../services/platform';
 import { getContrastingInk } from '../../services/typography';
 import { FloatingIsland } from '../Island/FloatingIsland';
 import { LiquidGlassSurface } from './LiquidGlassSurface';
@@ -205,6 +206,9 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
   };
 
   const volume = typeof track.volume === 'number' ? track.volume : 1.0;
+  const hostPlatform = detectHostPlatform();
+  const karaokeSupported = karaokeStatus ? karaokeStatus.supported : hostPlatform === 'linux';
+  const karaokeUnsupportedMsg = karaokeStatus?.error || getKaraokeUnsupportedNotice(hostPlatform);
   const visible = isStandaloneWindow || contained || awake || hovered || isExpanded || isSettingsOpen || !track.playing;
   const useLiquidGlass = settings.islandLook !== 'black';
   const isElectronHost = typeof navigator !== 'undefined' && /\bElectron\//i.test(navigator.userAgent || '');
@@ -351,11 +355,22 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
             <div className="flex items-center gap-0.5 shrink-0">
               {onToggleKaraoke && (
                 <button
-                  onClick={onToggleKaraoke}
-                  title={karaokeStatus?.enabled ? 'Disable Karaoke Mode (K)' : 'Karaoke Mode — Mute Vocals (K)'}
+                  type="button"
+                  disabled={!karaokeSupported}
+                  onClick={() => {
+                    if (!karaokeSupported) return;
+                    onToggleKaraoke();
+                  }}
+                  title={
+                    !karaokeSupported
+                      ? karaokeUnsupportedMsg
+                      : karaokeStatus?.enabled
+                      ? 'Disable Karaoke Mode (K)'
+                      : 'Karaoke Mode — Mute Vocals (K)'
+                  }
                   aria-label="Toggle Karaoke Mode"
                   aria-pressed={Boolean(karaokeStatus?.enabled)}
-                  className={`p-1.5 rounded-lg transition-colors shrink-0 ${
+                  className={`p-1.5 rounded-lg transition-colors shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
                     karaokeStatus?.enabled
                       ? 'bg-[#FF5500] text-white shadow'
                       : 'text-white/55 hover:text-white hover:bg-white/10'
@@ -590,11 +605,22 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
       <div className="flex items-center gap-1 shrink-0">
         {onToggleKaraoke && (
           <button
-            onClick={onToggleKaraoke}
-            title={karaokeStatus?.enabled ? 'Disable Karaoke Mode (K)' : 'Karaoke Mode — Mute Vocals (K)'}
+            type="button"
+            disabled={!karaokeSupported}
+            onClick={() => {
+              if (!karaokeSupported) return;
+              onToggleKaraoke();
+            }}
+            title={
+              !karaokeSupported
+                ? karaokeUnsupportedMsg
+                : karaokeStatus?.enabled
+                ? 'Disable Karaoke Mode (K)'
+                : 'Karaoke Mode — Mute Vocals (K)'
+            }
             aria-label="Toggle Karaoke Mode"
             aria-pressed={Boolean(karaokeStatus?.enabled)}
-            className={`p-1.5 rounded-full transition-colors shrink-0 ${
+            className={`p-1.5 rounded-full transition-colors shrink-0 disabled:opacity-35 disabled:cursor-not-allowed ${
               karaokeStatus?.enabled
                 ? 'bg-[#FF5500] text-white shadow'
                 : 'text-white/60 hover:text-white hover:bg-white/10'

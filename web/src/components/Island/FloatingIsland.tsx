@@ -66,6 +66,10 @@ import {
 } from '../../services/islandModel';
 import { motionSync } from '../../services/motionSync';
 import {
+  detectHostPlatform,
+  getKaraokeUnsupportedNotice,
+} from '../../services/platform';
+import {
   notchApi,
   type DiscordStatus,
   type EnhancedWeather,
@@ -769,6 +773,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
     if (raw.includes('youtube.com') || raw.includes('youtu.be')) return 'YouTube';
     return raw;
   })();
+  const hostPlatform = useMemo(() => detectHostPlatform(), []);
   const karaokeOn = Boolean(karaokeStatus?.enabled);
   const karaokeProfile: 'cpu' | 'gpu' = karaokeStatus?.profile ?? settings.karaokeProfile ?? 'cpu';
   const gpuAvailable = Boolean(karaokeStatus?.gpuAvailable);
@@ -780,7 +785,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   );
   const karaokeVocalLevel = karaokeStatus?.vocalLevel ?? settings.karaokeVocalLevel ?? 0;
   const karaokeAiInstalling = karaokeStatus?.installState?.status === 'installing';
-  const karaokeSupported = karaokeStatus ? karaokeStatus.supported : true;
+  const karaokeSupported = karaokeStatus ? karaokeStatus.supported : hostPlatform === 'linux';
+  const karaokeUnsupportedMsg = karaokeStatus?.error || getKaraokeUnsupportedNotice(hostPlatform);
   const karaokeMemoryMb =
     typeof karaokeStatus?.memoryMb === 'number' &&
     Number.isFinite(karaokeStatus.memoryMb) &&
@@ -1252,15 +1258,21 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                     {onToggleKaraoke && (
                       <button
                         type="button"
-                        onClick={onToggleKaraoke}
+                        disabled={!karaokeSupported}
+                        onClick={() => {
+                          if (!karaokeSupported) return;
+                          onToggleKaraoke();
+                        }}
                         title={
-                          karaokeOn
+                          !karaokeSupported
+                            ? karaokeUnsupportedMsg
+                            : karaokeOn
                             ? 'Karaoke Mode ON — Click to restore vocals (K)'
                             : 'Karaoke Mode — Mute vocals (K)'
                         }
                         aria-label="Toggle Karaoke Mode"
                         aria-pressed={karaokeOn}
-                        className={`p-1.5 rounded-full transition-colors ${
+                        className={`p-1.5 rounded-full transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${
                           karaokeOn
                             ? 'bg-white/20 text-white'
                             : 'text-white/50 hover:text-white hover:bg-white/10'
@@ -1422,6 +1434,10 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                                 type="button"
                                 onClick={() => {
                                   setShowMixer(false);
+                                  if (!karaokeSupported) {
+                                    setShowKaraokePanel(v => !v);
+                                    return;
+                                  }
                                   if (!karaokeOn) {
                                     setShowKaraokePanel(true);
                                     onToggleKaraoke();
@@ -1433,7 +1449,9 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                                   }
                                 }}
                                 title={
-                                  karaokeOn
+                                  !karaokeSupported
+                                    ? karaokeUnsupportedMsg
+                                    : karaokeOn
                                     ? 'Karaoke Mode ON (click to turn off or adjust)'
                                     : 'Turn on Karaoke Mode (mute vocals)'
                                 }
@@ -1442,6 +1460,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                                 className={`px-2 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition-colors shrink-0 ${
                                   karaokeOn
                                     ? 'text-white border border-white/20'
+                                    : !karaokeSupported
+                                    ? 'bg-white/5 text-white/45 hover:text-white/75'
                                     : 'bg-white/8 text-white/65 hover:text-white hover:bg-white/15'
                                 }`}
                                 style={
@@ -1475,6 +1495,19 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                         {showMixer ? (
                           <PlayerMixerDrawer accentColor={palette.accent} playingSource={track.source} />
                         ) : (karaokeOn || showKaraokePanel) && onUpdateKaraoke ? (
+                          !karaokeSupported ? (
+                            <div className="mt-1.5 pt-2 border-t border-white/10 space-y-1">
+                              <div className="flex items-center justify-between gap-2 text-[10px]">
+                                <span className="font-semibold text-white/80">Karaoke Mode</span>
+                                <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-semibold text-white/55">
+                                  Linux Only
+                                </span>
+                              </div>
+                              <p className="text-[9.5px] text-white/55 leading-snug">
+                                {karaokeUnsupportedMsg}
+                              </p>
+                            </div>
+                          ) : (
                           <div className="mt-1.5 pt-2 border-t border-white/10 space-y-1.5">
                             <div className="flex items-center justify-between gap-2 text-[10px]">
                               <div className="flex items-center gap-1.5 min-w-0">
@@ -1597,6 +1630,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                               )}
                             </div>
                           </div>
+                          )
                         ) : (
                           onVolumeChange && (
                             <div className="flex items-center gap-2 px-1">
@@ -1837,8 +1871,13 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                         {onToggleKaraoke && (
                           <button
                             type="button"
-                            onClick={onToggleKaraoke}
-                            className={`w-full px-2.5 py-1.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
+                            disabled={!karaokeSupported}
+                            onClick={() => {
+                              if (!karaokeSupported) return;
+                              onToggleKaraoke();
+                            }}
+                            title={!karaokeSupported ? karaokeUnsupportedMsg : undefined}
+                            className={`w-full px-2.5 py-1.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors disabled:opacity-55 disabled:cursor-not-allowed ${
                               karaokeOn ? 'bg-white/[0.14] border-white/30 text-white' : 'bg-white/5 border-white/10 text-white/65 hover:text-white'
                             }`}
                             style={karaokeOn ? { borderColor: `${palette.accent}70`, backgroundColor: `${palette.accent}20` } : undefined}
@@ -1853,7 +1892,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                                 <p className="text-xs font-semibold leading-tight text-white">Karaoke Mode</p>
                                 <p className="text-[9.5px] text-white/55 truncate">
                                   {!karaokeSupported
-                                    ? 'PipeWire required · Linux'
+                                    ? 'Requires Linux PipeWire'
                                     : !selectedProfileInstalled
                                     ? 'Install Studio AI'
                                     : `${karaokeProfile === 'gpu' ? 'Studio AI · GPU' : 'Studio AI · CPU'} · Vocals ${karaokeVocalLevel}% · Shortcut: K`}
@@ -1861,7 +1900,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                               </div>
                             </div>
                             <span className="text-[10px] font-bold uppercase shrink-0" style={karaokeOn ? { color: palette.accent } : undefined}>
-                              {karaokeOn ? 'On' : 'Off'}
+                              {!karaokeSupported ? 'N/A' : karaokeOn ? 'On' : 'Off'}
                             </span>
                           </button>
                         )}

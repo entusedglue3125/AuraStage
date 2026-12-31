@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Copy, ExternalLink, File, FileAudio, FileImage, FileSpreadsheet, FileText, FileVideo, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import { formatBytes, notchApi, readFileAsDataUrl, type ShelfItem } from '../../../services/notchApi';
+import { detectHostPlatform, getShortcutModifierLabel } from '../../../services/platform';
 
 interface ShelfToolProps {
   pendingFiles?: File[];
@@ -120,7 +121,9 @@ export const ShelfTool: React.FC<ShelfToolProps> = ({ pendingFiles, onConsumePen
         >
           <Plus className="w-5 h-5 text-white/50" />
           <p className="text-xs font-semibold text-white/85">Drop files onto the notch</p>
-          <p className="text-[10px] text-white/45">Or click here / press Ctrl+V to park items temporarily</p>
+          <p className="text-[10px] text-white/45">
+            Or click here / press {getShortcutModifierLabel(detectHostPlatform())}V to park items temporarily
+          </p>
         </div>
       ) : (
         <div

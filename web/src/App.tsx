@@ -19,6 +19,11 @@ import {
   resolveCanvasMode,
 } from './services/overlayMode';
 import {
+  computeMacDockBottomInsetPx,
+  detectHostPlatform,
+  shouldIgnoreSingleKeyShortcut,
+} from './services/platform';
+import {
   applyTotalSyncOffsetMs,
   computeEffectiveLyricsOffsetMs,
   reconcileSyncOffsetForTrack,
@@ -221,6 +226,38 @@ export const App: React.FC = () => {
   const [browserStatus, setBrowserStatus] = useState<BrowserLinkStatus | null>(null);
   const browserStatusRef = useRef<BrowserLinkStatus | null>(null);
   browserStatusRef.current = browserStatus;
+  const hostPlatform = useMemo(() => detectHostPlatform(), []);
+  const [macLyricsBottomInsetPx, setMacLyricsBottomInsetPx] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0;
+    return computeMacDockBottomInsetPx({
+      platform: detectHostPlatform(),
+      windowHeight: window.innerHeight,
+      windowScreenY: window.screenY,
+      screenHeight: window.screen?.height ?? 0,
+      screenAvailHeight: window.screen?.availHeight ?? 0,
+    });
+  });
+
+  useEffect(() => {
+    if (viewMode !== 'lyrics' || hostPlatform !== 'darwin' || typeof window === 'undefined') {
+      setMacLyricsBottomInsetPx(0);
+      return;
+    }
+    const updateInset = () => {
+      setMacLyricsBottomInsetPx(
+        computeMacDockBottomInsetPx({
+          platform: hostPlatform,
+          windowHeight: window.innerHeight,
+          windowScreenY: window.screenY,
+          screenHeight: window.screen?.height ?? 0,
+          screenAvailHeight: window.screen?.availHeight ?? 0,
+        }),
+      );
+    };
+    updateInset();
+    window.addEventListener('resize', updateInset);
+    return () => window.removeEventListener('resize', updateInset);
+  }, [viewMode, hostPlatform]);
 
   const handleSetLyricsEditMode = (enabled: boolean) => {
     const next = Boolean(enabled);
@@ -229,7 +266,7 @@ export const App: React.FC = () => {
     ipcService.setLyricsEditMode(next);
   };
 
-  // Expose global controller for programmatic IPC control
+  // Expose global controller for programmatic IPC / macOS Menu Bar control
   useEffect(() => {
     (window as any).setIslandMode = (mode: IslandMode) => {
       setIslandMode(mode);
@@ -237,7 +274,20 @@ export const App: React.FC = () => {
     (window as any).setLyricsEditMode = (enabled: boolean) => {
       setLyricsEditMode(Boolean(enabled));
     };
-  }, []);
+    if (viewMode !== 'preview') {
+      (window as any).openStudioSettings = () => {
+        setSettingsClosing(false);
+        setIslandMode('settings');
+      };
+    }
+    return () => {
+      delete (window as any).setIslandMode;
+      delete (window as any).setLyricsEditMode;
+      if (viewMode !== 'preview') {
+        delete (window as any).openStudioSettings;
+      }
+    };
+  }, [viewMode]);
   useEffect(() => {
     ipcService.setLyricsOverlayActive(settings.lyricsOverlayEnabled !== false);
   }, [settings.lyricsOverlayEnabled]);
@@ -419,6 +469,8 @@ export const App: React.FC = () => {
   }, []);
 
   const handleToggleKaraoke = useCallback(() => {
+    const supported = karaokeStatus ? karaokeStatus.supported : hostPlatform === 'linux';
+    if (!supported) return;
     const nextOn = !Boolean(karaokeStatus?.enabled);
     void handleUpdateKaraoke({
       enabled: nextOn,
@@ -428,7 +480,8 @@ export const App: React.FC = () => {
       targetScope: settings.karaokeTargetScope ?? 'active_player',
     });
   }, [
-    karaokeStatus?.enabled,
+    karaokeStatus,
+    hostPlatform,
     settings.karaokeProfile,
     settings.karaokeVocalLevel,
     settings.karaokeTargetScope,
@@ -486,12 +539,14 @@ export const App: React.FC = () => {
 
   // Update palette when track artwork or color preset changes
   useEffect(() => {
+    let cancelled = false;
     if (settings.colorPreset === 'album') {
       extractPaletteFromImage(track.artwork_url).then(extracted => {
+        if (cancelled) return;
         setPalette(extracted);
         motionSync.broadcastPalette(extracted);
         ipcService.setPalette(extracted);
-      });
+      }).catch(() => {});
     } else {
       const preset = PRESET_PALETTES[settings.colorPreset];
       if (preset) {
@@ -500,6 +555,9 @@ export const App: React.FC = () => {
         ipcService.setPalette(preset);
       }
     }
+    return () => {
+      cancelled = true;
+    };
   }, [track.artwork_url, settings.colorPreset]);
 
   // Centralized window geometry manager for standalone Now Playing Widget / Dynamic Island window
@@ -568,6 +626,16 @@ export const App: React.FC = () => {
         }
         return;
       }
+      // Standard macOS/Windows/Linux Settings shortcut (Cmd+, / Ctrl+,)
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ',') {
+        if (viewMode !== 'preview') {
+          e.preventDefault();
+          handleToggleSettings();
+        }
+        return;
+      }
+      // Never intercept OS/browser modifier chords (Cmd+C/V/X/A/Z/M/S/F/W/Q/- etc.)
+      if (shouldIgnoreSingleKeyShortcut(e)) return;
       // Don't intercept other shortcuts if typing/scrubbing inside an input or select
       if (
         e.target instanceof HTMLInputElement ||
@@ -661,7 +729,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [settings, viewMode, islandMode, lyricsEditMode, handleToggleKaraoke]);
+  }, [settings, viewMode, islandMode, lyricsEditMode, handleToggleKaraoke, handleToggleSettings, handleCloseSettings]);
 
   const handleUpdateSettings = useCallback((newSettings: AuraStageMotionSettings) => {
     setSettings(newSettings);
@@ -914,6 +982,7 @@ export const App: React.FC = () => {
             spectrum={spectrum}
             onSeek={handleSeek}
             fitToContainer={true}
+            bottomSafeAreaPx={macLyricsBottomInsetPx}
           />
         </LyricsDragShell>
       </main>

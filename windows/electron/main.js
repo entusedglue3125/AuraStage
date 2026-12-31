@@ -1,11 +1,12 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, nativeImage, powerMonitor, powerSaveBlocker, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, clipboard, globalShortcut, nativeImage, nativeTheme, powerMonitor, powerSaveBlocker, screen, shell } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { BridgeServer, PORT, clampLyricsGeometry, computeResizedRect, getWidgetSize } = require('./bridge');
 const { AuraStageIpcClient, defaultConfigDir } = require('./ipc-client');
+const { isSafeUpdateUrl } = require('./updater');
 
 const isMac = process.platform === 'darwin';
 const isWin = process.platform === 'win32';
@@ -130,6 +131,142 @@ function resolveIconPath() {
     if (fs.existsSync(p)) return p;
   }
   return null;
+}
+
+function isAllowedExternalUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const u = new URL(rawUrl.trim());
+    return u.protocol === 'https:' || (u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost'));
+  } catch {
+    return false;
+  }
+}
+
+function isLoopbackBridgeUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const u = new URL(rawUrl.trim());
+    const activePort = String(bridge && bridge.port ? bridge.port : PORT);
+    return (
+      u.protocol === 'http:' &&
+      (u.hostname === '127.0.0.1' || u.hostname === 'localhost') &&
+      u.port === activePort
+    );
+  } catch {
+    return false;
+  }
+}
+
+function attachWebContentsSecurity(win) {
+  if (!win || win.isDestroyed() || !win.webContents) return;
+  const wc = win.webContents;
+  wc.setWindowOpenHandler(({ url }) => {
+    if (isAllowedExternalUrl(url)) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (event, url) => {
+    if (!isLoopbackBridgeUrl(url)) {
+      event.preventDefault();
+      if (isAllowedExternalUrl(url)) {
+        shell.openExternal(url).catch(() => {});
+      }
+    }
+  });
+}
+
+function installApplicationMenu() {
+  if (!isMac) return;
+  const template = [
+    {
+      label: app.name || 'Verse',
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        {
+          label: 'Settings…',
+          accelerator: 'Command+,',
+          click: () => {
+            openPreview();
+            if (previewWin && !previewWin.isDestroyed()) {
+              previewWin.webContents
+                .executeJavaScript('window.openStudioSettings && window.openStudioSettings();')
+                .catch(() => {});
+            }
+          },
+        },
+        {
+          label: 'Check for Updates…',
+          click: () => {
+            bridge?.updateManager?.checkForUpdates({ background: true }).catch(() => {});
+            openPreview();
+            if (previewWin && !previewWin.isDestroyed()) {
+              previewWin.webContents
+                .executeJavaScript('window.openStudioUpdates && window.openStudioUpdates();')
+                .catch(() => {});
+            }
+          },
+        },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        {
+          label: 'Quit Verse',
+          accelerator: 'Command+Q',
+          click: () => shutdownApp(),
+        },
+      ],
+    },
+    {
+      label: 'File',
+      submenu: [{ role: 'close' }],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'pasteAndMatchStyle' },
+        { role: 'delete' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { label: 'Verse Studio', click: () => openPreview() },
+        { type: 'separator' },
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { role: 'front' },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function collectDisplays() {
@@ -437,10 +574,12 @@ function ensureOverlayWindow(store, kind, mon, bounds, { transparent, alwaysOnTo
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   });
   win.setMenuBarVisibility(false);
+  attachWebContentsSecurity(win);
   if (kind === 'standby') {
     win.on('close', e => {
       if (!isQuitting) {
@@ -467,6 +606,22 @@ function syncOverlays() {
   const enabledSet = new Set(filterEnabledMonitors(displays, s.monitorSelection, s.enabledMonitors).map(m => m.name));
 
   const standbyActive = Boolean(s.standbyModeEnabled) && !screenLocked;
+
+  // Prune stale overlay windows for disconnected monitors so they don't leak.
+  for (const store of [lyricsWins, edgeWins, stageWins, standbyWins]) {
+    for (const [mname, win] of Array.from(store.entries())) {
+      if (!byName.has(mname)) {
+        store.delete(mname);
+        if (win && !win.isDestroyed()) {
+          try {
+            win.destroy();
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+  }
 
   // 1. Island Window visibility & style size
   const nextStyle = String(s.nowPlayingWidget || 'top_island');
@@ -923,6 +1078,7 @@ app.whenReady().then(async () => {
           refreshTrayMenu();
         },
         onOpenReleasePage: url => {
+          if (!isSafeUpdateUrl(url)) return false;
           shell.openExternal(url).catch(() => {});
           return true;
         },
@@ -1094,6 +1250,16 @@ app.whenReady().then(async () => {
 
     const startInBackground = process.argv.includes('--background') || process.argv.includes('--minimized');
     const iconPath = resolveIconPath();
+    if (isMac) {
+      nativeTheme.themeSource = 'dark';
+      installApplicationMenu();
+      if (iconPath && app.dock && typeof app.dock.setIcon === 'function') {
+        const dockImg = nativeImage.createFromPath(iconPath);
+        if (!dockImg.isEmpty()) {
+          app.dock.setIcon(dockImg);
+        }
+      }
+    }
     const initSettings = bridge.loadMotionSettings();
     currentWidgetStyle = String(initSettings.nowPlayingWidget || 'top_island');
     const [ww, wh] = getWidgetSize(currentWidgetStyle);
@@ -1113,9 +1279,11 @@ app.whenReady().then(async () => {
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
+        sandbox: true,
       },
     });
     previewWin.setMenuBarVisibility(false);
+    attachWebContentsSecurity(previewWin);
     previewWin.on('close', e => {
       if (!isQuitting) {
         e.preventDefault();
@@ -1152,10 +1320,12 @@ app.whenReady().then(async () => {
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
+        sandbox: true,
         backgroundThrottling: false,
       },
     });
     islandWin.setMenuBarVisibility(false);
+    attachWebContentsSecurity(islandWin);
     applyOverlayWindowBehavior(islandWin, { alwaysOnTop: true });
     islandWin.once('ready-to-show', () => {
       if (!isQuitting && islandDesiredVisible && islandWin && !islandWin.isDestroyed()) {

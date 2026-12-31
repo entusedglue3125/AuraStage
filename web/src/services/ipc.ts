@@ -14,6 +14,7 @@ import {
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './demoData';
 import { parseAndInterpolateLRC } from './interpolator';
 import { shouldTickAnimation } from './overlayMode';
+import type { AudioCaptureBackend, HostPlatform } from './platform';
 import { PlaybackClock } from './playbackClock';
 import { clampVolumeLevel, computeScrubTargetSeconds } from './typography';
 
@@ -86,6 +87,8 @@ class AuraStageIPCService {
   private currentWindowPos: { x: number; y: number } | null = null;
   private tickRafId: number | null = null;
   private pollTimerId: number | null = null;
+  private pollSeq = 0;
+  private destroyed = false;
   private lastTime = performance.now();
   private lastEmitTime = 0;
   private lastIslandTrackEmitTime = 0;
@@ -150,13 +153,15 @@ class AuraStageIPCService {
   }
 
   private scheduleNextPoll(delayMs: number): void {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || this.destroyed) return;
     if (this.pollTimerId !== null) {
       window.clearTimeout(this.pollTimerId);
     }
     this.pollTimerId = window.setTimeout(async () => {
       this.pollTimerId = null;
+      if (this.destroyed) return;
       await this.pollLocalHttpBridge();
+      if (this.destroyed) return;
       const nextDelay = this.currentTrack.playing ? 500 : 1000;
       this.scheduleNextPoll(nextDelay);
     }, delayMs);
@@ -286,6 +291,8 @@ class AuraStageIPCService {
   }
 
   private async pollLocalHttpBridge(): Promise<void> {
+    if (this.destroyed) return;
+    const reqSeq = ++this.pollSeq;
     try {
       const pausedOrDisabledLyrics =
         this.viewParam === 'lyrics' &&
@@ -299,12 +306,43 @@ class AuraStageIPCService {
         ? `${origin}/api/state?lyrics_sig=${encodeURIComponent(this.lastLyricsSig)}`
         : `${origin}/api/state`;
       const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(1000) });
+      if (this.destroyed || reqSeq !== this.pollSeq) return;
       if (res.ok) {
         const data = await res.json();
+        if (this.destroyed || reqSeq !== this.pollSeq) return;
         const isIdlePlaceholder =
           data.track?.source === 'mpris' &&
           (data.track?.title === 'Verse' || data.track?.title === 'AuraStage') &&
           !data.track?.playing;
+        if (isIdlePlaceholder) {
+          this.isSimulation = false;
+          if (this.currentTrack.playing) {
+            this.currentTrack.playing = false;
+            this.playbackClock.setPlaying(false);
+            this.trackListeners.forEach(cb => cb({ ...this.currentTrack }));
+          }
+          if (data.powerState && typeof data.powerState === 'object') {
+            this.applyPowerState({
+              playing: Boolean(data.powerState.playing),
+              screenLocked: Boolean(data.powerState.screenLocked),
+              awakeInhibited: Boolean(data.powerState.awakeInhibited),
+            });
+          } else {
+            this.applyPowerState({
+              playing: false,
+              screenLocked: this.currentPowerState.screenLocked,
+              awakeInhibited: this.currentPowerState.awakeInhibited,
+            });
+          }
+          if (data.settings && typeof data.settings === 'object') {
+            const serialized = JSON.stringify(data.settings);
+            if (serialized !== this.lastSettingsJson) {
+              this.lastSettingsJson = serialized;
+              this.settingsListeners.forEach(cb => cb(data.settings));
+            }
+          }
+          return;
+        }
         if (
           data.track &&
           !isIdlePlaceholder &&
@@ -729,6 +767,8 @@ class AuraStageIPCService {
     captionLabel?: string | null;
     browserConnected?: boolean;
     browserName?: string;
+    platform?: HostPlatform;
+    audioBackend?: AudioCaptureBackend;
   }> {
     try {
       const res = await fetch(`${getBridgeOrigin()}/api/diagnostics`, {
@@ -1256,6 +1296,8 @@ class AuraStageIPCService {
   }
 
   public destroy(): void {
+    this.destroyed = true;
+    this.pollSeq += 1;
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
     }

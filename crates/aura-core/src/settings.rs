@@ -246,14 +246,19 @@ impl AuraStageSettings {
             .unwrap_or_default()
     }
 
-    /// Persist settings to disk atomically.
+    /// Persist settings to disk atomically with owner-only permissions on Unix.
     pub fn save(&self) -> anyhow::Result<()> {
         let path = Self::path();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let tmp = path.with_extension("json.tmp");
+        let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
         std::fs::write(&tmp, serde_json::to_string_pretty(self)?)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
         std::fs::rename(tmp, path)?;
         Ok(())
     }

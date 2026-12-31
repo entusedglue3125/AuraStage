@@ -1,6 +1,32 @@
 /**
  * Per-Song Sync Offset Math, Pinned Favorites & Diagnostic Checklist Helpers
  */
+import type { AudioCaptureBackend, HostPlatform } from './platform';
+
+function detectDiagPlatform(explicit?: string | null): HostPlatform {
+  if (explicit === 'darwin' || explicit === 'win32' || explicit === 'linux') {
+    return explicit;
+  }
+  if (typeof navigator !== 'undefined') {
+    const plat = String(navigator.platform || '');
+    const ua = String(navigator.userAgent || '');
+    if (/Mac|Darwin/i.test(plat) || /Macintosh|Mac OS X/i.test(ua)) return 'darwin';
+    if (/Win/i.test(plat) || /Windows/i.test(ua)) return 'win32';
+  }
+  return 'linux';
+}
+
+function detectDiagAudioBackend(
+  explicit?: string | null,
+  platform?: HostPlatform,
+): AudioCaptureBackend {
+  if (explicit === 'screencapturekit' || explicit === 'wasapi' || explicit === 'pipewire') {
+    return explicit;
+  }
+  if (platform === 'darwin') return 'screencapturekit';
+  if (platform === 'win32') return 'wasapi';
+  return 'pipewire';
+}
 
 export type LyricsSyncMode = 'word_sync' | 'line_sync' | 'plain' | 'none';
 
@@ -21,6 +47,8 @@ export interface DiagnosticInput {
   captionLabel?: string | null;
   browserConnected?: boolean;
   browserName?: string;
+  platform?: HostPlatform;
+  audioBackend?: AudioCaptureBackend;
 }
 
 export interface DiagnosticItem {
@@ -124,7 +152,28 @@ function formatBrowserSourceLabel(mprisPlayerName: string, browserName?: string)
   return cleanBrowser ? `${site} · ${cleanBrowser}` : site;
 }
 
+function formatPlayerName(mprisPlayerName: string, browserName?: string): string {
+  if (!mprisPlayerName) return 'Not detected';
+  if (mprisPlayerName.startsWith('browser:')) {
+    return formatBrowserSourceLabel(mprisPlayerName, browserName);
+  }
+  const stripped = mprisPlayerName.replace('org.mpris.MediaPlayer2.', '');
+  const lower = stripped.toLowerCase();
+  if (lower === 'macos_music' || lower === 'apple_music' || lower === 'music') {
+    return 'Apple Music';
+  }
+  if (lower === 'macos_spotify' || lower === 'spotify_mpris') {
+    return 'Spotify';
+  }
+  if (lower === 'windows_smtc') {
+    return 'Windows Media (SMTC)';
+  }
+  return stripped;
+}
+
 export function computeDiagnosticChecklist(input: DiagnosticInput): DiagnosticChecklist {
+  const platform = detectDiagPlatform(input.platform);
+  const audioBackend = detectDiagAudioBackend(input.audioBackend, platform);
   const hasMetadata = Boolean(input.trackTitle && input.trackArtist);
   const lyricsLabelMap: Record<LyricsSyncMode, string> = {
     word_sync: 'Word-level',
@@ -135,11 +184,33 @@ export function computeDiagnosticChecklist(input: DiagnosticInput): DiagnosticCh
   const lyricsBadge = lyricsLabelMap[input.lyricsSyncMode] ?? 'None';
   const hasLyrics = input.lyricsSyncMode === 'word_sync' || input.lyricsSyncMode === 'line_sync';
 
-  const shortPlayer = input.mprisPlayerName
-    ? input.mprisPlayerName.startsWith('browser:')
-      ? formatBrowserSourceLabel(input.mprisPlayerName, input.browserName)
-      : input.mprisPlayerName.replace('org.mpris.MediaPlayer2.', '')
-    : 'Not detected';
+  const shortPlayer = formatPlayerName(input.mprisPlayerName, input.browserName);
+
+  const playerLabel =
+    platform === 'linux' ? 'MPRIS Player Detected' : 'Media Player Detected';
+  const playerOfflineDetail =
+    platform === 'darwin'
+      ? 'Play Apple Music, Spotify, or link YouTube'
+      : platform === 'win32'
+      ? 'Play Spotify, Apple Music, or any media player'
+      : 'Start Spotify or any MPRIS2 player';
+
+  const audioLabel =
+    audioBackend === 'screencapturekit'
+      ? 'ScreenCaptureKit System Audio'
+      : audioBackend === 'wasapi'
+      ? 'WASAPI System Audio'
+      : 'PipeWire Monitor Audio';
+  const audioActiveDetail =
+    audioBackend === 'screencapturekit'
+      ? 'macOS system audio capture active'
+      : audioBackend === 'wasapi'
+      ? 'WASAPI loopback active'
+      : 'Sink loopback active';
+  const audioIdleDetail =
+    audioBackend === 'screencapturekit'
+      ? 'Paused, idle, or Screen Recording permission needed'
+      : 'Paused or fallback glow active';
 
   const lyricsDetail =
     input.lyricsSource === 'youtube_captions'
@@ -155,10 +226,10 @@ export function computeDiagnosticChecklist(input: DiagnosticInput): DiagnosticCh
   const items: DiagnosticItem[] = [
     {
       id: 'mpris',
-      label: 'MPRIS Player Detected',
+      label: playerLabel,
       ok: Boolean(input.playerConnected),
       badge: input.playerConnected ? 'Connected' : 'Offline',
-      detail: input.playerConnected ? shortPlayer : 'Start Spotify or any MPRIS2 player',
+      detail: input.playerConnected ? shortPlayer : playerOfflineDetail,
     },
     {
       id: 'metadata',
@@ -176,10 +247,10 @@ export function computeDiagnosticChecklist(input: DiagnosticInput): DiagnosticCh
     },
     {
       id: 'audio',
-      label: 'PipeWire Monitor Audio',
+      label: audioLabel,
       ok: Boolean(input.audioCaptureActive),
       badge: input.audioCaptureActive ? 'Live' : 'Idle',
-      detail: input.audioCaptureActive ? 'Sink loopback active' : 'Paused or fallback glow active',
+      detail: input.audioCaptureActive ? audioActiveDetail : audioIdleDetail,
     },
   ];
 

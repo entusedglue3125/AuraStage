@@ -250,6 +250,8 @@ class NotchServices {
     this.clipboardExcluded = new Set();
     this.clipboardClearTimer = null;
     this.clipboardPollTimer = null;
+    this.clipboardPollerEnabled = opts.enableClipboardPoller !== false;
+    this.clipboardLastAccessTs = 0;
 
     this.vaultKey = null;
     this.vaultSalt = null;
@@ -270,14 +272,20 @@ class NotchServices {
     this.weatherCache = new Map();
     this.downloadTokens = new Map();
 
-    if (opts.enableClipboardPoller !== false && this.electron?.clipboard) {
+    if (this.clipboardPollerEnabled && this.electron?.clipboard && process.platform !== 'darwin') {
       this._startClipboardPoller();
     }
   }
 
   destroy() {
-    if (this.clipboardPollTimer) clearInterval(this.clipboardPollTimer);
-    if (this.clipboardClearTimer) clearTimeout(this.clipboardClearTimer);
+    if (this.clipboardPollTimer) {
+      clearInterval(this.clipboardPollTimer);
+      this.clipboardPollTimer = null;
+    }
+    if (this.clipboardClearTimer) {
+      clearTimeout(this.clipboardClearTimer);
+      this.clipboardClearTimer = null;
+    }
   }
 
   // ── Store ───────────────────────────────────────────────────────────────
@@ -426,11 +434,15 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
   }
 
   // ── Clipboard (In-Memory Only) ──────────────────────────────────────────
-  _startClipboardPoller() {
-    this.clipboardPollTimer = setInterval(() => {
-      try {
-        const cb = this.electron?.clipboard;
-        if (!cb) return;
+  _sampleClipboardOnce() {
+    try {
+      const cb = this.electron?.clipboard;
+      if (!cb) return;
+      // Check availableFormats() first so we never trigger macOS NSPasteboard
+      // image/public.png materialization unless an image format is actually present.
+      const formats = typeof cb.availableFormats === 'function' ? cb.availableFormats() : null;
+      const hasText = !formats || formats.some(f => /^text\/(plain|unicode|html|uri-list)/i.test(f));
+      if (hasText) {
         const text = cb.readText();
         if (text && text.trim()) {
           const trimmed = text.trim();
@@ -438,14 +450,31 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
           this._recordClipboard(kind, text, trimmed.slice(0, 260));
           return;
         }
+      }
+      const hasImage = !formats || formats.some(f => /^image\//i.test(f));
+      if (hasImage && typeof cb.readImage === 'function') {
         const img = cb.readImage();
         if (img && !img.isEmpty()) {
           const buf = img.resize({ width: Math.min(320, img.getSize().width) }).toPNG();
           const sig = crypto.createHash('sha1').update(buf).digest('hex');
           this._recordClipboard('image', sig, `data:image/png;base64,${buf.toString('base64')}`);
         }
-      } catch { /* ignore */ }
-    }, 1500);
+      }
+    } catch { /* ignore */ }
+  }
+
+  _startClipboardPoller() {
+    if (this.clipboardPollTimer) return;
+    this.clipboardPollTimer = setInterval(() => {
+      // On macOS, pause background polling after 60s of clipboard UI inactivity
+      // to eliminate idle NSPasteboard wakeups and privacy churn.
+      if (process.platform === 'darwin' && Date.now() - this.clipboardLastAccessTs > 60000) {
+        clearInterval(this.clipboardPollTimer);
+        this.clipboardPollTimer = null;
+        return;
+      }
+      this._sampleClipboardOnce();
+    }, process.platform === 'darwin' ? 3000 : 1500);
   }
 
   _recordClipboard(kind, content, preview) {
@@ -487,6 +516,13 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
   }
 
   getClipboardItems() {
+    this.clipboardLastAccessTs = Date.now();
+    if (this.clipboardPollerEnabled && this.electron?.clipboard) {
+      this._sampleClipboardOnce();
+      if (!this.clipboardPollTimer) {
+        this._startClipboardPoller();
+      }
+    }
     return this.clipboardItems.map(({ hash, ...rest }) => rest);
   }
 
@@ -1518,7 +1554,10 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
     const q = String(query || '').trim();
     if (q.length < 2) return [];
     try {
-      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`);
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!r.ok) return [];
       const d = await r.json();
       return (d.results || []).map(x => ({ name: x.name, admin1: x.admin1 || '', country: x.country || '', lat: x.latitude, lon: x.longitude }));
     } catch { return []; }
@@ -1534,11 +1573,13 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
     let rLon = lon;
     if (rLat == null || rLon == null) {
       try {
-        const gr = await fetch('https://ipwho.is/');
-        const g = await gr.json();
-        if (g.latitude != null && g.longitude != null) {
-          rLat = g.latitude; rLon = g.longitude;
-          if (!rCity) rCity = g.city || '';
+        const gr = await fetch('https://ipwho.is/', { signal: AbortSignal.timeout(5000) });
+        if (gr.ok) {
+          const g = await gr.json();
+          if (g.latitude != null && g.longitude != null) {
+            rLat = g.latitude; rLon = g.longitude;
+            if (!rCity) rCity = g.city || '';
+          }
         }
       } catch { /* ignore */ }
     }
@@ -1555,7 +1596,10 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
         forecast_days: '7',
         timezone: 'auto',
       });
-      const r = await fetch(`https://api.open-meteo.com/v1/forecast?${qs.toString()}`);
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?${qs.toString()}`, {
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return { error: `Weather service HTTP ${r.status}`, unit: useF ? 'f' : 'c' };
       const raw = await r.json();
       const cur = raw.current || {};
       const h = raw.hourly || {};

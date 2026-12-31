@@ -72,6 +72,10 @@ jobs:
         working-directory: windows/electron
         run: npm install --no-audit --no-fund
 
+      - name: Run Electron unit tests
+        working-directory: windows/electron
+        run: node --test *.test.js
+
       - name: Package macOS DMG (arm64)
         working-directory: windows/electron
         env:

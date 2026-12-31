@@ -55,15 +55,26 @@ impl DiaryService {
 
     /// Total listening minutes in the last 7 days.
     pub async fn week_minutes(&self) -> f64 {
+        let (minutes, _, _) = self.stats().await;
+        minutes
+    }
+
+    /// Return `(week_minutes, total_plays, total_albums)` from in-memory state.
+    pub async fn stats(&self) -> (f64, usize, usize) {
         // Each play represents one track (~3.5 min average).
-        // Real implementation would track actual duration.
         let diary = self.diary.lock().await;
         let now = chrono::Utc::now();
         let week_ago = now - chrono::Duration::days(7);
-        diary.plays.iter().filter(|p| {
-            chrono::DateTime::parse_from_rfc3339(&p.played_at)
-                .map(|t| t > week_ago)
-                .unwrap_or(false)
-        }).count() as f64 * 3.5
+        let week_minutes = diary
+            .plays
+            .iter()
+            .filter(|p| {
+                chrono::DateTime::parse_from_rfc3339(&p.played_at)
+                    .map(|t| t > week_ago)
+                    .unwrap_or(false)
+            })
+            .count() as f64
+            * 3.5;
+        (week_minutes, diary.plays.len(), diary.albums.len())
     }
 }

@@ -717,8 +717,8 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
         ...style,
       }}
     >
-      {/* Optional Chromium-only subtle SVG displacement backdrop filter (skipped in liquid mode so Snell refraction stays optically crisp) */}
-      {canSvgRefract && !isWindowsIslandWindow && !isLiquidStyle && (
+      {/* Optional Chromium-only subtle SVG displacement backdrop filter (skipped in liquid mode and on tinted popovers so Blink/Metal backdrop compositing never bleeds through) */}
+      {canSvgRefract && !tintColor && !isWindowsIslandWindow && !isLiquidStyle && (
         <svg
           width="0"
           height="0"
@@ -787,7 +787,7 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
             background: resolvedTint,
             backdropFilter: backdropUrl ? undefined : backdropCss,
             WebkitBackdropFilter: backdropUrl ? undefined : backdropCss,
-            ...(canSvgRefract && !backdropUrl && !isWindowsIslandWindow && !isLiquidStyle ? { filter: `url(#aura-lg-${filterUid})` } : {}),
+            ...(canSvgRefract && !tintColor && !backdropUrl && !isWindowsIslandWindow && !isLiquidStyle ? { filter: `url(#aura-lg-${filterUid})` } : {}),
           }}
         />
       )}

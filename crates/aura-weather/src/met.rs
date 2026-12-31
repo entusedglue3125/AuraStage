@@ -64,11 +64,15 @@ struct Next1HoursDetails {
 }
 
 pub async fn fetch_weather(client: &reqwest::Client, lat: f64, lon: f64) -> Result<WeatherForecast> {
+    if !lat.is_finite() || !lon.is_finite() || !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+        return Err(anyhow!("invalid coordinates: lat={lat}, lon={lon}"));
+    }
     let url = format!("{}?lat={:.2}&lon={:.2}", MET_URL, lat, lon);
     debug!(url = %url, "Fetching weather");
 
     let resp = client
         .get(&url)
+        .timeout(std::time::Duration::from_secs(10))
         .header("User-Agent", USER_AGENT)
         .send()
         .await
@@ -130,4 +134,17 @@ fn build_forecast(ts: &[Timeseries]) -> Result<WeatherForecast> {
         hours,
         city: None, // Reverse geocoding is optional
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn rejects_out_of_range_or_non_finite_coordinates() {
+        let client = reqwest::Client::new();
+        assert!(fetch_weather(&client, f64::NAN, 0.0).await.is_err());
+        assert!(fetch_weather(&client, 95.0, 0.0).await.is_err());
+        assert!(fetch_weather(&client, 10.0, -200.0).await.is_err());
+    }
 }

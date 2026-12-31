@@ -27,6 +27,8 @@ const INSTALL_MODE_LABELS: Record<UpdateInstallMode, string> = {
   linux_portable: 'Linux Portable',
   windows_setup: 'Windows Installer',
   windows_portable: 'Windows Portable',
+  macos_dmg: 'macOS DMG',
+  macos_app: 'macOS App',
   source_checkout: 'Source Checkout',
 };
 
@@ -48,7 +50,7 @@ export const UpdatePanel: React.FC<UpdatePanelProps> = ({
   accentColor = '#FF5500',
 }) => {
   const status = updateState?.status ?? 'idle';
-  const currentVer = updateState?.currentVersion ?? '1.1.1';
+  const currentVer = updateState?.currentVersion ?? '1.5.0';
   const latestVer = updateState?.latestVersion;
   const installLabel = updateState?.installMode
     ? INSTALL_MODE_LABELS[updateState.installMode] || updateState.installMode

@@ -126,6 +126,9 @@ pub(crate) async fn fetch_lyrics_with_base(
         0
     };
 
+    let mut any_http_reachable = false;
+    let mut last_err: Option<anyhow::Error> = None;
+
     // 1. Try exact match with sanitized metadata if duration > 0
     if dur_round > 0 && !clean_title.is_empty() && !clean_artist.is_empty() {
         let url = format!(
@@ -136,28 +139,47 @@ pub(crate) async fn fetch_lyrics_with_base(
             dur_round,
         );
         debug!(url = %url, "Fetching lyrics via /api/get");
-        if let Ok(resp) = client.get(&url).send().await {
-            if resp.status().is_success() {
-                if let Ok(data) = resp.json::<LrclibResponse>().await {
-                    if is_synced_response(&data) {
-                        return Ok(Some(into_fetched(data)));
+        match client.get(&url).send().await {
+            Ok(resp) => {
+                let status = resp.status();
+                if status.is_success() {
+                    any_http_reachable = true;
+                    if let Ok(data) = resp.json::<LrclibResponse>().await {
+                        if is_synced_response(&data) {
+                            return Ok(Some(into_fetched(data)));
+                        }
                     }
+                } else if status.is_client_error() {
+                    any_http_reachable = true;
+                } else {
+                    last_err = Some(anyhow::anyhow!("LRCLIB /api/get HTTP {status}"));
                 }
+            }
+            Err(e) => {
+                last_err = Some(e.into());
             }
         }
     }
 
     // 2. Fallback to /api/search with sanitized metadata
-    if let Some(found) =
-        search_lyrics(client, base_url, &clean_title, &clean_artist, duration).await
-    {
-        return Ok(Some(found));
+    match search_lyrics(client, base_url, &clean_title, &clean_artist, duration).await {
+        Ok(Some(found)) => return Ok(Some(found)),
+        Ok(None) => any_http_reachable = true,
+        Err(e) => last_err = Some(e),
     }
 
     // 3. If sanitization changed title or artist, retry /api/search with raw values
     if clean_title != title || clean_artist != artist {
-        if let Some(found) = search_lyrics(client, base_url, title, artist, duration).await {
-            return Ok(Some(found));
+        match search_lyrics(client, base_url, title, artist, duration).await {
+            Ok(Some(found)) => return Ok(Some(found)),
+            Ok(None) => any_http_reachable = true,
+            Err(e) => last_err = Some(e),
+        }
+    }
+
+    if !any_http_reachable {
+        if let Some(err) = last_err {
+            return Err(err);
         }
     }
 
@@ -170,7 +192,7 @@ async fn search_lyrics(
     title: &str,
     artist: &str,
     duration: f64,
-) -> Option<FetchedLyrics> {
+) -> Result<Option<FetchedLyrics>> {
     let search_url = format!(
         "{}/api/search?track_name={}&artist_name={}",
         base_url,
@@ -178,12 +200,16 @@ async fn search_lyrics(
         urlencoding(artist),
     );
     debug!(url = %search_url, "Searching lyrics via /api/search");
-    let resp = client.get(&search_url).send().await.ok()?;
-    if !resp.status().is_success() {
-        return None;
+    let resp = client.get(&search_url).send().await?;
+    let status = resp.status();
+    if status.is_server_error() {
+        return Err(anyhow::anyhow!("LRCLIB /api/search HTTP {status}"));
     }
-    let list = resp.json::<Vec<LrclibResponse>>().await.ok()?;
-    select_best_synced_result(list, duration)
+    if !status.is_success() {
+        return Ok(None);
+    }
+    let list = resp.json::<Vec<LrclibResponse>>().await?;
+    Ok(select_best_synced_result(list, duration))
 }
 
 fn urlencoding(s: &str) -> String {

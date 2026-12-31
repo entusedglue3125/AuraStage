@@ -187,22 +187,41 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     };
   }, [usingDemo, demoPaused]);
 
-  // Refresh displays & diagnostics when visible or when diagnostic/screen popovers open
+  // Refresh diagnostics periodically (faster when diagnostics popover is open)
   useEffect(() => {
+    let alive = true;
     const loadDiag = () => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      ipcService.getDiagnostics().then(setDiagRaw).catch(() => {});
-      ipcService.getDisplays().then(setDisplays).catch(() => {});
+      ipcService.getDiagnostics().then(d => {
+        if (alive) setDiagRaw(d);
+      }).catch(() => {});
     };
     loadDiag();
-    const t = window.setInterval(loadDiag, 2500);
-    return () => window.clearInterval(t);
+    const t = window.setInterval(loadDiag, openPopover === 'diagnostics' ? 2500 : 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
   }, [openPopover]);
 
-  // Expose tray shortcut to jump directly to Updates popover and poll update status
+  // Refresh connected displays on mount and when Screen popover opens
+  useEffect(() => {
+    let alive = true;
+    if (openPopover === null || openPopover === 'screen') {
+      ipcService.getDisplays().then(list => {
+        if (alive) setDisplays(list);
+      }).catch(() => {});
+    }
+    return () => {
+      alive = false;
+    };
+  }, [openPopover]);
+
+  // Expose tray/menu shortcuts (Updates & Settings / Cmd+,) and poll update status
   useEffect(() => {
     if (typeof window !== 'undefined') {
       (window as any).openStudioUpdates = () => setOpenPopover('updates');
+      (window as any).openStudioSettings = () => setOpenPopover('screen');
     }
     let active = true;
     const pollMs =
@@ -224,19 +243,38 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     return () => {
       active = false;
       window.clearInterval(t);
+      if (typeof window !== 'undefined') {
+        delete (window as any).openStudioUpdates;
+        delete (window as any).openStudioSettings;
+      }
     };
   }, [openPopover, updateState?.status]);
 
-  // Close popovers when clicking outside top bar
+  // Close popovers on click outside top bar or Escape; open Settings popover on Cmd/Ctrl+,
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (barRef.current && !barRef.current.contains(e.target as Node)) {
         setOpenPopover(null);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && openPopover !== null) {
+        e.preventDefault();
+        setOpenPopover(null);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ',') {
+        e.preventDefault();
+        setOpenPopover(prev => (prev === 'screen' ? null : 'screen'));
+      }
+    };
     window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openPopover]);
 
   const commitSettings = (next: AuraStageMotionSettings, debounce = false) => {
     setLocalSettings(next);
@@ -333,7 +371,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   return (
     <div className="w-screen h-screen bg-[#0B0B10] text-white flex flex-col overflow-hidden select-none p-3 sm:p-4 gap-3">
       {/* ── Top Bar: Brand + Status Dot + 4 Compact Popovers ── */}
-      <div ref={barRef} className="relative z-40 shrink-0">
+      <div ref={barRef} className="relative z-[100] isolate shrink-0">
         <LiquidGlassSurface
           enabled={useLiquidGlass}
           cornerRadius={16}
@@ -357,7 +395,10 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
 
           {/* Player Diagnostic Dot Button */}
           <button
+            type="button"
             onClick={() => setOpenPopover(prev => (prev === 'diagnostics' ? null : 'diagnostics'))}
+            aria-haspopup="dialog"
+            aria-expanded={openPopover === 'diagnostics'}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-medium transition-colors"
             title="Player Sync & Audio Diagnostics"
           >
@@ -425,7 +466,10 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setOpenPopover(prev => (prev === tab.id ? null : tab.id))}
+                aria-haspopup="dialog"
+                aria-expanded={active}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
                   active
                     ? 'bg-white/20 text-white border border-white/30'
@@ -440,6 +484,8 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           <button
             type="button"
             onClick={() => setOpenPopover(prev => (prev === 'updates' ? null : 'updates'))}
+            aria-haspopup="dialog"
+            aria-expanded={openPopover === 'updates'}
             className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
               openPopover === 'updates'
                 ? 'bg-white/20 text-white border border-white/30'
@@ -473,16 +519,20 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
 
         {/* ── Popover Panels ── */}
         {openPopover === 'diagnostics' && (
-          <div className="absolute top-full left-3 mt-2 w-[360px] max-w-[92vw] z-50">
+          <div
+            role="dialog"
+            aria-label="Player Diagnostics & Sync Nudge"
+            className="absolute top-full left-3 mt-2 w-[360px] max-w-[92vw] z-[110] isolate"
+          >
             <LiquidGlassSurface
               enabled={useLiquidGlass}
               cornerRadius={16}
               displacementScale={44}
               blurAmount={0.14}
               elasticity={0.04}
-              tintColor="rgba(20, 20, 30, 0.78)"
+              tintColor="rgba(16, 17, 24, 0.94)"
               className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
-              contentClassName="w-full h-full p-3.5 space-y-3"
+              contentClassName="w-full max-h-[calc(100vh-88px)] overflow-y-auto modal-scrollbar p-3.5 space-y-3"
             >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
@@ -600,16 +650,20 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
         )}
 
         {openPopover === 'updates' && (
-          <div className="absolute top-full right-3 mt-2 w-[340px] max-w-[92vw] z-50">
+          <div
+            role="dialog"
+            aria-label="Verse Updates"
+            className="absolute top-full right-3 mt-2 w-[340px] max-w-[92vw] z-[110] isolate"
+          >
             <LiquidGlassSurface
               enabled={useLiquidGlass}
               cornerRadius={16}
               displacementScale={44}
               blurAmount={0.14}
               elasticity={0.04}
-              tintColor="rgba(20, 20, 30, 0.78)"
+              tintColor="rgba(16, 17, 24, 0.94)"
               className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
-              contentClassName="w-full h-full p-3.5"
+              contentClassName="w-full max-h-[calc(100vh-88px)] overflow-y-auto modal-scrollbar p-3.5"
             >
               <UpdatePanel
                 updateState={updateState}
@@ -634,16 +688,20 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
         )}
 
         {openPopover === 'size' && (
-          <div className="absolute top-full right-3 mt-2 w-[300px] z-50">
+          <div
+            role="dialog"
+            aria-label="Text Size Scale"
+            className="absolute top-full right-3 mt-2 w-[300px] max-w-[92vw] z-[110] isolate"
+          >
             <LiquidGlassSurface
               enabled={useLiquidGlass}
               cornerRadius={16}
               displacementScale={44}
               blurAmount={0.14}
               elasticity={0.04}
-              tintColor="rgba(20, 20, 30, 0.78)"
+              tintColor="rgba(16, 17, 24, 0.94)"
               className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
-              contentClassName="w-full h-full p-3.5 space-y-2.5"
+              contentClassName="w-full max-h-[calc(100vh-88px)] overflow-y-auto modal-scrollbar p-3.5 space-y-2.5"
             >
             <div className="flex justify-between items-center text-xs">
               <span className="font-bold">Text Size Scale</span>
@@ -680,16 +738,20 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
         )}
 
         {openPopover === 'font' && (
-          <div className="absolute top-full right-3 mt-2 w-[340px] z-50">
+          <div
+            role="dialog"
+            aria-label="Curated Typefaces"
+            className="absolute top-full right-3 mt-2 w-[340px] max-w-[92vw] z-[110] isolate"
+          >
             <LiquidGlassSurface
               enabled={useLiquidGlass}
               cornerRadius={16}
               displacementScale={44}
               blurAmount={0.14}
               elasticity={0.04}
-              tintColor="rgba(20, 20, 30, 0.78)"
+              tintColor="rgba(16, 17, 24, 0.94)"
               className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
-              contentClassName="w-full h-full p-3.5 space-y-2"
+              contentClassName="w-full max-h-[calc(100vh-88px)] overflow-y-auto modal-scrollbar p-3.5 space-y-2"
             >
             <span className="text-xs font-bold block">7 Curated Typefaces</span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -716,16 +778,20 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
         )}
 
         {openPopover === 'screen' && (
-          <div className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] z-50">
+          <div
+            role="dialog"
+            aria-label="Overlays, Displays & Power"
+            className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] z-[110] isolate"
+          >
             <LiquidGlassSurface
               enabled={useLiquidGlass}
               cornerRadius={16}
               displacementScale={44}
               blurAmount={0.14}
               elasticity={0.04}
-              tintColor="rgba(20, 20, 30, 0.78)"
+              tintColor="rgba(16, 17, 24, 0.94)"
               className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
-              contentClassName="w-full h-full p-3.5 space-y-3"
+              contentClassName="w-full max-h-[calc(100vh-88px)] overflow-y-auto modal-scrollbar p-3.5 space-y-3"
             >
             <span className="text-xs font-bold block">Overlays, Displays & Power</span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -862,16 +928,20 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
         )}
 
         {openPopover === 'aesthetics' && (
-          <div className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] z-50">
+          <div
+            role="dialog"
+            aria-label="Aesthetics & Edge Lighting"
+            className="absolute top-full right-3 mt-2 w-[360px] max-w-[92vw] z-[110] isolate"
+          >
             <LiquidGlassSurface
               enabled={useLiquidGlass}
               cornerRadius={16}
               displacementScale={44}
               blurAmount={0.14}
               elasticity={0.04}
-              tintColor="rgba(20, 20, 30, 0.78)"
+              tintColor="rgba(16, 17, 24, 0.94)"
               className={`rounded-2xl border border-white/15 shadow-2xl ${useLiquidGlass ? '' : 'bg-[#161620]'}`}
-              contentClassName="w-full h-full p-3.5 space-y-3"
+              contentClassName="w-full max-h-[calc(100vh-88px)] overflow-y-auto modal-scrollbar p-3.5 space-y-3"
             >
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold">Aesthetics & Edge Lighting</span>
@@ -959,7 +1029,10 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
       </div>
 
       {/* ── Live Preview Stage Viewport ── */}
-      <div className="relative flex-1 min-h-0 rounded-2xl overflow-hidden border border-white/10 bg-black shadow-2xl">
+      <div
+        className="relative z-0 isolate flex-1 min-h-0 rounded-2xl overflow-hidden border border-white/10 bg-black shadow-2xl"
+        style={{ contain: 'layout paint' }}
+      >
         {localSettings.background === 'aura' && (
           <AuraShader palette={previewPalette} spectrum={previewSpectrum} active={!usingDemo || !demoPaused} />
         )}
@@ -1147,7 +1220,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
 
       {/* ── Compact Style / Standby Design Tile Grid ── */}
       {studioTab === 'standby' ? (
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 shrink-0">
+        <div className="relative z-10 grid grid-cols-2 sm:grid-cols-6 gap-2 shrink-0">
           {STANDBY_DESIGNS.map(sd => {
             const active = (localSettings.standbyDesign ?? 'cover') === sd.id;
             const icon =
@@ -1212,7 +1285,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5 shrink-0">
+        <div className="relative z-10 grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-1.5 shrink-0">
           {STYLE_CARDS.map(card => {
             const active = localSettings.style === card.id;
             const pinned = pinnedList.includes(card.id);

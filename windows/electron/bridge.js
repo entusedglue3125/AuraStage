@@ -490,7 +490,19 @@ function parseWordsyncYaml(lyricsfile) {
   }
 }
 
-function buildDiagnosticsPayload(state, lyricsData, beatData, browserStatus = null) {
+function getDiagnosticsPlatform(platform = process.platform) {
+  if (platform === 'darwin') return 'darwin';
+  if (platform === 'win32') return 'win32';
+  return 'linux';
+}
+
+function getAudioBackendForPlatform(platform = process.platform) {
+  if (platform === 'darwin') return 'screencapturekit';
+  if (platform === 'win32') return 'wasapi';
+  return 'pipewire';
+}
+
+function buildDiagnosticsPayload(state, lyricsData, beatData, browserStatus = null, platform = process.platform) {
   const st = state || {};
   const lyr = lyricsData || {};
   const beat = beatData || {};
@@ -506,7 +518,10 @@ function buildDiagnosticsPayload(state, lyricsData, beatData, browserStatus = nu
     else if (lyr.raw_lrc) syncMode = 'line_sync';
     else syncMode = 'none';
   }
+  const resolvedPlatform = getDiagnosticsPlatform(platform);
   return {
+    platform: resolvedPlatform,
+    audioBackend: getAudioBackendForPlatform(resolvedPlatform),
     playerConnected,
     mprisPlayerName: src,
     trackTitle: title,
@@ -607,7 +622,11 @@ class BridgeServer {
   _writeBridgeToken() {
     try {
       fs.mkdirSync(this.configDir, { recursive: true });
-      fs.writeFileSync(this.tokenFile, this.bridgeToken, 'utf8');
+      const opts = process.platform !== 'win32' ? { encoding: 'utf8', mode: 0o600 } : 'utf8';
+      fs.writeFileSync(this.tokenFile, this.bridgeToken, opts);
+      if (process.platform !== 'win32') {
+        fs.chmodSync(this.tokenFile, 0o600);
+      }
     } catch {
       // ignore
     }
@@ -617,11 +636,20 @@ class BridgeServer {
     this.displays = Array.isArray(monitors) ? monitors.map(m => ({ ...m })) : [];
     const primary = this.displays.find(m => m.primary) || this.displays[0];
     if (primary) {
+      const px = Number(primary.x || 0);
+      const py = Number(primary.y || 0);
+      const pw = Number(primary.width || primary.w || 1920);
+      const ph = Number(primary.height || primary.h || 1080);
       this.primaryMon = {
-        x: Number(primary.x || 0),
-        y: Number(primary.y || 0),
-        width: Number(primary.width || primary.w || 1920),
-        height: Number(primary.height || primary.h || 1080),
+        x: px,
+        y: py,
+        width: pw,
+        height: ph,
+        work_x: Number(primary.work_x !== undefined ? primary.work_x : px),
+        work_y: Number(primary.work_y !== undefined ? primary.work_y : py),
+        work_w: Number(primary.work_w !== undefined ? primary.work_w : pw),
+        work_h: Number(primary.work_h !== undefined ? primary.work_h : ph),
+        has_notch: Boolean(primary.has_notch),
       };
     }
   }
@@ -710,14 +738,22 @@ class BridgeServer {
     const style = widgetStyle || this.loadMotionSettings().nowPlayingWidget || 'top_island';
     const [w, h] = getWidgetSize(style);
     const { x: px, y: py, width: pw, height: ph } = this.primaryMon;
+    const wx = Number(this.primaryMon.work_x !== undefined ? this.primaryMon.work_x : px);
+    const wy = Number(this.primaryMon.work_y !== undefined ? this.primaryMon.work_y : py);
+    const ww = Number(this.primaryMon.work_w !== undefined ? this.primaryMon.work_w : pw);
+    const wh = Number(this.primaryMon.work_h !== undefined ? this.primaryMon.work_h : ph);
     if (style === 'minimal_pill') {
-      return { x: px + Math.max(0, Math.floor((pw - w) / 2)), y: py + Math.max(14, ph - h - 24) };
+      return { x: wx + Math.max(0, Math.floor((ww - w) / 2)), y: wy + Math.max(14, wh - h - 24) };
     }
     if (style === 'vinyl_corner') {
-      return { x: px + 24, y: py + Math.max(14, ph - h - 24) };
+      return { x: wx + 24, y: wy + Math.max(14, wh - h - 24) };
     }
     const shape = this.loadMotionSettings().islandShape;
-    return { x: px + Math.max(0, Math.floor((pw - w) / 2)), y: shape === 'floating' ? py + 14 : py };
+    if (shape === 'floating') {
+      const floatY = this.primaryMon.has_notch ? wy + 6 : py + 14;
+      return { x: px + Math.max(0, Math.floor((pw - w) / 2)), y: floatY };
+    }
+    return { x: px + Math.max(0, Math.floor((pw - w) / 2)), y: py };
   }
 
   _loadAllWidgetPositions() {
@@ -1249,7 +1285,10 @@ class BridgeServer {
       const blStatus = this.browserLink.getStatus(this._bridgeUrl());
       let payload;
       if (diag && 'player_connected' in diag) {
+        const resolvedPlatform = getDiagnosticsPlatform();
         payload = {
+          platform: resolvedPlatform,
+          audioBackend: getAudioBackendForPlatform(resolvedPlatform),
           playerConnected: Boolean(diag.player_connected),
           mprisPlayerName: String(diag.mpris_player_name || ''),
           trackTitle: String(diag.track_title || ''),
@@ -1324,11 +1363,12 @@ class BridgeServer {
       return;
     }
 
-    // Serve static SPA assets from web/dist cleanly
+    // Serve static SPA assets from web/dist cleanly (strict path containment)
     const distRoot = path.resolve(this.distDir);
     const rel = p === '/' ? 'index.html' : p.replace(/^\/+/, '');
     let filePath = path.resolve(distRoot, rel);
-    if (!filePath.startsWith(distRoot) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    const insideDist = filePath === distRoot || filePath.startsWith(distRoot + path.sep);
+    if (!insideDist || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
       filePath = path.join(distRoot, 'index.html');
     }
 
@@ -1897,6 +1937,8 @@ module.exports = {
   buildDiagnosticsPayload,
   clampLyricsGeometry,
   computeResizedRect,
+  getAudioBackendForPlatform,
+  getDiagnosticsPlatform,
   getWidgetSize,
   isLoopbackOrigin,
   normalizeMotionSettings,

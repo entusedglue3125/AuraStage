@@ -135,9 +135,11 @@ impl BeatDetector {
     pub fn process(&mut self, samples: &[f32], sample_rate: f32, active: bool) -> DetectorFrame {
         if !active || samples.is_empty() {
             let beat_env = self.env.push(0.0);
-            let mut frame = BeatFrame::default();
-            frame.beat_env = beat_env;
-            frame.active_capture = false;
+            let frame = BeatFrame {
+                beat_env,
+                active_capture: false,
+                ..BeatFrame::default()
+            };
             return DetectorFrame {
                 beat_env,
                 active_capture: false,
@@ -180,9 +182,9 @@ impl Envelope {
 
     pub fn push(&mut self, input: f64) -> f64 {
         if input > self.value {
-            self.value = self.value + (input - self.value) * self.attack;
+            self.value += (input - self.value) * self.attack;
         } else {
-            self.value = self.value * (1.0 - self.decay);
+            self.value *= 1.0 - self.decay;
         }
         self.value
     }

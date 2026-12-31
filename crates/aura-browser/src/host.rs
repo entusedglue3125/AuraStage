@@ -6,9 +6,9 @@
 use aura_core::{
     ipc::{BrowserMedia, BrowserMessage},
     state::NowPlayingState,
-    track::Track,
+    track::{sanitize_artwork_url, Track},
 };
-use anyhow::Result;
+use anyhow::{bail, Result};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::{
     io::{AsyncReadExt, BufWriter},
@@ -41,8 +41,8 @@ impl NativeMessagingHost {
             }
             let len = u32::from_le_bytes(len_buf) as usize;
             if len > 1_048_576 {
-                warn!("Native message too large: {len} bytes");
-                continue;
+                warn!("Native message too large: {len} bytes; aborting framing stream");
+                bail!("Native message exceeds 1 MiB limit ({len} bytes)");
             }
 
             // Read JSON payload.
@@ -80,10 +80,10 @@ fn browser_media_to_track(m: BrowserMedia) -> Track {
         title: Some(m.title),
         artist: if m.artist.is_empty() { Some(m.site) } else { Some(m.artist) },
         album: Some(m.host),
-        position: m.current_time,
-        duration: m.duration,
+        position: if m.current_time.is_finite() { m.current_time.max(0.0) } else { 0.0 },
+        duration: if m.duration.is_finite() { m.duration.max(0.0) } else { 0.0 },
         playing: m.playing,
-        artwork_url: if m.art.is_empty() { None } else { Some(m.art) },
+        artwork_url: sanitize_artwork_url(&m.art),
         volume: 1.0,
         source: "browser".to_string(),
         captured_at: now,

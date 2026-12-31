@@ -6,6 +6,35 @@ fn default_volume() -> f64 {
     1.0
 }
 
+/// Validate and normalize an artwork URL, allowing only `https://`, `http://`,
+/// and safe raster `data:image/` URIs (rejecting `javascript:`, `file:`, SVG, and control chars).
+#[must_use]
+pub fn sanitize_artwork_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 2_097_152 {
+        return None;
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        return Some(trimmed.to_string());
+    }
+    if let Some(rest) = lower.strip_prefix("data:image/") {
+        let safe_raster = rest.starts_with("png;")
+            || rest.starts_with("jpeg;")
+            || rest.starts_with("jpg;")
+            || rest.starts_with("webp;")
+            || rest.starts_with("gif;")
+            || rest.starts_with("avif;");
+        if safe_raster {
+            return Some(trimmed.to_string());
+        }
+    }
+    None
+}
+
 /// A snapshot of what is currently playing. All fields are optional because
 /// a player may be known but paused with no metadata yet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -270,5 +299,28 @@ mod tests {
         t.captured_at = 1105.0;
         tracker.normalize(&mut t, 1105.0);
         assert_eq!(t.live_position(1107.0), 92.0);
+    }
+
+    #[test]
+    fn test_sanitize_artwork_url() {
+        assert_eq!(
+            sanitize_artwork_url("  https://i.scdn.co/image/abc123  ").as_deref(),
+            Some("https://i.scdn.co/image/abc123")
+        );
+        assert_eq!(
+            sanitize_artwork_url("http://127.0.0.1:8080/cover.jpg").as_deref(),
+            Some("http://127.0.0.1:8080/cover.jpg")
+        );
+        assert_eq!(
+            sanitize_artwork_url("data:image/png;base64,iVBORw0KGgo=").as_deref(),
+            Some("data:image/png;base64,iVBORw0KGgo=")
+        );
+        assert_eq!(sanitize_artwork_url(""), None);
+        assert_eq!(sanitize_artwork_url("   "), None);
+        assert_eq!(sanitize_artwork_url("javascript:alert(1)"), None);
+        assert_eq!(sanitize_artwork_url("file:///etc/passwd"), None);
+        assert_eq!(sanitize_artwork_url("data:text/html,<script>alert(1)</script>"), None);
+        assert_eq!(sanitize_artwork_url("data:image/svg+xml;base64,PHN2Zz4="), None);
+        assert_eq!(sanitize_artwork_url("https://example.com/a\nb.png"), None);
     }
 }

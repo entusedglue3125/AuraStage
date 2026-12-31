@@ -30,6 +30,7 @@ extraResources:
 
 mac:
   category: public.app-category.music
+  icon: ../../assets/icons/verse.icns
   target:
     - target: dmg
       arch:
@@ -39,6 +40,7 @@ mac:
   entitlements: ../../build/entitlements.mac.plist
   entitlementsInherit: ../../build/entitlements.mac.plist
   extendInfo:
+    LSMinimumSystemVersion: "13.0"
     NSAppleEventsUsageDescription: Verse uses Automation to read now-playing track info and send playback controls to Apple Music and Spotify.
     NSScreenCaptureUsageDescription: Verse uses Screen and System Audio Recording to capture system audio for beat-reactive lyrics and edge glow.
     NSMicrophoneUsageDescription: Verse does not record microphone audio; macOS may request audio access alongside system audio capture.

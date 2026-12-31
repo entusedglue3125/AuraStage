@@ -5,11 +5,16 @@ use crate::{
     lrc::{captions_to_lrc_and_wordsync, parse_lrc, LrcLine, WordsyncLine},
 };
 use aura_core::{ipc::BrowserCaptionTrack, track::Track};
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
+use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 use tracing::{debug, warn};
 
 const LRCLIB_BASE: &str = "https://lrclib.net";
+const OFFLINE_RETRY_COOLDOWN: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CaptionSignature {
@@ -42,6 +47,9 @@ struct CachedLyrics {
     lyrics_sync_mode: &'static str,
     lyrics_source: &'static str,
     caption_label: Option<String>,
+    /// When set, this cache entry was produced by a transient network/offline error
+    /// and should expire once `Instant::now() >= retry_after`.
+    retry_after: Option<Instant>,
 }
 
 fn caption_signature(track: Option<&BrowserCaptionTrack>) -> Option<CaptionSignature> {
@@ -128,6 +136,7 @@ fn cached_from_captions(key: CacheKey, cap: &BrowserCaptionTrack) -> CachedLyric
         lyrics_sync_mode: mode,
         lyrics_source: source,
         caption_label: label,
+        retry_after: None,
     }
 }
 
@@ -154,10 +163,11 @@ fn cached_from_lrclib(key: CacheKey, fetched: FetchedLyrics) -> CachedLyrics {
         lyrics_sync_mode,
         lyrics_source: "lrclib",
         caption_label: None,
+        retry_after: None,
     }
 }
 
-fn cached_empty(key: CacheKey) -> CachedLyrics {
+fn cached_empty(key: CacheKey, retry_after: Option<Instant>) -> CachedLyrics {
     CachedLyrics {
         key,
         raw_lrc: String::new(),
@@ -167,6 +177,7 @@ fn cached_empty(key: CacheKey) -> CachedLyrics {
         lyrics_sync_mode: "none",
         lyrics_source: "none",
         caption_label: None,
+        retry_after,
     }
 }
 
@@ -184,33 +195,46 @@ pub struct LyricsEngine {
     client: reqwest::Client,
     base_url: String,
     cache: Arc<RwLock<Option<CachedLyrics>>>,
+    generation: AtomicU64,
+    retry_cooldown: Duration,
 }
 
 impl LyricsEngine {
     pub fn new() -> Self {
         let client = reqwest::Client::builder()
             .user_agent("aurastage/0.1 (github.com/aurastage)")
-            .timeout(std::time::Duration::from_secs(3))
+            .connect_timeout(Duration::from_secs(3))
+            .timeout(Duration::from_secs(4))
             .build()
             .unwrap_or_default();
         Self {
             client,
             base_url: LRCLIB_BASE.to_string(),
             cache: Arc::new(RwLock::new(None)),
+            generation: AtomicU64::new(0),
+            retry_cooldown: OFFLINE_RETRY_COOLDOWN,
         }
     }
 
     #[cfg(test)]
     pub(crate) fn with_base_url(base_url: String) -> Self {
+        Self::with_base_url_and_cooldown(base_url, OFFLINE_RETRY_COOLDOWN)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_base_url_and_cooldown(base_url: String, retry_cooldown: Duration) -> Self {
         let client = reqwest::Client::builder()
             .user_agent("aurastage-test/0.1")
-            .timeout(std::time::Duration::from_secs(2))
+            .connect_timeout(Duration::from_secs(2))
+            .timeout(Duration::from_secs(2))
             .build()
             .unwrap_or_default();
         Self {
             client,
             base_url,
             cache: Arc::new(RwLock::new(None)),
+            generation: AtomicU64::new(0),
+            retry_cooldown,
         }
     }
 
@@ -270,10 +294,16 @@ impl LyricsEngine {
             let cache = self.cache.read().await;
             if let Some(c) = &*cache {
                 if c.key == key {
-                    return;
+                    let expired = c.retry_after.is_some_and(|until| Instant::now() >= until);
+                    if !expired {
+                        return;
+                    }
                 }
             }
         }
+
+        // Bump generation so an older in-flight HTTP fetch cannot overwrite a newer track/caption load.
+        let req_gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
 
         let captions_opt = if has_usable_captions(browser_captions) {
             browser_captions
@@ -281,10 +311,10 @@ impl LyricsEngine {
             None
         };
 
-        let resolved: Option<CachedLyrics> = match mode {
+        let resolved: CachedLyrics = match mode {
             "captions_first" => {
                 if let Some(cap) = captions_opt {
-                    Some(cached_from_captions(key, cap))
+                    cached_from_captions(key, cap)
                 } else {
                     self.fetch_cached(key, title, artist, track.duration).await
                 }
@@ -298,25 +328,33 @@ impl LyricsEngine {
             )
             .await
             {
-                Ok(Some(fetched)) => Some(cached_from_lrclib(key, fetched)),
+                Ok(Some(fetched)) => cached_from_lrclib(key, fetched),
                 Ok(None) => {
                     if let Some(cap) = captions_opt {
-                        Some(cached_from_captions(key, cap))
+                        cached_from_captions(key, cap)
                     } else {
-                        Some(cached_empty(key))
+                        cached_empty(key, None)
                     }
                 }
                 Err(e) => {
                     warn!("Lyrics fetch error: {e}");
-                    captions_opt.map(|cap| cached_from_captions(key, cap))
+                    if let Some(cap) = captions_opt {
+                        let mut entry = cached_from_captions(key, cap);
+                        entry.retry_after = Some(Instant::now() + self.retry_cooldown);
+                        entry
+                    } else {
+                        cached_empty(key, Some(Instant::now() + self.retry_cooldown))
+                    }
                 }
             },
             _ => {
                 // "auto"
                 if let Some(cap) = captions_opt {
                     if cap.source == "ytmusic_lyrics" {
-                        let mut cache = self.cache.write().await;
-                        *cache = Some(cached_from_captions(key, cap));
+                        if self.generation.load(Ordering::SeqCst) == req_gen {
+                            let mut cache = self.cache.write().await;
+                            *cache = Some(cached_from_captions(key, cap));
+                        }
                         return;
                     }
                 }
@@ -336,26 +374,34 @@ impl LyricsEngine {
                                 if captions_opt.is_none()
                                     || duration_matches(fetched.duration, track.duration)
                                 {
-                                    Some(cached_from_lrclib(key, fetched))
+                                    cached_from_lrclib(key, fetched)
+                                } else if let Some(cap) = captions_opt {
+                                    cached_from_captions(key, cap)
                                 } else {
-                                    captions_opt.map(|cap| cached_from_captions(key, cap))
+                                    cached_empty(key, None)
                                 }
                             }
                             Ok(None) => {
                                 if let Some(cap) = captions_opt {
-                                    Some(cached_from_captions(key, cap))
+                                    cached_from_captions(key, cap)
                                 } else {
                                     debug!("No lyrics or captions found");
-                                    Some(cached_empty(key))
+                                    cached_empty(key, None)
                                 }
                             }
                             Err(e) => {
                                 warn!("Lyrics fetch error: {e}");
-                                captions_opt.map(|cap| cached_from_captions(key, cap))
+                                if let Some(cap) = captions_opt {
+                                    let mut entry = cached_from_captions(key, cap);
+                                    entry.retry_after = Some(Instant::now() + self.retry_cooldown);
+                                    entry
+                                } else {
+                                    cached_empty(key, Some(Instant::now() + self.retry_cooldown))
+                                }
                             }
                         }
                     } else if let Some(cap) = captions_opt {
-                        Some(cached_from_captions(key, cap))
+                        cached_from_captions(key, cap)
                     } else {
                         self.fetch_cached(key, title, artist, track.duration).await
                     }
@@ -365,9 +411,9 @@ impl LyricsEngine {
             }
         };
 
-        if let Some(entry) = resolved {
+        if self.generation.load(Ordering::SeqCst) == req_gen {
             let mut cache = self.cache.write().await;
-            *cache = Some(entry);
+            *cache = Some(resolved);
         }
     }
 
@@ -377,16 +423,16 @@ impl LyricsEngine {
         title: &str,
         artist: &str,
         duration: f64,
-    ) -> Option<CachedLyrics> {
+    ) -> CachedLyrics {
         match fetch_lyrics_with_base(&self.client, &self.base_url, title, artist, duration).await {
-            Ok(Some(fetched)) => Some(cached_from_lrclib(key, fetched)),
+            Ok(Some(fetched)) => cached_from_lrclib(key, fetched),
             Ok(None) => {
                 debug!("No lyrics found");
-                Some(cached_empty(key))
+                cached_empty(key, None)
             }
             Err(e) => {
                 warn!("Lyrics fetch error: {e}");
-                None
+                cached_empty(key, Some(Instant::now() + self.retry_cooldown))
             }
         }
     }
@@ -432,6 +478,9 @@ impl LyricsEngine {
 
     /// Return the current lyric line for a given playback position.
     pub async fn current_line(&self, position: f64) -> Option<String> {
+        if !position.is_finite() {
+            return None;
+        }
         let cache = self.cache.read().await;
         let lines = &cache.as_ref()?.lines;
         if lines.is_empty() || position < lines[0].time {
@@ -610,5 +659,75 @@ mod tests {
             .load_for_with_browser(&track, Some(&caps2), true, "auto")
             .await;
         assert_eq!(engine.caption_label().await.as_deref(), Some("Spanish"));
+    }
+
+    #[tokio::test]
+    async fn offline_error_clears_stale_track_and_retries_after_cooldown() {
+        use std::sync::atomic::AtomicBool;
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let fail_mode = Arc::new(AtomicBool::new(false));
+        let fail_bg = fail_mode.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut buf = [0u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                let resp = if fail_bg.load(Ordering::SeqCst) {
+                    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .to_string()
+                } else {
+                    let body = r#"{"syncedLyrics":"[00:01.00]Recovered line","duration":200.0}"#;
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    )
+                };
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let engine = LyricsEngine::with_base_url_and_cooldown(
+            format!("http://{addr}"),
+            Duration::from_millis(40),
+        );
+
+        let track_a = Track {
+            title: Some("Song A".into()),
+            artist: Some("Artist A".into()),
+            duration: 200.0,
+            playing: true,
+            source: "music".into(),
+            ..Default::default()
+        };
+        engine.load_for(&track_a).await;
+        assert_eq!(engine.lyrics_source().await, "lrclib");
+        assert_eq!(engine.current_line(f64::NAN).await, None);
+
+        // Go offline and switch to Song B: must NOT keep showing Song A's lyrics.
+        fail_mode.store(true, Ordering::SeqCst);
+        let track_b = Track {
+            title: Some("Song B".into()),
+            artist: Some("Artist B".into()),
+            duration: 200.0,
+            playing: true,
+            source: "music".into(),
+            ..Default::default()
+        };
+        engine.load_for(&track_b).await;
+        assert_eq!(engine.lyrics_source().await, "none");
+
+        // Come back online and wait past cooldown -> Song B recovers automatically.
+        fail_mode.store(false, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        engine.load_for(&track_b).await;
+        assert_eq!(engine.lyrics_source().await, "lrclib");
+        assert_eq!(
+            engine.current_line(2.0).await.as_deref(),
+            Some("Recovered line")
+        );
     }
 }

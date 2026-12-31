@@ -7,11 +7,10 @@
 use anyhow::Result;
 use aura_beat::{BeatCapture, BeatFrame};
 use aura_core::{
-    diary::Diary,
     ipc::{BrowserCaptionTrack, BrowserSyncPayload},
     settings::AuraStageSettings,
     state::{channel, NowPlayingState},
-    track::Track,
+    track::{sanitize_artwork_url, Track},
 };
 use aura_diary::DiaryService;
 use aura_lyrics::LyricsEngine;
@@ -32,8 +31,8 @@ use std::{fs::Permissions, os::unix::fs::PermissionsExt};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     signal,
-    sync::{watch, Mutex, RwLock},
-    time::interval,
+    sync::{watch, Mutex, Notify, RwLock},
+    time::{interval, Instant},
 };
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use tokio::net::UnixListener;
@@ -64,6 +63,9 @@ pub enum IpcRequest {
 }
 
 pub const BROWSER_STALE_SECS: f64 = 6.0;
+const IPC_IO_TIMEOUT: Duration = Duration::from_secs(5);
+const WEATHER_POLL_INTERVAL_SECS: u64 = 1800;
+const WEATHER_INITIAL_RETRY_SECS: u64 = 60;
 
 /// Latest browser playback and caption state received via `BrowserSync`.
 #[derive(Debug, Clone)]
@@ -199,7 +201,7 @@ pub fn apply_browser_sync(
             0.0
         },
         playing: payload.playing,
-        artwork_url: (!payload.artwork_url.trim().is_empty()).then_some(payload.artwork_url),
+        artwork_url: sanitize_artwork_url(&payload.artwork_url),
         volume: prev.map(|p| p.track.volume).unwrap_or(1.0),
         source: format!("browser:{host_or_unknown}"),
         captured_at: now,
@@ -225,6 +227,42 @@ fn sync_play_watch(play_tx: &watch::Sender<bool>, is_playing: bool) {
             false
         }
     });
+}
+
+fn sync_state_watch(state_tx: &watch::Sender<NowPlayingState>, next: NowPlayingState) {
+    let _ = state_tx.send_if_modified(|cur| {
+        if *cur != next {
+            *cur = next;
+            true
+        } else {
+            false
+        }
+    });
+}
+
+fn browser_expiry_delay(browser: Option<&BrowserSessionState>, now: f64) -> Option<Duration> {
+    let b = browser?;
+    if !now.is_finite() || !b.updated_at.is_finite() {
+        return None;
+    }
+    let remaining = (b.updated_at + BROWSER_STALE_SECS) - now;
+    if remaining >= 0.0 {
+        Some(Duration::from_secs_f64(remaining + 0.05))
+    } else {
+        None
+    }
+}
+
+fn diary_track_key(track: &Track) -> Option<String> {
+    if !track.playing {
+        return None;
+    }
+    let title = track.title.as_deref()?.trim();
+    let artist = track.artist.as_deref()?.trim();
+    if title.is_empty() || artist.is_empty() {
+        return None;
+    }
+    Some(format!("{artist}::{title}"))
 }
 
 /// IPC response sent from daemon to client.
@@ -294,6 +332,7 @@ pub struct DaemonContext {
     pub mpris_rx: watch::Receiver<NowPlayingState>,
     pub mpris_last_play_ts: Arc<RwLock<f64>>,
     pub browser_state: Arc<RwLock<Option<BrowserSessionState>>>,
+    pub browser_notify: Arc<Notify>,
     pub play_tx: watch::Sender<bool>,
     pub beat_rx: watch::Receiver<BeatFrame>,
     pub settings: Arc<RwLock<AuraStageSettings>>,
@@ -314,7 +353,7 @@ async fn main() -> Result<()> {
         )
         .init();
 
-    info!("Starting aurastaged daemon (Verse v1.1.1 native)");
+    info!("Starting aurastaged daemon (Verse native)");
 
     let settings = Arc::new(RwLock::new(AuraStageSettings::load()));
     let (mpris_poller, mpris_rx) = MprisPoller::connect().await?;
@@ -328,49 +367,78 @@ async fn main() -> Result<()> {
     let play_tx_listener = play_tx.clone();
     let browser_state: Arc<RwLock<Option<BrowserSessionState>>> = Arc::new(RwLock::new(None));
     let browser_listener = browser_state.clone();
+    let browser_notify = Arc::new(Notify::new());
+    let browser_notify_listener = browser_notify.clone();
     let mpris_last_play_ts: Arc<RwLock<f64>> = Arc::new(RwLock::new(0.0));
     let mpris_play_ts_listener = mpris_last_play_ts.clone();
 
-    // Forward effective MPRIS/browser state to main channel and gate beat capture on playback
+    // Forward effective MPRIS/browser state to main channel and gate beat capture on playback.
+    // Also arms a one-shot expiry timer ONLY while a fresh browser session exists so stale
+    // BrowserSync sessions automatically revert play_tx (beat capture) and state_tx (tray/controls).
     let mut rx_listener = mpris_rx.clone();
     tokio::spawn(async move {
         let mut was_mpris_playing = false;
         let mut last_mpris_track_key = String::new();
         loop {
-            if rx_listener.changed().await.is_err() {
-                break;
-            }
+            let expiry_deadline = {
+                let b = browser_listener.read().await;
+                browser_expiry_delay(b.as_ref(), unix_now_secs())
+                    .map(|d| Instant::now() + d)
+            };
+
+            let mpris_changed = tokio::select! {
+                res = rx_listener.changed() => {
+                    if res.is_err() {
+                        break;
+                    }
+                    true
+                }
+                _ = browser_notify_listener.notified() => false,
+                _ = async {
+                    match expiry_deadline {
+                        Some(deadline) => tokio::time::sleep_until(deadline).await,
+                        None => std::future::pending::<()>().await,
+                    }
+                } => false,
+            };
+
             let now = unix_now_secs();
             let s = rx_listener.borrow().clone();
-            let is_mpris_playing = s.track.as_ref().is_some_and(|t| t.playing);
-            let track_key = s
-                .track
-                .as_ref()
-                .map(|t| {
-                    format!(
-                        "{}::{}::{}",
-                        t.source,
-                        t.title.as_deref().unwrap_or(""),
-                        t.artist.as_deref().unwrap_or("")
-                    )
-                })
-                .unwrap_or_default();
+            let mpris_ts = if mpris_changed {
+                let is_mpris_playing = s.track.as_ref().is_some_and(|t| t.playing);
+                let track_key = s
+                    .track
+                    .as_ref()
+                    .map(|t| {
+                        format!(
+                            "{}::{}::{}",
+                            t.source,
+                            t.title.as_deref().unwrap_or(""),
+                            t.artist.as_deref().unwrap_or("")
+                        )
+                    })
+                    .unwrap_or_default();
 
-            let mpris_ts = {
-                let mut ts = mpris_play_ts_listener.write().await;
-                if is_mpris_playing && (!was_mpris_playing || track_key != last_mpris_track_key) {
-                    *ts = now;
-                }
-                *ts
+                let ts_val = {
+                    let mut ts = mpris_play_ts_listener.write().await;
+                    if is_mpris_playing && (!was_mpris_playing || track_key != last_mpris_track_key) {
+                        *ts = now;
+                    }
+                    *ts
+                };
+                was_mpris_playing = is_mpris_playing;
+                last_mpris_track_key = track_key;
+                ts_val
+            } else {
+                *mpris_play_ts_listener.read().await
             };
-            was_mpris_playing = is_mpris_playing;
-            last_mpris_track_key = track_key;
 
             let browser_snapshot = browser_listener.read().await.clone();
-            let (effective, _) = resolve_effective_state(&s, mpris_ts, browser_snapshot.as_ref(), now);
+            let (effective, _) =
+                resolve_effective_state(&s, mpris_ts, browser_snapshot.as_ref(), now);
             let effective_playing = effective.track.as_ref().is_some_and(|t| t.playing);
             sync_play_watch(&play_tx_listener, effective_playing);
-            let _ = state_tx_clone.send(effective);
+            sync_state_watch(&state_tx_clone, effective);
         }
     });
 
@@ -383,7 +451,38 @@ async fn main() -> Result<()> {
     let tray = Arc::new(TrayManager::new());
     tokio::spawn(tray.clone().run_sync_loop(state_rx.clone()));
 
-    let sounds_player = SoundPlayer::new("office").ok();
+    // Record each newly played track once in the listening diary when enabled.
+    let mut diary_state_rx = state_rx.clone();
+    let diary_recorder = diary.clone();
+    let settings_diary = settings.clone();
+    tokio::spawn(async move {
+        let mut last_recorded_key: Option<String> = None;
+        loop {
+            if diary_state_rx.changed().await.is_err() {
+                break;
+            }
+            let track_opt = diary_state_rx.borrow().track.clone();
+            let Some(track) = track_opt else {
+                continue;
+            };
+            let Some(key) = diary_track_key(&track) else {
+                continue;
+            };
+            if last_recorded_key.as_deref() == Some(key.as_str()) {
+                continue;
+            }
+            if !settings_diary.read().await.diary_enabled {
+                continue;
+            }
+            last_recorded_key = Some(key);
+            if let Err(e) = diary_recorder.record_play(&track).await {
+                warn!("Failed to record play in diary: {e}");
+            }
+        }
+    });
+
+    let initial_sound_pack = settings.read().await.michael_sounds.clone();
+    let sounds_player = SoundPlayer::new(&initial_sound_pack).ok();
     let sounds = Arc::new(Mutex::new(sounds_player));
 
     let ctx = Arc::new(DaemonContext {
@@ -392,6 +491,7 @@ async fn main() -> Result<()> {
         mpris_rx: mpris_rx.clone(),
         mpris_last_play_ts: mpris_last_play_ts.clone(),
         browser_state: browser_state.clone(),
+        browser_notify: browser_notify.clone(),
         play_tx: play_tx.clone(),
         beat_rx: beat_rx.clone(),
         settings: settings.clone(),
@@ -404,117 +504,170 @@ async fn main() -> Result<()> {
         mpris_conn: mpris_conn.clone(),
     });
 
-    // Start background weather polling (every 30 mins)
+    // Start background weather polling (every 30 mins when healthy, with exponential
+    // retry backoff when offline/startup geolocation fails).
     let weather_clone = weather.clone();
     tokio::spawn(async move {
         let client = reqwest::Client::builder()
             .user_agent("aurastage/0.1 contact:aurastage@proton.me")
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(10))
             .build()
             .unwrap_or_default();
-        let mut timer = interval(Duration::from_secs(1800));
-        loop {
-            timer.tick().await;
-            let (lat, lon, detected_city) = match get_location().await {
-                Ok(Some(loc)) => (loc.latitude, loc.longitude, None),
-                _ => {
-                    // Fallback to HTTPS IP geolocation. If that fails, skip this
-                    // cycle rather than showing hardcoded fallback coordinates.
-                    async fn ip_geo(client: &reqwest::Client) -> Option<(f64, f64, Option<String>)> {
-                        // Primary: ipwho.is (supports HTTPS without API key)
-                        if let Ok(r) = client.get("https://ipwho.is/").timeout(Duration::from_secs(5)).send().await {
-                            if let Ok(j) = r.json::<serde_json::Value>().await {
-                                if j["success"].as_bool().unwrap_or(true) {
-                                    if let (Some(la), Some(lo)) = (j["latitude"].as_f64(), j["longitude"].as_f64()) {
-                                        let city = j["city"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
-                                        return Some((la, lo, city));
-                                    }
-                                }
-                            }
-                        }
-                        // Secondary: ipapi.co (returns latitude/longitude/city over HTTPS)
-                        if let Ok(r) = client.get("https://ipapi.co/json/").timeout(Duration::from_secs(5)).send().await {
-                            if let Ok(j) = r.json::<serde_json::Value>().await {
-                                if let (Some(la), Some(lo)) = (j["latitude"].as_f64(), j["longitude"].as_f64()) {
-                                    let city = j["city"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
+        let mut retry_secs = WEATHER_INITIAL_RETRY_SECS;
+
+        async fn ip_geo(client: &reqwest::Client) -> Option<(f64, f64, Option<String>)> {
+            fn valid_coords(la: f64, lo: f64) -> bool {
+                la.is_finite()
+                    && lo.is_finite()
+                    && (-90.0..=90.0).contains(&la)
+                    && (-180.0..=180.0).contains(&lo)
+            }
+            // Primary: ipwho.is (supports HTTPS without API key)
+            if let Ok(r) = client
+                .get("https://ipwho.is/")
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+            {
+                if r.status().is_success() {
+                    if let Ok(j) = r.json::<serde_json::Value>().await {
+                        if j["success"].as_bool().unwrap_or(true) {
+                            if let (Some(la), Some(lo)) =
+                                (j["latitude"].as_f64(), j["longitude"].as_f64())
+                            {
+                                if valid_coords(la, lo) {
+                                    let city = j["city"]
+                                        .as_str()
+                                        .filter(|s| !s.is_empty())
+                                        .map(|s| s.to_string());
                                     return Some((la, lo, city));
                                 }
                             }
                         }
-                        None
                     }
-                    match ip_geo(&client).await {
-                        Some(coords) => coords,
-                        None => {
-                            warn!("IP geolocation failed — skipping weather cycle");
-                            continue;
+                }
+            }
+            // Secondary: ipapi.co (returns latitude/longitude/city over HTTPS)
+            if let Ok(r) = client
+                .get("https://ipapi.co/json/")
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+            {
+                if r.status().is_success() {
+                    if let Ok(j) = r.json::<serde_json::Value>().await {
+                        if let (Some(la), Some(lo)) =
+                            (j["latitude"].as_f64(), j["longitude"].as_f64())
+                        {
+                            if valid_coords(la, lo) {
+                                let city = j["city"]
+                                    .as_str()
+                                    .filter(|s| !s.is_empty())
+                                    .map(|s| s.to_string());
+                                return Some((la, lo, city));
+                            }
                         }
                     }
                 }
-            };
-            if let Ok(mut forecast) = fetch_weather(&client, lat, lon).await {
-                if forecast.city.is_none() {
-                    forecast.city = detected_city;
-                }
-                let temp = forecast.current_temp_c;
-                let mut w = weather_clone.write().await;
-                *w = Some(forecast);
-                info!("Weather forecast updated: {:.1}°C", temp);
             }
+            None
+        }
+
+        loop {
+            let mut succeeded = false;
+            let coords = match get_location().await {
+                Ok(Some(loc)) => Some((loc.latitude, loc.longitude, None)),
+                _ => ip_geo(&client).await,
+            };
+
+            if let Some((lat, lon, detected_city)) = coords {
+                match fetch_weather(&client, lat, lon).await {
+                    Ok(mut forecast) => {
+                        if forecast.city.is_none() {
+                            forecast.city = detected_city;
+                        }
+                        let temp = forecast.current_temp_c;
+                        let mut w = weather_clone.write().await;
+                        *w = Some(forecast);
+                        info!("Weather forecast updated: {:.1}°C", temp);
+                        succeeded = true;
+                    }
+                    Err(e) => {
+                        warn!("Weather fetch failed: {e}");
+                    }
+                }
+            } else {
+                warn!("IP geolocation failed — skipping weather cycle");
+            }
+
+            let sleep_secs = if succeeded {
+                retry_secs = WEATHER_INITIAL_RETRY_SECS;
+                WEATHER_POLL_INTERVAL_SECS
+            } else {
+                let d = retry_secs;
+                retry_secs = (retry_secs * 2).min(WEATHER_POLL_INTERVAL_SECS);
+                d
+            };
+            tokio::time::sleep(Duration::from_secs(sleep_secs)).await;
         }
     });
 
-    // Start asset & configuration watcher (reloads settings.json on external edits)
+    // Start lightweight settings file watcher (checks settings.json metadata first
+    // instead of walking & hashing the entire ~/Library/Application Support/aurastage tree).
+    #[cfg(target_os = "windows")]
     let config_dir = AuraStageSettings::path()
         .parent()
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            #[cfg(target_os = "windows")]
-            let base = dirs::config_dir()
+            dirs::config_dir()
                 .or_else(|| std::env::var("APPDATA").ok().map(PathBuf::from))
-                .unwrap_or_else(std::env::temp_dir);
-
-            #[cfg(target_os = "linux")]
-            let base = dirs::config_dir()
-                .or_else(|| std::env::var("XDG_CONFIG_HOME").ok().map(PathBuf::from))
-                .unwrap_or_else(std::env::temp_dir);
-
-            #[cfg(target_os = "macos")]
-            let base = dirs::config_dir()
-                .or_else(|| dirs::home_dir().map(|h| h.join("Library").join("Application Support")))
-                .unwrap_or_else(std::env::temp_dir);
-
-            base.join("aurastage")
+                .unwrap_or_else(std::env::temp_dir)
+                .join("aurastage")
         });
-    let asset_watcher = Arc::new(AssetWatcher::new(config_dir.clone()));
-    let _ = asset_watcher.scan_and_update().await;
-    let watcher_clone = asset_watcher.clone();
     let ctx_watcher = ctx.clone();
     let settings_file_path = AuraStageSettings::path();
     tokio::spawn(async move {
         let mut timer = interval(Duration::from_secs(5));
+        let mut last_meta = std::fs::metadata(&settings_file_path)
+            .ok()
+            .map(|m| (m.len(), m.modified().ok()));
         let mut last_settings_hash = AssetWatcher::hash_file(&settings_file_path).ok();
         loop {
             timer.tick().await;
-            if let Ok(changed) = watcher_clone.scan_and_update().await {
-                if changed {
-                    info!("Asset or configuration change detected by watcher");
-                    let cur_hash = AssetWatcher::hash_file(&settings_file_path).ok();
-                    if cur_hash != last_settings_hash {
-                        last_settings_hash = cur_hash;
-                        let reloaded = AuraStageSettings::load();
-                        let prev_sounds = {
-                            let mut s = ctx_watcher.settings.write().await;
-                            let prev = s.michael_sounds.clone();
-                            *s = reloaded.clone();
-                            prev
-                        };
-                        if prev_sounds != reloaded.michael_sounds {
-                            let mut snd = ctx_watcher.sounds.lock().await;
-                            *snd = SoundPlayer::new(&reloaded.michael_sounds).ok();
-                        }
-                        info!("Reloaded settings from disk via watcher");
-                    }
+            let cur_meta = std::fs::metadata(&settings_file_path)
+                .ok()
+                .map(|m| (m.len(), m.modified().ok()));
+            if cur_meta == last_meta {
+                continue;
+            }
+            last_meta = cur_meta;
+            let path_for_hash = settings_file_path.clone();
+            let cur_hash = tokio::task::spawn_blocking(move || AssetWatcher::hash_file(&path_for_hash).ok())
+                .await
+                .ok()
+                .flatten();
+            if cur_hash != last_settings_hash {
+                last_settings_hash = cur_hash;
+                let reloaded = tokio::task::spawn_blocking(AuraStageSettings::load)
+                    .await
+                    .unwrap_or_default();
+                let prev_sounds = {
+                    let mut s = ctx_watcher.settings.write().await;
+                    let prev = s.michael_sounds.clone();
+                    *s = reloaded.clone();
+                    prev
+                };
+                if prev_sounds != reloaded.michael_sounds {
+                    let pack = reloaded.michael_sounds.clone();
+                    let next_player = tokio::task::spawn_blocking(move || SoundPlayer::new(&pack).ok())
+                        .await
+                        .ok()
+                        .flatten();
+                    let mut snd = ctx_watcher.sounds.lock().await;
+                    *snd = next_player;
                 }
+                info!("Reloaded settings from disk via watcher");
             }
         }
     });
@@ -658,23 +811,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
-fn get_socket_path() -> PathBuf {
-    if let Ok(explicit) = std::env::var("AURASTAGE_SOCKET") {
-        if !explicit.trim().is_empty() {
-            return PathBuf::from(explicit);
-        }
-    }
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        if !runtime_dir.trim().is_empty() {
-            return PathBuf::from(runtime_dir).join("aurastage.sock");
-        }
-    }
-    let user = std::env::var("USER").unwrap_or_else(|_| "default".to_string());
-    PathBuf::from(format!("/tmp/aurastage-{user}.sock"))
-}
-
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 fn get_socket_path() -> PathBuf {
     if let Ok(explicit) = std::env::var("AURASTAGE_SOCKET") {
         if !explicit.trim().is_empty() {
@@ -724,7 +861,12 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     let mut buf = Vec::with_capacity(4096);
-    (&mut stream).take(1_048_576).read_to_end(&mut buf).await?;
+    tokio::time::timeout(
+        IPC_IO_TIMEOUT,
+        (&mut stream).take(1_048_576).read_to_end(&mut buf),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("IPC read timed out"))??;
     if buf.is_empty() {
         return Ok(());
     }
@@ -843,7 +985,8 @@ where
             let mpris_ts = *ctx.mpris_last_play_ts.read().await;
             let (effective, _) = resolve_effective_state(&mpris, mpris_ts, Some(&updated), now);
             sync_play_watch(&ctx.play_tx, effective.track.as_ref().is_some_and(|t| t.playing));
-            let _ = ctx.state_tx.send(effective);
+            sync_state_watch(&ctx.state_tx, effective);
+            ctx.browser_notify.notify_one();
             IpcResponse::Ok(serde_json::json!({
                 "status": "synced",
                 "has_captions": updated.captions.as_ref().is_some_and(|c| !c.cues.is_empty()),
@@ -859,7 +1002,8 @@ where
             let mpris_ts = *ctx.mpris_last_play_ts.read().await;
             let (effective, _) = resolve_effective_state(&mpris, mpris_ts, None, now);
             sync_play_watch(&ctx.play_tx, effective.track.as_ref().is_some_and(|t| t.playing));
-            let _ = ctx.state_tx.send(effective);
+            sync_state_watch(&ctx.state_tx, effective);
+            ctx.browser_notify.notify_one();
             IpcResponse::Ok(serde_json::json!({"status": "cleared"}))
         }
         IpcRequest::GetBeat => {
@@ -871,12 +1015,11 @@ where
             IpcResponse::Ok(serde_json::to_value(&*w)?)
         }
         IpcRequest::GetDiary => {
-            let minutes = ctx.diary.week_minutes().await;
-            let diary = Diary::load();
+            let (minutes, total_plays, total_albums) = ctx.diary.stats().await;
             IpcResponse::Ok(serde_json::json!({
                 "week_minutes": minutes,
-                "total_plays": diary.plays.len(),
-                "total_albums": diary.albums.len(),
+                "total_plays": total_plays,
+                "total_albums": total_albums,
             }))
         }
         IpcRequest::GetSettings => {
@@ -895,12 +1038,8 @@ where
         }
         IpcRequest::PlayerAction(action) => {
             debug!(action = %action, "Dispatching player action");
-            let preferred = ctx
-                .state_rx
-                .borrow()
-                .track
-                .as_ref()
-                .map(|t| t.source.clone());
+            let (effective, _, _) = effective_now(&ctx, unix_now_secs()).await;
+            let preferred = effective.track.as_ref().map(|t| t.source.clone());
             #[cfg(target_os = "linux")]
             let _ = aura_mpris::send_player_action_to(&ctx.mpris_conn, &action, preferred.as_deref()).await;
             #[cfg(target_os = "macos")]
@@ -910,12 +1049,8 @@ where
             IpcResponse::Ok(serde_json::json!({"action": action, "status": "dispatched"}))
         }
         IpcRequest::SeekDelta(delta_seconds) => {
-            let preferred = ctx
-                .state_rx
-                .borrow()
-                .track
-                .as_ref()
-                .map(|t| t.source.clone());
+            let (effective, _, _) = effective_now(&ctx, unix_now_secs()).await;
+            let preferred = effective.track.as_ref().map(|t| t.source.clone());
             #[cfg(target_os = "linux")]
             let _ = aura_mpris::seek_relative_to(&ctx.mpris_conn, delta_seconds, preferred.as_deref()).await;
             #[cfg(target_os = "macos")]
@@ -925,12 +1060,8 @@ where
             IpcResponse::Ok(serde_json::json!({"seek_delta": delta_seconds, "status": "dispatched"}))
         }
         IpcRequest::SetPosition(position_seconds) => {
-            let preferred = ctx
-                .state_rx
-                .borrow()
-                .track
-                .as_ref()
-                .map(|t| t.source.clone());
+            let (effective, _, _) = effective_now(&ctx, unix_now_secs()).await;
+            let preferred = effective.track.as_ref().map(|t| t.source.clone());
             #[cfg(target_os = "linux")]
             let _ = aura_mpris::set_position_to(&ctx.mpris_conn, position_seconds, preferred.as_deref()).await;
             #[cfg(target_os = "macos")]
@@ -940,12 +1071,8 @@ where
             IpcResponse::Ok(serde_json::json!({"set_position": position_seconds, "status": "dispatched"}))
         }
         IpcRequest::SetVolume(volume) => {
-            let preferred = ctx
-                .state_rx
-                .borrow()
-                .track
-                .as_ref()
-                .map(|t| t.source.clone());
+            let (effective, _, _) = effective_now(&ctx, unix_now_secs()).await;
+            let preferred = effective.track.as_ref().map(|t| t.source.clone());
             #[cfg(target_os = "linux")]
             let _ = aura_mpris::set_volume_to(&ctx.mpris_conn, volume, preferred.as_deref()).await;
             #[cfg(target_os = "macos")]
@@ -968,7 +1095,9 @@ where
     };
 
     let resp_bytes = serde_json::to_vec(&response)?;
-    stream.write_all(&resp_bytes).await?;
+    tokio::time::timeout(IPC_IO_TIMEOUT, stream.write_all(&resp_bytes))
+        .await
+        .map_err(|_| anyhow::anyhow!("IPC write timed out"))??;
     Ok(())
 }
 
@@ -1128,5 +1257,31 @@ mod tests {
         let s4 = apply_browser_sync(Some(&s2), mk_browser_payload(Some("vid2"), true, None, false), 103.0);
         assert!(s4.captions.is_none());
         assert_eq!(s4.last_play_ts, 103.0);
+    }
+
+    #[test]
+    fn test_browser_sync_sanitizes_artwork_url_and_computes_expiry() {
+        let mut payload = mk_browser_payload(Some("vid1"), true, None, false);
+        payload.artwork_url = "javascript:alert(1)".into();
+        let s1 = apply_browser_sync(None, payload, 100.0);
+        assert_eq!(s1.track.artwork_url, None);
+
+        let mut payload2 = mk_browser_payload(Some("vid1"), true, None, false);
+        payload2.artwork_url = "https://i.ytimg.com/vi/abc/hqdefault.jpg".into();
+        let s2 = apply_browser_sync(None, payload2, 100.0);
+        assert_eq!(
+            s2.track.artwork_url.as_deref(),
+            Some("https://i.ytimg.com/vi/abc/hqdefault.jpg")
+        );
+
+        let delay = browser_expiry_delay(Some(&s2), 102.0).expect("active session should arm timer");
+        assert!(delay >= Duration::from_secs(4) && delay <= Duration::from_millis(4100));
+        assert!(browser_expiry_delay(Some(&s2), 107.0).is_none());
+        assert!(browser_expiry_delay(None, 102.0).is_none());
+
+        assert_eq!(diary_track_key(&s2.track).as_deref(), Some("Channel::Video Title"));
+        let mut paused = s2.track.clone();
+        paused.playing = false;
+        assert_eq!(diary_track_key(&paused), None);
     }
 }

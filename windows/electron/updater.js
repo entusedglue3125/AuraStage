@@ -134,8 +134,11 @@ function detectInstallMode(opts = {}) {
   const existsSyncFn = opts.existsSyncFn || fs.existsSync;
 
   const override = String(env.AURASTAGE_INSTALL_MODE || '').trim().toLowerCase();
-  if (['windows_setup', 'windows_portable', 'source_checkout'].includes(override)) {
-    return { installMode: override, canSelfInstall: override !== 'source_checkout' };
+  if (['windows_setup', 'windows_portable', 'macos_dmg', 'source_checkout'].includes(override)) {
+    return {
+      installMode: override,
+      canSelfInstall: override === 'windows_setup' || override === 'windows_portable',
+    };
   }
   const repoGit = path.resolve(__dirname, '..', '..', '.git');
   const pathImpl = /^[a-zA-Z]:[\\/]|^\\\\/.test(execPath) ? path.win32 : path;
@@ -144,6 +147,9 @@ function detectInstallMode(opts = {}) {
   const isElectronDev = exeName === 'electron.exe' || exeName === 'electron' || exeName === 'node.exe' || exeName === 'node';
   if (isElectronDev && existsSyncFn(repoGit)) {
     return { installMode: 'source_checkout', canSelfInstall: false };
+  }
+  if (platform === 'darwin') {
+    return { installMode: 'macos_dmg', canSelfInstall: false };
   }
   if (existsSyncFn(pathImpl.join(execDir, 'unins000.exe'))) {
     return { installMode: 'windows_setup', canSelfInstall: true };
@@ -179,7 +185,10 @@ function detectInstallMode(opts = {}) {
   return { installMode: 'source_checkout', canSelfInstall: false };
 }
 
-function selectWindowsAsset(assets, installMode) {
+function selectReleaseAsset(assets, installMode) {
+  if (installMode === 'macos_dmg') {
+    return assets.macos_dmg || null;
+  }
   if (installMode === 'windows_portable' && assets.windows_portable_zip) {
     return assets.windows_portable_zip;
   }
@@ -192,7 +201,7 @@ function selectWindowsAsset(assets, installMode) {
 async function parseReleasePayload(payload, installMode, fetchTextFn) {
   if (payload && typeof payload.assets === 'object' && !Array.isArray(payload.assets) && payload.version) {
     const version = String(payload.version).trim().replace(/^[vV]/, '');
-    const chosen = selectWindowsAsset(payload.assets, installMode);
+    const chosen = selectReleaseAsset(payload.assets, installMode);
     return {
       version,
       releaseNotes: String(payload.notes || payload.releaseNotes || ''),
@@ -229,6 +238,8 @@ async function parseReleasePayload(payload, installMode, fetchTextFn) {
       mapped.windows_portable_zip = { name, url, size, sha256: digest };
     } else if (lower.endsWith('.7z') && lower.includes('portable')) {
       mapped.windows_portable_7z = { name, url, size, sha256: digest };
+    } else if (lower.endsWith('.dmg') && (lower.includes('mac') || lower.includes('arm64'))) {
+      mapped.macos_dmg = { name, url, size, sha256: digest };
     }
   }
 
@@ -263,7 +274,7 @@ async function parseReleasePayload(payload, installMode, fetchTextFn) {
     }
   }
 
-  const chosen = selectWindowsAsset(mapped, installMode);
+  const chosen = selectReleaseAsset(mapped, installMode);
   return {
     version,
     releaseNotes: String(payload?.body || ''),
@@ -323,7 +334,9 @@ class UpdateManager {
   constructor({ appVersion, cacheDir, feedUrl, onQuit, onStateChange } = {}) {
     this.cacheDir =
       cacheDir ||
-      path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'aurastage', 'updates');
+      (process.platform === 'darwin'
+        ? path.join(os.homedir(), 'Library', 'Caches', 'aurastage', 'updates')
+        : path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'aurastage', 'updates'));
     this.feedUrl = String(feedUrl || process.env.AURASTAGE_UPDATE_URL || DEFAULT_RELEASE_API_URL).trim();
     this.onQuit = onQuit || null;
     this.onStateChange = onStateChange || null;
@@ -365,8 +378,9 @@ class UpdateManager {
   }
 
   async _fetchText(url) {
+    const platLabel = process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux';
     const res = await requestWithRedirects(url, {
-      'User-Agent': `Verse/${this.state.currentVersion} (Windows)`,
+      'User-Agent': `Verse/${this.state.currentVersion} (${platLabel})`,
       Accept: 'application/vnd.github+json, application/json, text/plain',
     });
     return await new Promise((resolve, reject) => {
@@ -464,8 +478,9 @@ class UpdateManager {
       const partPath = path.join(this.cacheDir, `${safeName}.part`);
       const finalPath = path.join(this.cacheDir, safeName);
       try {
+        const platLabel = process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux';
         const res = await requestWithRedirects(assetUrl, {
-          'User-Agent': `Verse/${this.state.currentVersion} (Windows)`,
+          'User-Agent': `Verse/${this.state.currentVersion} (${platLabel})`,
         });
         const headerLen = Number(res.headers['content-length'] || 0);
         if (headerLen > 0) this.state.totalBytes = headerLen;

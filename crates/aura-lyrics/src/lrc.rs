@@ -140,6 +140,9 @@ fn parse_lrc_line(line: &str) -> Option<LrcLine> {
     }
     let mins: f64 = parts[0].parse().ok()?;
     let secs: f64 = parts[1].parse().ok()?;
+    if !mins.is_finite() || !secs.is_finite() || mins < 0.0 || secs < 0.0 {
+        return None;
+    }
     Some(LrcLine { time: mins * 60.0 + secs, text })
 }
 
@@ -163,6 +166,14 @@ mod tests {
         let lrc = "[00:30.00]Later\n[00:10.00]Earlier";
         let lines = parse_lrc(lrc);
         assert!(lines[0].time < lines[1].time);
+    }
+
+    #[test]
+    fn ignores_non_finite_or_negative_lrc_timestamps() {
+        let lrc = "[NaN:00]bad\n[inf:01]bad2\n[-1:00]bad3\n[00:-2.0]bad4\n[00:05.00]good";
+        let lines = parse_lrc(lrc);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].text, "good");
     }
 
     #[test]

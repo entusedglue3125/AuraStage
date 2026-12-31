@@ -21,6 +21,16 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid rgba(255, 85, 0, 0.85);
+    outline-offset: 2px;
+  }
 }
 
 /* Hide scrollbars completely while keeping scrollability */
@@ -74,8 +84,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notch-tool-enter {
-    animation: none;
+  .notch-tool-enter,
+  .animate-word-reveal,
+  .animate-note-float,
+  .animate-spin-slow,
+  .animate-modal-enter,
+  .animate-modal-exit,
+  .animate-fadeIn,
+  .animate-bubble-enter,
+  .animate-node-enter,
+  .animate-glyph-exit {
+    animation: none !important;
   }
 }
 
