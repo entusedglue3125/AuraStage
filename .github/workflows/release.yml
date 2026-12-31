@@ -53,7 +53,7 @@ jobs:
           cd ..
           node --test web/tests/*.test.mjs
           cargo test --workspace
-          python3 -m pip install pillow cryptography
+          python3 -m pip install pillow cryptography numpy
           python3 -m py_compile ui/*.py
           python3 -m unittest discover -s ui/tests -v
 
@@ -111,11 +111,16 @@ jobs:
         shell: pwsh
         run: |
           cargo test --workspace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./windows/build_windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path "windows/dist/AuraStage/*" -DestinationPath "windows/dist/AuraStage-Portable-x64.zip" -Force
-          python -m pip install pillow cryptography
+          python -m pip install pillow cryptography numpy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s ui/tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --test web/tests/*.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows release artifacts
         uses: actions/upload-artifact@v4

@@ -41,7 +41,7 @@ jobs:
 
       - name: Python tests
         run: |
-          python3 -m pip install pillow cryptography
+          python3 -m pip install pillow cryptography numpy
           python3 -m py_compile ui/*.py
           python3 -m unittest discover -s ui/tests -v
 
@@ -80,10 +80,14 @@ jobs:
         run: ./windows/build_windows.ps1
 
       - name: Run Python & Web unit tests
+        shell: pwsh
         run: |
-          python -m pip install pillow cryptography
+          python -m pip install pillow cryptography numpy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s ui/tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --test web/tests/*.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows Installer (.exe)
         uses: actions/upload-artifact@v4
