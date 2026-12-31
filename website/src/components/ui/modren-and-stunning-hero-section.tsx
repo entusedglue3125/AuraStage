@@ -16,10 +16,11 @@ export interface VerseHeroAccentProps {
 
 const STAGE_PHRASES = [
   "dynamic island",
+  "ai karaoke mode",
+  "youtube browser sync",
   "lumn edge glow",
   "vinyl turntable",
   "kinetic lyric stage",
-  "pipewire fft tap",
   "silk dither backdrop",
 ];
 
@@ -122,7 +123,8 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
       />
 
       <p data-anime-hero className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-        Available for Linux and Windows 10/11
+        Linux · Windows 10/11 ·{' '}
+        <span className="whitespace-nowrap">macOS (Apple Silicon)</span>
       </p>
 
       <h1 data-anime-hero className="mx-auto mt-3 max-w-4xl text-balance text-3xl font-semibold leading-[1.04] tracking-tight text-foreground sm:text-5xl md:text-[3.5rem]">
@@ -152,7 +154,7 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
       </h1>
 
       <p data-anime-hero className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-        Verse brings dynamic lyrics, custom visualizer effects, and ambient edge lighting to your desktop.
+        Verse brings kinetic lyrics, AI karaoke vocal removal, YouTube browser sync, and ambient edge lighting to your desktop.
       </p>
 
       {/* Primary Specular Sweep CTA + Secondary Action */}
@@ -178,7 +180,7 @@ export const Component: React.FC<VerseHeroAccentProps> = React.memo(({
           onClick={onSecondaryAction}
           className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-background/80 px-5 text-xs font-medium text-foreground backdrop-blur-md transition-colors hover:bg-muted/70"
         >
-          <RollingText text="Install for Linux & Windows" />
+          <RollingText text="Install & Platform Guide" />
         </button>
       </div>
 

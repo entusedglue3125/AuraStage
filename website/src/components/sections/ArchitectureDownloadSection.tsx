@@ -8,19 +8,19 @@ interface ArchitectureDownloadSectionProps {
 }
 
 const CRATES = [
-  { name: 'aura-core', desc: 'Track/state models, SMTC timeline tracker, settings, and IPC protocol' },
-  { name: 'aura-daemon', desc: 'Main Tokio async daemon orchestrating pollers and IPC listeners' },
-  { name: 'aura-mpris', desc: 'D-Bus MPRIS2 poller (Linux) and Windows SMTC + Core Audio controller' },
-  { name: 'aura-lyrics', desc: 'LRC / word-sync fetching, timestamp interpolation, and line matching' },
-  { name: 'aura-beat', desc: 'PipeWire / WASAPI audio monitor tap with 2048-point FFT band analysis' },
-  { name: 'aura-weather', desc: 'GeoClue2 / IP geolocation and MET Norway 6-hour forecast client' },
+  { name: 'aura-core', desc: 'Track/state models, BrowserSync payloads, settings, and IPC protocol' },
+  { name: 'aura-daemon', desc: 'Main Tokio async daemon with browser/MPRIS arbitration and IPC listeners' },
+  { name: 'aura-mpris', desc: 'D-Bus MPRIS2 (Linux), Windows SMTC + Core Audio, and macOS osascript poller' },
+  { name: 'aura-lyrics', desc: 'LRC / word-sync fetching, YouTube caption sanitization, and latency offset' },
+  { name: 'aura-beat', desc: 'PipeWire / WASAPI / ScreenCaptureKit audio tap with 2048-point FFT analysis' },
+  { name: 'aura-weather', desc: 'GeoClue2 (Linux) / IP geolocation fallback and MET Norway 6-hour forecast' },
   { name: 'aura-tray', desc: 'SNI D-Bus & native Electron tray menu state and action dispatch' },
-  { name: 'aura-sounds', desc: 'Typing companion and tactile feedback sound generator' },
+  { name: 'aura-sounds', desc: 'Typing companion and feedback sound player (afplay on macOS)' },
   { name: 'aura-diary', desc: 'Local listening history and weekly analytics logger' },
-  { name: 'aura-browser', desc: 'Native messaging bridge for browser media extensions' },
+  { name: 'aura-browser', desc: 'Authenticated loopback bridge for Chromium & Firefox companion extension' },
 ];
 
-type PlatformTab = 'linux' | 'windows' | 'source';
+type PlatformTab = 'linux' | 'windows' | 'macos' | 'source';
 
 const INSTALL_SNIPPETS: Record<
   PlatformTab,
@@ -35,18 +35,25 @@ const INSTALL_SNIPPETS: Record<
 > = {
   linux: {
     title: 'Linux x86_64 (Wayland & X11)',
-    subtitle: 'Includes aurastaged, GTK4 + WebKitGTK 6.0 host, compiled web/dist, Verse icons, and systemd user unit.',
+    subtitle: 'Includes aurastaged, GTK4 + WebKitGTK 6.0 host, compiled web/dist, bundled browser extension, AI Karaoke (PipeWire), and systemd user unit.',
     artifact: RELEASE_CONFIG.linuxTarball.filename,
     primaryDownload: RELEASE_CONFIG.linuxTarball,
     commands: `tar -xJf ${RELEASE_CONFIG.linuxTarball.filename}\ncd Verse\n./install.sh   # installs verse, aurastaged, desktop entry & systemd service`,
   },
   windows: {
     title: 'Windows 10 / 11 (x64)',
-    subtitle: 'Bundles Electron UI, aurastaged.exe over loopback TCP 127.0.0.1:8766, SMTC + WASAPI FFT, and native tray.',
+    subtitle: 'Bundles Electron UI, aurastaged.exe over loopback TCP 127.0.0.1:8766, SMTC + WASAPI FFT, YouTube browser sync, and native tray auto-update.',
     artifact: `${RELEASE_CONFIG.windowsExe.filename} (${RELEASE_CONFIG.windowsExe.size})`,
     primaryDownload: RELEASE_CONFIG.windowsExe,
     secondaryDownload: RELEASE_CONFIG.windowsPortable,
     commands: `# Run downloaded Setup Installer:\n.\\${RELEASE_CONFIG.windowsExe.filename}\n\n# Or build portable + setup from source:\n.\\windows\\build_windows.ps1`,
+  },
+  macos: {
+    title: 'macOS 13+ (Apple Silicon · arm64)',
+    subtitle: 'Unsigned Electron + aurastaged DMG using ScreenCaptureKit system audio FFT, osascript (Apple Music & Spotify), and YouTube browser sync. Karaoke audio routing requires Linux PipeWire; auto-update is Windows-only.',
+    artifact: `${RELEASE_CONFIG.macosDmg.filename} (${RELEASE_CONFIG.macosDmg.size})`,
+    primaryDownload: RELEASE_CONFIG.macosDmg,
+    commands: `# 1. Open ${RELEASE_CONFIG.macosDmg.filename} and drag Verse.app to /Applications\n# 2. First launch (unsigned DMG Gatekeeper clearance):\nxattr -cr /Applications/Verse.app\nopen /Applications/Verse.app`,
   },
   source: {
     title: 'Build from Source (Rust 1.80+ · Node 20+)',
@@ -121,7 +128,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
             </h2>
           </div>
           <p className="max-w-md text-sm text-muted-foreground">
-            Zero-latency IPC over Unix Domain Sockets on Linux and authenticated loopback TCP (127.0.0.1:8766) on Windows.
+            Zero-latency IPC over Unix Domain Sockets on Linux/macOS and authenticated loopback TCP (127.0.0.1:8766) on Windows.
           </p>
         </div>
 
@@ -138,7 +145,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   Linux · Wayland &amp; X11
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
-                  GTK4 + WebKitGTK 6.0 host, Python HTTP bridge, MPRIS2 D-Bus media tracking, PipeWire 2048-pt FFT audio tap, X11 backdrop blur capture, and SNI tray.
+                  GTK4 + WebKitGTK 6.0 host, Python HTTP bridge, MPRIS2 D-Bus media tracking, PipeWire 2048-pt FFT, local ONNX AI Karaoke, and SNI tray.
                 </p>
               </div>
               <div data-reveal="up" className="verse-glass-inset rounded-xl p-4">
@@ -146,7 +153,15 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   Windows 10 / 11 · x64
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
-                  Electron desktop shell, Node.js bridge on 127.0.0.1:8766, Windows SMTC timeline-stabilized tracker, WASAPI loopback FFT, and Core Audio volume control.
+                  Electron shell, Node.js bridge on 127.0.0.1:8766, SMTC timeline tracker, WASAPI loopback FFT, Core Audio volume, and native auto-update.
+                </p>
+              </div>
+              <div data-reveal="up" className="verse-glass-inset rounded-xl p-4">
+                <div className="font-mono text-xs font-semibold text-zinc-950 dark:text-white">
+                  macOS 13+ · Apple Silicon (arm64)
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
+                  Electron + unsigned DMG, ScreenCaptureKit system audio FFT, osascript (Apple Music &amp; Spotify), afplay feedback, and IP geolocation fallback.
                 </p>
               </div>
               <div data-reveal="up" className="verse-glass-inset rounded-xl p-4">
@@ -154,7 +169,7 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   Desktop Shortcuts
                 </div>
                 <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-zinc-700 dark:text-zinc-300">
-                  Space Play/Pause · M Edit Lyrics · S Settings · E Expand · 1–0 Styles
+                  Space Play/Pause · K Karaoke · M Edit · S Settings · E Expand · 1–0 Styles
                 </p>
               </div>
             </div>
@@ -203,24 +218,24 @@ export const ArchitectureDownloadSection: React.FC<ArchitectureDownloadSectionPr
                   Install AuraStage Desktop
                 </h2>
                 <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                  Prebuilt Linux and Windows releases plus full source build instructions.
+                  Linux, Windows 10/11, macOS (Apple Silicon) releases and source build instructions.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-1 rounded-lg border border-zinc-950/15 bg-zinc-200/80 p-1 dark:border-white/10 dark:bg-[#09090b]">
-              {(['linux', 'windows', 'source'] as PlatformTab[]).map((p) => (
+              {(['linux', 'windows', 'macos', 'source'] as PlatformTab[]).map((p) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => setTab(p)}
-                  className={`rounded-md border px-3 py-1.5 font-mono text-xs capitalize transition-colors ${
+                  className={`rounded-md border px-3 py-1.5 font-mono text-xs transition-colors ${
                     tab === p
                       ? 'border-zinc-950/20 bg-zinc-950/10 text-zinc-950 dark:border-white/20 dark:bg-white/[0.12] dark:text-white'
                       : 'border-transparent text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-200'
                   }`}
                 >
-                  {p}
+                  {p === 'macos' ? 'macOS' : p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
               ))}
             </div>

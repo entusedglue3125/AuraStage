@@ -99,7 +99,7 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
   const scrollLockUntilRef = useRef<number>(0);
 
   useEffect(() => {
-    const ids = ['promo', 'styles', 'widgets', 'vault', 'architecture'];
+    const ids = ['promo', 'styles', 'widgets', 'sync', 'vault', 'architecture'];
     const obs = new IntersectionObserver(
       (entries) => {
         if (performance.now() < scrollLockUntilRef.current) return;
@@ -272,7 +272,9 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
   };
 
   const handleHeroPhraseApply = (phrase: string) => {
-    if (phrase.includes('vinyl')) {
+    if (phrase.includes('karaoke') || phrase.includes('youtube')) {
+      onJumpToSection('sync');
+    } else if (phrase.includes('vinyl')) {
       onJumpToSection('widgets');
     } else if (phrase.includes('dither')) {
       onToggleAsciiMode();
@@ -313,9 +315,9 @@ export const HeroDynamicIsland: React.FC<HeroDynamicIslandProps> = ({
             <LiquidGlassNavPill
               items={[
                 { id: 'promo', label: 'Promo Film' },
-                { id: 'styles', label: '11 Lyric Styles' },
-                { id: 'widgets', label: 'Liquid Glass' },
-                { id: 'vault', label: 'Vault' },
+                { id: 'styles', label: 'Lyric Styles' },
+                { id: 'widgets', label: 'Glass' },
+                { id: 'sync', label: 'Karaoke & Sync' },
                 { id: 'architecture', label: 'Daemon' },
                 { id: 'guide', label: 'Guide' },
               ]}

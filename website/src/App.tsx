@@ -18,6 +18,7 @@ import { PromoVideoSection } from './components/sections/PromoVideoSection';
 import { LyricStylesShowcase } from './components/sections/LyricStylesShowcase';
 import { VerseVaultSection } from './components/sections/VerseVaultSection';
 import { WidgetsShowcase } from './components/sections/WidgetsShowcase';
+import { KaraokeSyncSection } from './components/sections/KaraokeSyncSection';
 import { useBlockReveal } from './hooks/useBlockReveal';
 import {
   AudioTelemetry,
@@ -450,7 +451,10 @@ export const App: React.FC = () => {
               onSelectWidgetMode={handleSetWidgetMode}
             />
 
-            {/* Section 4: Interactive Glass Folder Vault & GridPulse Backdrop */}
+            {/* Section 4: AI Karaoke Vocal Remover & YouTube Browser Sync */}
+            <KaraokeSyncSection primaryColor={config.primaryColor} />
+
+            {/* Section 5: Interactive Glass Folder Vault & GridPulse Backdrop */}
             <VerseVaultSection
               isDark={isDark}
               config={config}

@@ -6,7 +6,7 @@
 
 **Interactive product showcase and download site for [Verse (AuraStage)](../README.md).**
 
-[![Version](https://img.shields.io/badge/version-1.2.2-111111?style=flat-square)](../CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.0-111111?style=flat-square)](../CHANGELOG.md)
 [![Stack](https://img.shields.io/badge/stack-React%2019%20%C2%B7%20Vite%206%20%C2%B7%20Tailwind-3b82f6?style=flat-square)](#tech-stack)
 [![Deploy](https://img.shields.io/badge/deploy-Vercel-000000?style=flat-square)](vercel.json)
 
@@ -60,14 +60,15 @@
 
 | Section / Route | Component | Highlights |
 |---|---|---|
-| Hero (`#top`) | `src/components/HeroDynamicIsland.tsx` | Scroll-morphing Dynamic Island pill, live Web Audio synth demo, kinetic lyric stage, ASCII/Dither toggle, theme switch, and `v1.2.2` badge |
+| Hero (`#top`) | `src/components/HeroDynamicIsland.tsx` | Scroll-morphing Dynamic Island pill, live Web Audio synth demo, kinetic lyric stage, ASCII/Dither toggle, theme switch, and `v1.5.0` badge |
 | Promo Film (`#promo`) | `src/components/sections/PromoVideoSection.tsx` | 33-second `1080p60` promo video with 6 chapter jump pills (`0:00`–`0:29`), `loadedmetadata` seek guard, mute toggle, and auto-pause off-screen |
 | 11 Lyric Styles (`#styles`) | `src/components/sections/LyricStylesShowcase.tsx` | Multi-song lyric reel + still switcher for all 11 kinetic lyric modes |
 | Editorial Manifesto | `src/components/sections/EditorialManifestoSection.tsx` | Opposite-direction typographic scroll drift, masked `SplitText` statement, and 3-column parallax screenshot grid |
 | Liquid Glass & Turntable (`#widgets`) | `src/components/sections/WidgetsShowcase.tsx` | StandBy reel, Cover, Minimal Pill, Vinyl Corner, Vinyl Sleeve, **Turntable** capture, WebGL2 glass emblem refraction, and draggable platter |
+| AI Karaoke & Browser Sync (`#sync`) | `src/components/sections/KaraokeSyncSection.tsx` | Local ONNX vocal separation (Linux PipeWire, CPU/GPU profile toggle) and MV3 YouTube / YouTube Music browser extension sync (Chromium & Firefox) |
 | Preset Vault (`#vault`) | `src/components/sections/VerseVaultSection.tsx` | Interactive frosted glass folder cards for lyric styles, HUD chrome, and audio decks |
-| Architecture & Downloads (`#architecture`, `#download`) | `src/components/sections/ArchitectureDownloadSection.tsx` | 10 Rust crate overview, OS-aware direct release downloads (`src/config/creator.ts`), and copyable shell commands |
-| Install Guide (`#/download`) | `src/components/pages/DownloadGuidePage.tsx` | Full Linux / Windows setup walkthrough and creator details |
+| Architecture & Downloads (`#architecture`, `#download`) | `src/components/sections/ArchitectureDownloadSection.tsx` | 10 Rust crate overview, OS-aware direct release downloads for Linux, Windows & macOS Apple Silicon (`src/config/creator.ts`), and copyable shell commands |
+| Install Guide (`#/download`) | `src/components/pages/DownloadGuidePage.tsx` | Full Linux / Windows / macOS (unsigned arm64 DMG + Gatekeeper) setup walkthrough and creator details |
 
 ---
 

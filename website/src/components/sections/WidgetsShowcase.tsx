@@ -347,7 +347,7 @@ export const WidgetsShowcase: React.FC<WidgetsShowcaseProps> = memo(({
           <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5 font-mono text-[11px]">
               <Layers className="h-3.5 w-3.5" strokeWidth={1.5} />
-              X11 / Wayland / Win11
+              X11 / Wayland / Win11 / macOS
             </span>
             <span className="flex items-center gap-1.5 font-mono text-[11px]">
               <Settings2 className="h-3.5 w-3.5" strokeWidth={1.5} />

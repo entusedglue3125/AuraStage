@@ -40,7 +40,7 @@ interface DownloadGuidePageProps {
   onNavigateHome: () => void;
 }
 
-type PlatformKey = 'linux' | 'windows' | 'source';
+type PlatformKey = 'linux' | 'windows' | 'macos' | 'source';
 
 interface InstallStep {
   step: string;
@@ -101,14 +101,14 @@ const PLATFORM_GUIDES: Record<
     label: 'Windows 10 / 11',
     badge: 'SMTC · WASAPI FFT · Loopback 127.0.0.1:8766',
     summary:
-      'Native Electron overlay paired with aurastaged.exe using Windows SMTC timeline stabilization and WASAPI loopback 2048-point FFT.',
+      'Native Electron overlay paired with aurastaged.exe using Windows SMTC timeline stabilization, WASAPI loopback 2048-point FFT, YouTube browser sync, and native tray auto-update.',
     artifactPath: `${RELEASE_CONFIG.windowsExe.filename} (${RELEASE_CONFIG.windowsExe.size})`,
     primaryDownload: RELEASE_CONFIG.windowsExe,
     secondaryDownload: RELEASE_CONFIG.windowsPortable,
     requirements: [
       'Windows 10 (1903+) or Windows 11 x64',
       'VC++ 2015-2022 Redistributable (auto-bundled in Setup installer)',
-      'For building installers from source: Rust (rustup), Node.js 20+, Inno Setup 6',
+      'Note: AI Karaoke vocal removal currently requires Linux PipeWire',
     ],
     steps: [
       {
@@ -128,6 +128,39 @@ const PLATFORM_GUIDES: Record<
         title: 'Verify SMTC & WASAPI Connection',
         detail: 'Play any track in Spotify, browser, or local player; tray connects on 127.0.0.1:8766.',
         command: `netstat -ano | findstr 8766`,
+      },
+    ],
+  },
+  macos: {
+    label: 'macOS (Apple Silicon)',
+    badge: 'ScreenCaptureKit · osascript · Unsigned arm64 DMG',
+    summary:
+      'Electron + aurastaged desktop app for Apple Silicon (arm64) using ScreenCaptureKit system audio FFT, osascript (Apple Music & Spotify), afplay feedback, IP geolocation weather, and bundled YouTube browser sync.',
+    artifactPath: `${RELEASE_CONFIG.macosDmg.filename} (${RELEASE_CONFIG.macosDmg.size})`,
+    primaryDownload: RELEASE_CONFIG.macosDmg,
+    requirements: [
+      'macOS 13.0 (Ventura) or newer on Apple Silicon (arm64)',
+      'Unsigned DMG: first launch requires Gatekeeper approval or xattr -cr',
+      'Screen Recording permission required for ScreenCaptureKit audio capture (auto-update is Windows-only; Karaoke requires Linux PipeWire)',
+    ],
+    steps: [
+      {
+        step: '01',
+        title: 'Download DMG & Drag to Applications',
+        detail: `Open ${RELEASE_CONFIG.macosDmg.filename} from GitHub Releases and drag Verse.app into /Applications.`,
+        command: `# After downloading ${RELEASE_CONFIG.macosDmg.filename}:\nopen ${RELEASE_CONFIG.macosDmg.filename}`,
+      },
+      {
+        step: '02',
+        title: 'Clear Quarantine Flag (Unsigned First Launch)',
+        detail: 'Because the arm64 DMG is currently unsigned, either Right-click → Open or remove the quarantine attribute once.',
+        command: `xattr -cr /Applications/Verse.app\nopen /Applications/Verse.app`,
+      },
+      {
+        step: '03',
+        title: 'Grant Screen Recording & Play Media',
+        detail: 'Approve Screen & System Audio Recording for FFT reactivity, then play music in Apple Music, Spotify, or YouTube (with the bundled MV3 extension).',
+        command: `# Check ScreenCaptureKit permission in System Settings:\nopen "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"`,
       },
     ],
   },
@@ -167,11 +200,11 @@ const PLATFORM_GUIDES: Record<
 
 const SHORTCUTS = [
   { keys: 'Space', desc: 'Play / Pause media playback' },
+  { keys: 'K', desc: 'Toggle AI Karaoke Mode (Linux PipeWire)' },
   { keys: 'E', desc: 'Expand or collapse Dynamic Island' },
   { keys: 'M', desc: 'Move & 8-way resize lyrics overlay' },
   { keys: 'S', desc: 'Toggle Quick Settings / Verse Studio' },
   { keys: '1 - 0', desc: 'Switch across kinetic lyric engines' },
-  { keys: 'Arrows', desc: 'Seek -5s / +5s (Shift + Arrow: Prev/Next)' },
 ];
 
 const DOWNLOAD_NAV_ITEMS = [
@@ -546,20 +579,38 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     </span>
                   </h1>
                   <p data-guide-hero className="mt-4 max-w-xl text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                    Deploy Verse across Linux (Wayland / X11 with GTK4 + PipeWire) or Windows 10/11 (Electron + WASAPI SMTC), explore the open-source GitHub repository, or connect directly with creator{' '}
+                    Deploy Verse across Linux (Wayland / X11 with GTK4 + PipeWire AI Karaoke), Windows 10/11 (Electron + WASAPI SMTC), or macOS 13+ Apple Silicon (ScreenCaptureKit), explore the GitHub repository, or connect with{' '}
                     <span className="font-semibold text-zinc-950 dark:text-white">{CREATOR_CONFIG.name}</span>.
                   </p>
 
                   <div data-guide-hero className="mt-6 flex flex-wrap items-center gap-3">
-                    <a
-                      href={RELEASE_CONFIG.windowsExe.url}
-                      download={RELEASE_CONFIG.windowsExe.filename}
-                      data-cursor="EXE"
-                      className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white transition-transform duration-150 hover:bg-zinc-800 active:translate-y-[1px] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <RollingText text="Download Windows (.exe)" />
-                    </a>
+                    {(() => {
+                      const primary =
+                        platform === 'macos'
+                          ? RELEASE_CONFIG.macosDmg
+                          : platform === 'linux'
+                            ? RELEASE_CONFIG.linuxTarball
+                            : RELEASE_CONFIG.windowsExe;
+                      return (
+                        <a
+                          href={primary.url}
+                          download={primary.filename}
+                          data-cursor={platform === 'macos' ? 'DMG' : platform === 'linux' ? 'TAR' : 'EXE'}
+                          className="inline-flex h-10 items-center gap-2 rounded-xl bg-zinc-950 px-4 text-xs font-semibold text-white transition-transform duration-150 hover:bg-zinc-800 active:translate-y-[1px] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <RollingText
+                            text={
+                              platform === 'macos'
+                                ? 'Download macOS (.dmg)'
+                                : platform === 'linux'
+                                  ? 'Download Linux (.tar.xz)'
+                                  : 'Download Windows (.exe)'
+                            }
+                          />
+                        </a>
+                      );
+                    })()}
                     <a
                       href={CREATOR_CONFIG.githubRepo}
                       target="_blank"
@@ -605,21 +656,29 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                       </span>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <div className="rounded-xl border border-zinc-950/10 bg-zinc-950/[0.04] p-3.5 dark:border-white/10 dark:bg-white/[0.04]">
                         <div className="font-mono text-[11px] font-semibold text-zinc-950 dark:text-white">
                           Linux x86_64
                         </div>
                         <p className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">
-                          GTK4 + WebKitGTK 6.0 · PipeWire 2048-pt FFT · MPRIS2 D-Bus · systemd
+                          GTK4 · PipeWire FFT · ONNX Karaoke · MPRIS2
                         </p>
                       </div>
                       <div className="rounded-xl border border-zinc-950/10 bg-zinc-950/[0.04] p-3.5 dark:border-white/10 dark:bg-white/[0.04]">
                         <div className="font-mono text-[11px] font-semibold text-zinc-950 dark:text-white">
-                          Windows 10 / 11 x64
+                          Windows 10 / 11
                         </div>
                         <p className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">
-                          Electron Chromium · WASAPI FFT · SMTC Timeline · 127.0.0.1:8766
+                          Electron · WASAPI FFT · SMTC · Auto-update
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-zinc-950/10 bg-zinc-950/[0.04] p-3.5 dark:border-white/10 dark:bg-white/[0.04]">
+                        <div className="font-mono text-[11px] font-semibold text-zinc-950 dark:text-white">
+                          macOS 13+ arm64
+                        </div>
+                        <p className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">
+                          Unsigned DMG · ScreenCaptureKit · osascript
                         </p>
                       </div>
                     </div>
@@ -661,7 +720,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                 ref={platformBarRef}
                 className="flex flex-wrap gap-1 rounded-xl border border-zinc-950/15 bg-zinc-200/80 p-1 backdrop-blur-md dark:border-white/15 dark:bg-[#09090b]/70"
               >
-                {(['linux', 'windows', 'source'] as PlatformKey[]).map((key) => {
+                {(['linux', 'windows', 'macos', 'source'] as PlatformKey[]).map((key) => {
                   const isActive = platform === key;
                   return (
                     <button
@@ -852,7 +911,7 @@ export const DownloadGuidePage: React.FC<DownloadGuidePageProps> = memo(
                     entusedglue3125/AuraStage
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                    Explore all 10 Rust daemon crates (`aura-core`, `aura-daemon`, `aura-beat`, `aura-lyrics`, `aura-mpris`, `aura-weather`, `aura-tray`, `aura-sounds`, `aura-diary`, `aura-browser`), packaging scripts, and MIT source code.
+                    Explore all 10 Rust daemon crates (aura-core, aura-daemon, aura-beat, aura-lyrics, aura-mpris, aura-weather, aura-tray, aura-sounds, aura-diary, aura-browser), AI Karaoke &amp; YouTube browser-sync bridges, packaging scripts, and MIT source code.
                   </p>
                 </div>
 
