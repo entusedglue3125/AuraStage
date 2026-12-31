@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -598,7 +599,7 @@ for _ in $(seq 1 50); do
     sleep 0.1
 done
 set +e
-bash {self._q(os.path.join(extracted_root, 'install.sh'))} --keep-existing-config >/tmp/verse-update.log 2>&1
+bash {self._q(posixpath.join(extracted_root, 'install.sh'))} --keep-existing-config >/tmp/verse-update.log 2>&1
 rc=$?
 set -e
 rm -rf {self._q(stage_dir)}
@@ -618,10 +619,10 @@ for _ in $(seq 1 50); do
 done
 pkill -u "$(id -u)" -x "aurastaged" 2>/dev/null || true
 sleep 0.2
-rm -rf {self._q(os.path.join(portable_root, 'share', 'aurastage', 'web', 'dist', 'assets'))}
+rm -rf {self._q(posixpath.join(portable_root, 'share', 'aurastage', 'web', 'dist', 'assets'))}
 cp -rf {self._q(extracted_root)}/. {self._q(portable_root)}/
 rm -rf {self._q(stage_dir)}
-nohup {self._q(os.path.join(portable_root, 'run.sh'))} >/dev/null 2>&1 &
+nohup {self._q(posixpath.join(portable_root, 'run.sh'))} >/dev/null 2>&1 &
 rm -f "$0"
 """
 

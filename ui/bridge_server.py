@@ -3748,7 +3748,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
 
 
 class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
-    allow_reuse_address = True
+    allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
 
     def handle_error(self, request, client_address):
@@ -3775,7 +3775,7 @@ def get_bridge_port() -> int:
 
 
 def _is_addr_in_use_error(exc: OSError) -> bool:
-    return getattr(exc, "errno", None) in (errno.EADDRINUSE, 48, 98, 10048) or getattr(exc, "winerror", None) == 10048
+    return getattr(exc, "errno", None) in (errno.EADDRINUSE, 48, 98, 10048) or getattr(exc, "winerror", None) in (10048, 10013)
 
 
 def _candidate_bridge_ports(port: int, allow_fallback: bool = True) -> List[int]:

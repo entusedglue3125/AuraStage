@@ -166,7 +166,9 @@ class KaraokeEngineTests(unittest.TestCase):
                 ai_model_path=os.path.join(tmp, "missing.onnx"),
             )
             self.assertFalse(mgr.is_ai_installed())
-            with patch.object(mgr, "_spawn_record") as mock_rec, patch.object(
+            with patch.object(
+                karaoke_engine.PipeWireGraph, "is_supported", return_value=(True, None)
+            ), patch.object(mgr, "_spawn_record") as mock_rec, patch.object(
                 mgr, "_spawn_play"
             ) as mock_play:
                 st = mgr.start()
@@ -256,6 +258,7 @@ Video
             self.assertEqual(h_get.payload["karaoke"]["activeEngine"], "ai")
             self.assertFalse(h_get.payload["karaoke"]["enabled"])
 
+    @unittest.skipUnless(sys.platform == "linux", "PR_SET_PDEATHSIG is Linux-only")
     def test_spawner_pdeathsig_survives_short_lived_caller_thread(self):
         with tempfile.TemporaryDirectory() as tmp:
             mgr = karaoke_engine.KaraokeManager(config_dir=tmp, enable_recovery=False)
@@ -508,7 +511,9 @@ Video
                 ai_model_path=os.path.join(tmp, "missing-cpu.onnx"),
                 profile="gpu",
             )
-            with patch.object(mgr, "is_profile_installed", return_value=False), patch.object(
+            with patch.object(
+                karaoke_engine.PipeWireGraph, "is_supported", return_value=(True, None)
+            ), patch.object(mgr, "is_profile_installed", return_value=False), patch.object(
                 mgr, "_spawn_record"
             ) as mock_rec:
                 st = mgr.start()
@@ -520,11 +525,12 @@ Video
             self.assertIn("not installed", str(st["error"]).lower())
 
     def test_read_proc_memory_mb_and_cpu_step_selection(self):
-        rss_mb, hwm_mb = karaoke_engine._read_proc_memory_mb(os.getpid())
-        self.assertIsNotNone(rss_mb)
-        self.assertGreater(rss_mb, 0)
-        self.assertIsNotNone(hwm_mb)
-        self.assertGreaterEqual(hwm_mb, rss_mb)
+        if sys.platform == "linux":
+            rss_mb, hwm_mb = karaoke_engine._read_proc_memory_mb(os.getpid())
+            self.assertIsNotNone(rss_mb)
+            self.assertGreater(rss_mb, 0)
+            self.assertIsNotNone(hwm_mb)
+            self.assertGreaterEqual(hwm_mb, rss_mb)
         self.assertEqual(karaoke_engine._read_proc_memory_mb(None), (None, None))
         self.assertEqual(karaoke_engine._read_proc_memory_mb(99999999), (None, None))
 
