@@ -10,7 +10,34 @@ function defaultConfigDir() {
     const base = process.env.APPDATA || os.homedir();
     return path.join(base, 'aurastage');
   }
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'aurastage');
+  }
+  const xdg = process.env.XDG_CONFIG_HOME;
+  if (xdg && xdg.trim()) {
+    return path.join(xdg, 'aurastage');
+  }
   return path.join(os.homedir(), '.config', 'aurastage');
+}
+
+function discoverUnixSocketPath() {
+  const explicit = process.env.AURASTAGE_SOCKET;
+  if (explicit && explicit.trim()) {
+    return explicit.trim();
+  }
+  const runtimeDir = process.env.XDG_RUNTIME_DIR;
+  if (runtimeDir && runtimeDir.trim()) {
+    return path.join(runtimeDir.trim(), 'aurastage.sock');
+  }
+  let user = process.env.USER;
+  if (!user) {
+    try {
+      user = os.userInfo().username;
+    } catch {
+      user = 'default';
+    }
+  }
+  return path.join('/tmp', `aurastage-${user || 'default'}.sock`);
 }
 
 function discoverWindowsIpcPort(defaultPort = 8766, configDir = defaultConfigDir()) {
@@ -47,7 +74,17 @@ class AuraStageIpcClient {
     this.configDir = opts.configDir || defaultConfigDir();
     this.host = opts.host || process.env.AURASTAGE_IPC_HOST || '127.0.0.1';
     this.explicitPort = opts.port !== undefined ? Number(opts.port) : null;
+    this.explicitSocketPath = opts.socketPath || null;
     this.timeoutMs = Number(opts.timeoutMs || 600);
+    this.preferTcp = Boolean(
+      this.explicitSocketPath
+        ? false
+        : opts.port !== undefined || opts.host !== undefined || process.env.AURASTAGE_IPC_PORT || process.platform === 'win32',
+    );
+  }
+
+  getSocketPath() {
+    return this.explicitSocketPath || discoverUnixSocketPath();
   }
 
   getPort() {
@@ -57,9 +94,33 @@ class AuraStageIpcClient {
     return discoverWindowsIpcPort(8766, this.configDir);
   }
 
+  _resolveConnectOptions() {
+    if (this.explicitSocketPath) {
+      return { path: this.explicitSocketPath };
+    }
+    if (this.preferTcp) {
+      return { host: this.host, port: this.getPort() };
+    }
+    const sockPath = this.getSocketPath();
+    if (fs.existsSync(sockPath)) {
+      return { path: sockPath };
+    }
+    const portFile = path.join(this.configDir, 'ipc.port');
+    if (fs.existsSync(portFile)) {
+      return { host: this.host, port: this.getPort() };
+    }
+    return { path: sockPath };
+  }
+
+  getConnectionDescription() {
+    const opts = this._resolveConnectOptions();
+    if (opts.path) return `socket ${opts.path}`;
+    return `${opts.host}:${opts.port}`;
+  }
+
   isPortOpen(timeoutMs = 150) {
     return new Promise(resolve => {
-      const sock = net.createConnection({ host: this.host, port: this.getPort() });
+      const sock = net.createConnection(this._resolveConnectOptions());
       let settled = false;
       const done = val => {
         if (settled) return;
@@ -84,7 +145,7 @@ class AuraStageIpcClient {
       if (payload !== undefined && payload !== null) {
         reqObj.payload = payload;
       }
-      const sock = net.createConnection({ host: this.host, port: this.getPort() });
+      const sock = net.createConnection(this._resolveConnectOptions());
       const chunks = [];
       let settled = false;
 
@@ -195,11 +256,20 @@ class AuraStageIpcClient {
     const resp = await this.sendRequest('set_volume', clamped);
     return Boolean(resp && resp.status === 'ok');
   }
+
+  async browserSync(payload) {
+    return this.sendRequest('browser_sync', payload);
+  }
+
+  async clearBrowserState() {
+    return this.sendRequest('clear_browser_state');
+  }
 }
 
 module.exports = {
   AuraStageIpcClient,
   clampVolume,
   defaultConfigDir,
+  discoverUnixSocketPath,
   discoverWindowsIpcPort,
 };

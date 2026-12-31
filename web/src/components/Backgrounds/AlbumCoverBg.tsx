@@ -7,7 +7,7 @@ interface AlbumCoverBgProps {
   spectrum: AudioSpectrum;
 }
 
-export const AlbumCoverBg: React.FC<AlbumCoverBgProps> = ({ artworkUrl, palette }) => {
+export const AlbumCoverBg: React.FC<AlbumCoverBgProps> = React.memo(({ artworkUrl, palette }) => {
   const [displayedArt, setDisplayedArt] = useState(artworkUrl);
   const [fading, setFading] = useState(false);
 
@@ -46,15 +46,18 @@ export const AlbumCoverBg: React.FC<AlbumCoverBgProps> = ({ artworkUrl, palette 
         }}
       />
 
-      {/* Calm dual-tone atmospheric wash (smooth transitions on track/preset changes, no pulse strobe) */}
+      {/* Calm dual-tone atmospheric wash (alpha-composited, avoids X11 blend-mode readback cost) */}
       <div
-        className="absolute inset-0 mix-blend-soft-light"
+        className="absolute inset-0"
         style={{
-          opacity: 0.44,
-          background: `radial-gradient(circle at 28% 35%, ${palette.accent}77, transparent 58%), radial-gradient(circle at 74% 66%, ${palette.secondary}66, transparent 60%)`,
+          opacity: 0.32,
+          background: `radial-gradient(circle at 28% 35%, ${palette.accent}55, transparent 58%), radial-gradient(circle at 74% 66%, ${palette.secondary}44, transparent 60%)`,
           transition: 'opacity 600ms ease-out',
         }}
       />
     </div>
   );
-};
+}, (prev, next) =>
+  prev.artworkUrl === next.artworkUrl &&
+  prev.palette === next.palette
+);

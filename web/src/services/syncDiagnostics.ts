@@ -17,6 +17,10 @@ export interface DiagnosticInput {
   trackArtist: string;
   lyricsSyncMode: LyricsSyncMode;
   audioCaptureActive: boolean;
+  lyricsSource?: string;
+  captionLabel?: string | null;
+  browserConnected?: boolean;
+  browserName?: string;
 }
 
 export interface DiagnosticItem {
@@ -72,6 +76,28 @@ export function applySyncOffsetMs(positionMs: number, syncOffsetMs: number): num
   return Math.max(0, pos + off);
 }
 
+/**
+ * Combine global audio output latency, per-song nudge, and live Karaoke pipeline
+ * delay into a single lyrics timing offset (negative delays lyrics to meet audio).
+ */
+export function computeEffectiveLyricsOffsetMs(
+  audioLatencyMs: number | undefined,
+  syncOffsetMs: number | undefined,
+  karaokeEnabled: boolean,
+  karaokeLatencyMs: number | undefined,
+): number {
+  const base = clampAudioLatencyMs(audioLatencyMs) + clampSyncOffsetMs(syncOffsetMs);
+  const kLat = karaokeEnabled ? Math.max(0, Math.min(2000, Math.round(Number(karaokeLatencyMs) || 0))) : 0;
+  return base - kLat;
+}
+
+export function applyTotalSyncOffsetMs(positionMs: number, totalOffsetMs: number): number {
+  const pos = Number(positionMs) || 0;
+  const n = Number(totalOffsetMs);
+  const clamped = Number.isFinite(n) ? Math.round(Math.max(-4500, Math.min(4500, n))) : 0;
+  return Math.max(0, pos + clamped);
+}
+
 export function togglePinnedStyle(pinned: string[] | undefined, styleId: string): string[] {
   const list = Array.isArray(pinned) ? [...pinned] : [];
   const idx = list.indexOf(styleId);
@@ -81,6 +107,21 @@ export function togglePinnedStyle(pinned: string[] | undefined, styleId: string)
     list.push(styleId);
   }
   return list;
+}
+
+function formatBrowserSourceLabel(mprisPlayerName: string, browserName?: string): string {
+  const rawHost = mprisPlayerName.slice('browser:'.length).trim().toLowerCase();
+  const host = rawHost.replace(/^www\./, '');
+  let site = 'Browser';
+  if (host.includes('music.youtube.com')) {
+    site = 'YouTube Music';
+  } else if (host.includes('youtube.com') || host.includes('youtu.be')) {
+    site = 'YouTube';
+  } else if (host) {
+    site = host;
+  }
+  const cleanBrowser = (browserName || '').trim();
+  return cleanBrowser ? `${site} · ${cleanBrowser}` : site;
 }
 
 export function computeDiagnosticChecklist(input: DiagnosticInput): DiagnosticChecklist {
@@ -95,8 +136,21 @@ export function computeDiagnosticChecklist(input: DiagnosticInput): DiagnosticCh
   const hasLyrics = input.lyricsSyncMode === 'word_sync' || input.lyricsSyncMode === 'line_sync';
 
   const shortPlayer = input.mprisPlayerName
-    ? input.mprisPlayerName.replace('org.mpris.MediaPlayer2.', '')
+    ? input.mprisPlayerName.startsWith('browser:')
+      ? formatBrowserSourceLabel(input.mprisPlayerName, input.browserName)
+      : input.mprisPlayerName.replace('org.mpris.MediaPlayer2.', '')
     : 'Not detected';
+
+  const lyricsDetail =
+    input.lyricsSource === 'youtube_captions'
+      ? `YouTube Captions (${input.captionLabel || 'Timed'})`
+      : input.lyricsSource === 'ytmusic_lyrics'
+      ? 'YouTube Music synced lyrics'
+      : input.lyricsSyncMode === 'word_sync'
+      ? 'Exact per-word timestamps ready'
+      : input.lyricsSyncMode === 'line_sync'
+      ? 'Syllable-weighted word estimation active'
+      : 'No timed lyrics found for current track';
 
   const items: DiagnosticItem[] = [
     {
@@ -118,12 +172,7 @@ export function computeDiagnosticChecklist(input: DiagnosticInput): DiagnosticCh
       label: 'Lyrics Sync Source',
       ok: hasLyrics,
       badge: lyricsBadge,
-      detail:
-        input.lyricsSyncMode === 'word_sync'
-          ? 'Exact per-word timestamps ready'
-          : input.lyricsSyncMode === 'line_sync'
-          ? 'Syllable-weighted word estimation active'
-          : 'No timed lyrics found for current track',
+      detail: lyricsDetail,
     },
     {
       id: 'audio',

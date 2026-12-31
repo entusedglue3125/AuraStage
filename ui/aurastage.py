@@ -36,6 +36,7 @@ from ui.bridge_server import (
     get_default_widget_pos,
     get_displays,
     get_lyrics_edit_mode,
+    get_notch_services,
     get_palette_version,
     get_update_manager,
     get_widget_size,
@@ -309,8 +310,26 @@ def _configure_preferred_gdk_backend() -> None:
         print("[AuraStage] Wayland without layer-shell detected; using XWayland (GDK_BACKEND=x11)")
 
 
+def _configure_webkit_renderer() -> None:
+    """Disable WebKitGTK DMABUF renderer on hybrid Intel/NVIDIA X11 sessions to prevent stalls."""
+    if sys.platform == "win32":
+        return
+    if "WEBKIT_DISABLE_DMABUF_RENDERER" in os.environ:
+        return
+    session_env = (os.environ.get("XDG_SESSION_TYPE") or "").lower()
+    is_x11 = (
+        os.environ.get("GDK_BACKEND") == "x11"
+        or session_env == "x11"
+        or (bool(os.environ.get("DISPLAY")) and not os.environ.get("WAYLAND_DISPLAY"))
+    )
+    if is_x11 and (os.path.exists("/dev/nvidia0") or session_env == "x11"):
+        os.environ["WEBKIT_DISABLE_DMABUF_RENDERER"] = "1"
+        print("[AuraStage] Hybrid/X11 session detected; set WEBKIT_DISABLE_DMABUF_RENDERER=1")
+
+
 def run_webkit_gtk_stage() -> None:
     _configure_preferred_gdk_backend()
+    _configure_webkit_renderer()
     session_type = detect_session_type()
     x11 = None
     xfixes = None
@@ -344,6 +363,12 @@ def run_webkit_gtk_stage() -> None:
 
     GLib.set_application_name("Verse")
     GLib.set_prgname("verse")
+    try:
+        gtk_settings = Gtk.Settings.get_default()
+        if gtk_settings is not None:
+            gtk_settings.set_property("gtk-application-prefer-dark-theme", True)
+    except Exception:
+        pass
     try:
         Gtk.Window.set_default_icon_name("verse")
     except Exception:
@@ -478,100 +503,135 @@ def run_webkit_gtk_stage() -> None:
                 if xid and disp and x11:
                     apply_click_through(xid)
 
-        # ── 1. DESKTOP LYRICS OVERLAYS (Transparent, Click-Through, Above Apps) ──
+        # ── 1. DESKTOP LYRICS OVERLAYS (Lazy per enabled monitor; transparent, click-through) ──
         saved_lyrics_map = load_lyrics_pos()
         lyrics_overlays: Dict[str, Dict[str, Any]] = {}
-        for mon in monitors:
-            mon_name = str(mon["name"])
-            mx, my, mw, mh = int(mon["x"]), int(mon["y"]), int(mon["w"]), int(mon["h"])
-            top_offset = 28 if (mon.get("primary") and mh >= 720) else 0
-            oh = max(160, mh - top_offset)
-            oy = my + top_offset
-
-            init_x, init_y, init_w, init_h = mx, oy, mw, oh
-            if mon_name in saved_lyrics_map:
-                sp = saved_lyrics_map[mon_name]
-                init_x, init_y, init_w, init_h = clamp_lyrics_geometry(
-                    sp.get("x", mx),
-                    sp.get("y", oy),
-                    sp.get("w", mw),
-                    sp.get("h", oh),
-                    total_w,
-                    total_h,
-                )
-
-            win = Gtk.Window(application=application)
-            win.set_title(f"Verse Lyrics Overlay ({mon_name})")
-            configure_no_focus_window(win)
-            win.set_default_size(init_w, init_h)
-            win.set_size_request(init_w, init_h)
-            win.set_resizable(True)
-            win.add_css_class("transparent")
-
-            if session_type == "wayland":
-                is_fs = (init_w >= mw - 4 and init_h >= oh - 4)
-                if try_init_wayland_layer_shell(win, layer="overlay", monitor=gdk_mon_map.get(mon_name)):
-                    if not is_fs:
-                        update_wayland_layer_shell_geometry(
-                            win, init_x, init_y, init_w, init_h,
-                            fullscreen=False, monitor_x=mx, monitor_y=my,
-                        )
-
-            mon_url = f"{lyrics_stage_url}&mon={urllib.parse.quote(mon_name)}"
-            web_view = _create_webview(mon_url, f"Lyrics({mon_name})", transparent_rgba)
-            web_view.set_size_request(init_w, init_h)
-            win.set_child(web_view)
-            win.realize()
-            apply_empty_gdk_input_region(win, cairo)
-
-            surf = win.get_surface()
-            xid = surf.get_xid() if (surf and hasattr(surf, "get_xid")) else 0
-            if xid and disp and x11:
-                configure_x11_overlay_window(
-                    x11=x11,
-                    xfixes=xfixes,
-                    disp=disp,
-                    xid=xid,
-                    apply_click_through_fn=apply_click_through,
-                    x=init_x,
-                    y=init_y,
-                    w=init_w,
-                    h=init_h,
-                    override_redirect=True,
-                )
-
-            win.set_visible(False)
-            lyrics_overlays[mon_name] = {
-                "win": win,
-                "view": web_view,
-                "xid": xid,
-                "x": init_x,
-                "y": init_y,
-                "w": init_w,
-                "h": init_h,
-                "orig_x": mx,
-                "orig_y": oy,
-                "orig_w": mw,
-                "orig_h": oh,
-                "visible": False,
-            }
+        lyrics_lock = threading.Lock()
 
         def _build_bridge_overlay_snapshot():
-            return {
-                name: {
-                    "xid": e["xid"],
-                    "x": e["x"],
-                    "y": e["y"],
-                    "w": e["w"],
-                    "h": e["h"],
-                    "orig_x": e["orig_x"],
-                    "orig_y": e["orig_y"],
-                    "orig_w": e["orig_w"],
-                    "orig_h": e["orig_h"],
+            with lyrics_lock:
+                return {
+                    name: {
+                        "xid": e["xid"],
+                        "x": e["x"],
+                        "y": e["y"],
+                        "w": e["w"],
+                        "h": e["h"],
+                        "orig_x": e["orig_x"],
+                        "orig_y": e["orig_y"],
+                        "orig_w": e["orig_w"],
+                        "orig_h": e["orig_h"],
+                    }
+                    for name, e in lyrics_overlays.items()
                 }
-                for name, e in lyrics_overlays.items()
-            }
 
+        def _ensure_lyrics_windows(enabled_names: set) -> None:
+            changed = False
+            with lyrics_lock:
+                for mon_name in list(lyrics_overlays.keys()):
+                    if mon_name not in enabled_names:
+                        entry = lyrics_overlays.pop(mon_name)
+                        changed = True
+                        try:
+                            entry["win"].destroy()
+                        except Exception:
+                            pass
+
+            for mon in monitors:
+                mon_name = str(mon["name"])
+                with lyrics_lock:
+                    already_exists = mon_name in lyrics_overlays
+                if mon_name not in enabled_names or already_exists:
+                    continue
+                mx, my, mw, mh = int(mon["x"]), int(mon["y"]), int(mon["w"]), int(mon["h"])
+                top_offset = 28 if (mon.get("primary") and mh >= 720) else 0
+                oh = max(160, mh - top_offset)
+                oy = my + top_offset
+
+                init_x, init_y, init_w, init_h = mx, oy, mw, oh
+                if mon_name in saved_lyrics_map:
+                    sp = saved_lyrics_map[mon_name]
+                    init_x, init_y, init_w, init_h = clamp_lyrics_geometry(
+                        sp.get("x", mx),
+                        sp.get("y", oy),
+                        sp.get("w", mw),
+                        sp.get("h", oh),
+                        total_w,
+                        total_h,
+                    )
+
+                win = Gtk.Window(application=application)
+                win.set_title(f"Verse Lyrics Overlay ({mon_name})")
+                configure_no_focus_window(win)
+                win.set_default_size(init_w, init_h)
+                win.set_size_request(init_w, init_h)
+                win.set_resizable(True)
+                win.add_css_class("transparent")
+
+                if session_type == "wayland":
+                    is_fs = (init_w >= mw - 4 and init_h >= oh - 4)
+                    if try_init_wayland_layer_shell(win, layer="overlay", monitor=gdk_mon_map.get(mon_name)):
+                        if not is_fs:
+                            update_wayland_layer_shell_geometry(
+                                win, init_x, init_y, init_w, init_h,
+                                fullscreen=False, monitor_x=mx, monitor_y=my,
+                            )
+
+                mon_url = f"{lyrics_stage_url}&mon={urllib.parse.quote(mon_name)}"
+                web_view = _create_webview(mon_url, f"Lyrics({mon_name})", transparent_rgba)
+                web_view.set_size_request(init_w, init_h)
+                win.set_child(web_view)
+                win.realize()
+                apply_empty_gdk_input_region(win, cairo)
+
+                surf = win.get_surface()
+                xid = surf.get_xid() if (surf and hasattr(surf, "get_xid")) else 0
+                if xid and disp and x11:
+                    configure_x11_overlay_window(
+                        x11=x11,
+                        xfixes=xfixes,
+                        disp=disp,
+                        xid=xid,
+                        apply_click_through_fn=apply_click_through,
+                        x=init_x,
+                        y=init_y,
+                        w=init_w,
+                        h=init_h,
+                        override_redirect=True,
+                    )
+
+                win.set_visible(False)
+                with lyrics_lock:
+                    lyrics_overlays[mon_name] = {
+                        "win": win,
+                        "view": web_view,
+                        "xid": xid,
+                        "x": init_x,
+                        "y": init_y,
+                        "w": init_w,
+                        "h": init_h,
+                        "orig_x": mx,
+                        "orig_y": oy,
+                        "orig_w": mw,
+                        "orig_h": oh,
+                        "visible": False,
+                        "last_js_state": None,
+                    }
+                changed = True
+
+            if changed:
+                set_lyrics_overlays(_build_bridge_overlay_snapshot())
+
+        init_cfg = load_motion_settings()
+        init_enabled_names = {
+            str(m["name"])
+            for m in filter_enabled_monitors(
+                monitors,
+                init_cfg.get("monitorSelection", "all"),
+                init_cfg.get("enabledMonitors"),
+            )
+        }
+        _ensure_lyrics_windows(init_enabled_names)
         set_lyrics_overlays(_build_bridge_overlay_snapshot())
 
         def _on_lyrics_geometry(snapshot: Dict[str, Dict[str, Any]], sync_gtk: bool = True):
@@ -1341,7 +1401,8 @@ def run_webkit_gtk_stage() -> None:
                 f"window.setLyricsEditMode && window.setLyricsEditMode("
                 f"{'true' if edit_mode else 'false'});"
             )
-            for mon_name, entry in lyrics_overlays.items():
+            _ensure_lyrics_windows(enabled_names)
+            for mon_name, entry in list(lyrics_overlays.items()):
                 show_this = want_lyrics and (mon_name in enabled_names)
                 was_visible = bool(entry["visible"])
                 if show_this != was_visible:
@@ -1354,10 +1415,18 @@ def run_webkit_gtk_stage() -> None:
                     if (not was_visible or edit_mode) and not is_dragging_now and entry["xid"] and disp and x11:
                         x11.XMoveResizeWindow(disp, entry["xid"], entry["x"], entry["y"], entry["w"], entry["h"])
                         x11.XRaiseWindow(disp, entry["xid"])
-                try:
-                    entry["view"].evaluate_javascript(power_js + edit_js, -1, None, None, None, None, None)
-                except Exception:
-                    pass
+                eff_playing = playing if show_this else False
+                js_state = (eff_playing, locked, edit_mode, show_this)
+                if entry.get("last_js_state") != js_state:
+                    entry["last_js_state"] = js_state
+                    entry_power_js = (
+                        f"window.setPowerState && window.setPowerState("
+                        f"{{playing: {'true' if eff_playing else 'false'}, screenLocked: {'true' if locked else 'false'}}});"
+                    )
+                    try:
+                        entry["view"].evaluate_javascript(entry_power_js + edit_js, -1, None, None, None, None, None)
+                    except Exception:
+                        pass
             try:
                 isl_web_view.evaluate_javascript(edit_js, -1, None, None, None, None, None)
             except Exception:
@@ -1380,19 +1449,23 @@ def run_webkit_gtk_stage() -> None:
             want_stage = bool(settings.get("stageModeEnabled", False)) and not locked and not standby_active
             _ensure_stage_windows(enabled_names if want_stage else set())
             for entry in stage_overlays.values():
-                try:
-                    entry["view"].evaluate_javascript(power_js, -1, None, None, None, None, None)
-                except Exception:
-                    pass
+                if entry.get("last_power_js") != power_js:
+                    entry["last_power_js"] = power_js
+                    try:
+                        entry["view"].evaluate_javascript(power_js, -1, None, None, None, None, None)
+                    except Exception:
+                        pass
 
             # Layer 3b: Standby Mode Fullscreen Stage
             _ensure_standby_windows(enabled_names if standby_active else set())
             with standby_lock:
                 for entry in standby_overlays.values():
-                    try:
-                        entry["view"].evaluate_javascript(power_js, -1, None, None, None, None, None)
-                    except Exception:
-                        pass
+                    if entry.get("last_power_js") != power_js:
+                        entry["last_power_js"] = power_js
+                        try:
+                            entry["view"].evaluate_javascript(power_js, -1, None, None, None, None, None)
+                        except Exception:
+                            pass
 
             cur_widget = str(settings.get("nowPlayingWidget", "top_island"))
             if island_ui_state["mode"] == "widget":
@@ -1530,6 +1603,20 @@ def run_webkit_gtk_stage() -> None:
                     save_motion_settings({"notchFocusMode": not bool(s.get("notchFocusMode", False))})
                 elif action == "toggle_standby":
                     save_motion_settings({"standbyModeEnabled": not bool(s.get("standbyModeEnabled", False))})
+                elif action == "toggle_karaoke":
+                    svc = get_notch_services()
+                    cur_on = bool(svc.get_karaoke_status().get("enabled", False))
+                    next_on = not cur_on
+                    if next_on and not bool(s.get("lyricsOverlayEnabled", True)):
+                        save_motion_settings({"lyricsOverlayEnabled": True})
+                    svc.karaoke.update(
+                        enabled=next_on,
+                        engine="ai",
+                        vocal_level=int(s.get("karaokeVocalLevel", 0)),
+                        target_scope=str(s.get("karaokeTargetScope", "active_player")),
+                        profile=str(s.get("karaokeProfile", "cpu")),
+                    )
+                    tray.notify_updated()
                 elif action == "set_standby_design" and payload:
                     save_motion_settings({"standbyDesign": str(payload), "standbyModeEnabled": True})
                 elif action == "set_text_scale" and payload is not None:
@@ -1562,6 +1649,7 @@ def run_webkit_gtk_stage() -> None:
             on_action_fn=on_tray_action,
             get_lyrics_edit_fn=get_lyrics_edit_mode,
             get_update_state_fn=lambda: get_update_manager().get_state(),
+            get_karaoke_enabled_fn=lambda: bool(get_notch_services().get_karaoke_status().get("enabled", False)),
         )
         tray.start()
         register_settings_change_callback(lambda _s: GLib.idle_add(lambda: (tray.notify_updated(), False)[-1]))
@@ -1571,6 +1659,10 @@ def run_webkit_gtk_stage() -> None:
         def _cleanup_on_shutdown(*_args):
             stop_event.set()
             awake_ctrl.release()
+            try:
+                get_notch_services().shutdown_karaoke()
+            except Exception:
+                pass
             tray.stop()
             if disp and x11:
                 try:
@@ -1598,9 +1690,10 @@ def run_webkit_gtk_stage() -> None:
                 xids: List[int] = []
                 if isl_xid:
                     xids.append(int(isl_xid))
-                for entry in lyrics_overlays.values():
-                    if entry.get("xid"):
-                        xids.append(int(entry["xid"]))
+                with lyrics_lock:
+                    for entry in lyrics_overlays.values():
+                        if entry.get("xid"):
+                            xids.append(int(entry["xid"]))
                 with stage_lock:
                     for entry in stage_overlays.values():
                         if entry.get("xid"):
@@ -1692,7 +1785,8 @@ def run_webkit_gtk_stage() -> None:
                 ):
                     last_backdrop_ts = now
                     try:
-                        excl = [int(e["xid"]) for e in lyrics_overlays.values() if e.get("xid")]
+                        with lyrics_lock:
+                            excl = [int(e["xid"]) for e in lyrics_overlays.values() if e.get("xid")]
                         excl.extend(int(s["xid"]) for s in edge_controller.strips if s.get("xid"))
                         set_backdrop_exclude_xids(excl)
                         refresh_island_backdrop(raw_only=True)
@@ -1702,7 +1796,7 @@ def run_webkit_gtk_stage() -> None:
                     except Exception:
                         pass
 
-                wait_sec = 0.04 if (cur_playing and not cur_locked and edge_on and edge_mode == "music_sync") else 0.35
+                wait_sec = 0.066 if (cur_playing and not cur_locked and edge_on and edge_mode == "music_sync") else 0.35
                 stop_event.wait(wait_sec)
 
         threading.Thread(target=_watch_playback_power, daemon=True, name="AuraStagePowerWatch").start()
@@ -1765,6 +1859,21 @@ def run_webkit_gtk_stage() -> None:
                 except Exception:
                     pass
 
+            def _schedule_next_hover() -> bool:
+                if stop_event.is_set():
+                    return False
+                with state_lock:
+                    is_playing_now = bool(runtime_state["playing"])
+                active_hover = (
+                    island_ui_state["native_hover"]
+                    or island_ui_state["mode"] == "expanded"
+                    or bool(island_ui_state.get("visual_expanded"))
+                    or (is_playing_now and island_window.get_visible())
+                )
+                interval_ms = 45 if active_hover else 150
+                GLib.timeout_add(interval_ms, _poll_island_hover)
+                return False
+
             def _poll_island_hover() -> bool:
                 if (
                     not island_window.get_visible()
@@ -1772,7 +1881,7 @@ def run_webkit_gtk_stage() -> None:
                     or island_ui_state["mode"] == "settings"
                 ):
                     _set_native_hover(False)
-                    return True
+                    return _schedule_next_hover()
                 try:
                     # Query hardware root pointer so GNOME Shell's y=0..31 top panel composite
                     # overlay window never blocks or steals hover enter/leave from the notch.
@@ -1798,13 +1907,13 @@ def run_webkit_gtk_stage() -> None:
                         ctypes.byref(_hover_tchild),
                     )
                     if not ok_ptr or not ok_win:
-                        return True
+                        return _schedule_next_hover()
                     px = _hover_px.value
                     py = _hover_py.value
                     wx = _hover_tx.value
                     wy = _hover_ty.value
                     if island_ui_state["native_hover"] and (_hover_mask.value & 0x100):
-                        return True
+                        return _schedule_next_hover()
                     if island_ui_state["mode"] == "expanded" or island_ui_state.get("visual_expanded"):
                         # Full 560x400 canvas plus a small grace halo so bottom dock & right icons never snap shut.
                         inside = (wx - 6 <= px < wx + 566) and (wy <= py < wy + 408)
@@ -1814,9 +1923,9 @@ def run_webkit_gtk_stage() -> None:
                     _set_native_hover(inside)
                 except Exception:
                     pass
-                return True
+                return _schedule_next_hover()
 
-            GLib.timeout_add(45, _poll_island_hover)
+            GLib.timeout_add(150, _poll_island_hover)
 
     app.connect("activate", on_activate)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (app.quit(), False)[-1])

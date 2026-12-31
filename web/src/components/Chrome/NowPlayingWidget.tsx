@@ -8,6 +8,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Disc3,
+  Mic2,
+  MicOff,
   Monitor,
   Move,
   Pause,
@@ -23,10 +25,12 @@ import {
 import type {
   AudioSpectrum,
   AuraStageMotionSettings,
+  BrowserLinkStatus,
   ColorPalette,
   LyricLine,
   TrackState,
 } from '../../types/aurastage';
+import type { KaraokeStatus } from '../../services/notchApi';
 import { ipcService } from '../../services/ipc';
 import { formatTrackClock } from '../../services/islandModel';
 import { getContrastingInk } from '../../services/typography';
@@ -60,6 +64,18 @@ interface NowPlayingWidgetProps {
   onToggleLyricsEditMode?: () => void;
   standbyEnabled?: boolean;
   onToggleStandby?: () => void;
+  karaokeStatus?: KaraokeStatus | null;
+  onToggleKaraoke?: () => void;
+  onUpdateKaraoke?: (patch: {
+    enabled?: boolean;
+    engine?: 'ai';
+    profile?: 'cpu' | 'gpu';
+    vocalLevel?: number;
+    targetScope?: 'active_player' | 'all_media';
+  }) => void;
+  onInstallKaraokeAi?: (profile?: 'cpu' | 'gpu') => void;
+  browserStatus?: BrowserLinkStatus | null;
+  onBrowserStatusChange?: (next: BrowserLinkStatus) => void;
 }
 
 const IDLE_HIDE_MS = 3800;
@@ -90,6 +106,12 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
   onToggleLyricsEditMode,
   standbyEnabled = false,
   onToggleStandby,
+  karaokeStatus = null,
+  onToggleKaraoke,
+  onUpdateKaraoke,
+  onInstallKaraokeAi,
+  browserStatus = null,
+  onBrowserStatusChange,
 }) => {
   const widgetStyle = settings.nowPlayingWidget ?? 'top_island';
   const [awake, setAwake] = useState(true);
@@ -264,6 +286,12 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
           onToggleLyricsEditMode={onToggleLyricsEditMode}
           standbyEnabled={standbyEnabled}
           onToggleStandby={onToggleStandby}
+          karaokeStatus={karaokeStatus}
+          onToggleKaraoke={onToggleKaraoke}
+          onUpdateKaraoke={onUpdateKaraoke}
+          onInstallKaraokeAi={onInstallKaraokeAi}
+          browserStatus={browserStatus}
+          onBrowserStatusChange={onBrowserStatusChange}
         />
       </div>
     );
@@ -321,6 +349,21 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
               <p className="text-[11px] text-white/60 truncate">{track.artist || 'Ready'}</p>
             </div>
             <div className="flex items-center gap-0.5 shrink-0">
+              {onToggleKaraoke && (
+                <button
+                  onClick={onToggleKaraoke}
+                  title={karaokeStatus?.enabled ? 'Disable Karaoke Mode (K)' : 'Karaoke Mode — Mute Vocals (K)'}
+                  aria-label="Toggle Karaoke Mode"
+                  aria-pressed={Boolean(karaokeStatus?.enabled)}
+                  className={`p-1.5 rounded-lg transition-colors shrink-0 ${
+                    karaokeStatus?.enabled
+                      ? 'bg-[#FF5500] text-white shadow'
+                      : 'text-white/55 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {karaokeStatus?.enabled ? <MicOff className="w-3.5 h-3.5" /> : <Mic2 className="w-3.5 h-3.5" />}
+                </button>
+              )}
               {onToggleStandby && (
                 <button
                   onClick={onToggleStandby}
@@ -545,6 +588,21 @@ export const NowPlayingWidget: React.FC<NowPlayingWidgetProps> = ({
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
+        {onToggleKaraoke && (
+          <button
+            onClick={onToggleKaraoke}
+            title={karaokeStatus?.enabled ? 'Disable Karaoke Mode (K)' : 'Karaoke Mode — Mute Vocals (K)'}
+            aria-label="Toggle Karaoke Mode"
+            aria-pressed={Boolean(karaokeStatus?.enabled)}
+            className={`p-1.5 rounded-full transition-colors shrink-0 ${
+              karaokeStatus?.enabled
+                ? 'bg-[#FF5500] text-white shadow'
+                : 'text-white/60 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            {karaokeStatus?.enabled ? <MicOff className="w-3.5 h-3.5" /> : <Mic2 className="w-3.5 h-3.5" />}
+          </button>
+        )}
         {onToggleStandby && (
           <button
             onClick={onToggleStandby}

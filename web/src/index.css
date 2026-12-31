@@ -14,6 +14,7 @@
   #root {
     background-color: transparent !important;
     color: #ffffff;
+    color-scheme: dark;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     overflow: hidden;
     user-select: none;
@@ -181,9 +182,10 @@
 
 /* ── Equalizer Bar ───────────────────────────────────────────────────────── */
 .aura-eq-bar {
-  will-change: height;
-  transform: translateZ(0);
-  transition: height 70ms cubic-bezier(0.25, 1, 0.5, 1);
+  will-change: transform;
+  transform-origin: bottom;
+  transform: scaleY(0.214) translateZ(0);
+  transition: transform 70ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 
 /* ── Modal Custom Scrollbar ──────────────────────────────────────────────── */

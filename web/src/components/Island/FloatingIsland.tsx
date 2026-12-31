@@ -11,11 +11,14 @@ import {
   Eye,
   EyeOff,
   FolderArchive,
+  Globe,
   GripHorizontal,
   Headphones,
   Home,
   Layers,
   Lock,
+  Mic2,
+  MicOff,
   Monitor,
   Move,
   Music2,
@@ -66,17 +69,20 @@ import {
   notchApi,
   type DiscordStatus,
   type EnhancedWeather,
+  type KaraokeStatus,
   type PrivacyStatus,
   type SystemStats,
 } from '../../services/notchApi';
 import type {
   AudioSpectrum,
   AuraStageMotionSettings,
+  BrowserLinkStatus,
   ColorPalette,
   LyricLine,
   LyricStyle,
   TrackState,
 } from '../../types/aurastage';
+import { BrowserSyncPanel } from '../Chrome/BrowserSyncPanel';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
 import { TimelineScrubber } from '../Chrome/TimelineScrubber';
 import { AskTool } from './tools/AskTool';
@@ -122,6 +128,18 @@ interface FloatingIslandProps {
   onToggleLyricsEditMode?: () => void;
   standbyEnabled?: boolean;
   onToggleStandby?: () => void;
+  karaokeStatus?: KaraokeStatus | null;
+  onToggleKaraoke?: () => void;
+  onUpdateKaraoke?: (patch: {
+    enabled?: boolean;
+    engine?: 'ai';
+    profile?: 'cpu' | 'gpu';
+    vocalLevel?: number;
+    targetScope?: 'active_player' | 'all_media';
+  }) => void;
+  onInstallKaraokeAi?: (profile?: 'cpu' | 'gpu') => void;
+  browserStatus?: BrowserLinkStatus | null;
+  onBrowserStatusChange?: (next: BrowserLinkStatus) => void;
 }
 
 const DEFAULT_PINNED_STYLES: LyricStyle[] = ['big_words', 'ship', 'branches', 'bubble'];
@@ -174,6 +192,12 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   onToggleLyricsEditMode,
   standbyEnabled = false,
   onToggleStandby,
+  karaokeStatus = null,
+  onToggleKaraoke,
+  onUpdateKaraoke,
+  onInstallKaraokeAi,
+  browserStatus = null,
+  onBrowserStatusChange,
 }) => {
   const [localExpanded, setLocalExpanded] = useState(false);
   const isControlledExpanded = isExpanded !== undefined;
@@ -209,6 +233,9 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
 
   const [showToolsManager, setShowToolsManager] = useState(false);
   const [showMixer, setShowMixer] = useState(false);
+  const [showKaraokePanel, setShowKaraokePanel] = useState(false);
+  const [showBrowserSyncPanel, setShowBrowserSyncPanel] = useState(false);
+  const browserDrawerRef = useRef<HTMLDivElement | null>(null);
   const [pinned, setPinned] = useState(false);
   const [peekVisible, setPeekVisible] = useState(false);
   const [clock, setClock] = useState(() => formatIslandClock(new Date(), settings.notchClockFormat || '24h'));
@@ -444,7 +471,21 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   useEffect(() => {
     if (!expanded && pinned) setPinned(false);
     if (!expanded && showToolsManager) setShowToolsManager(false);
-  }, [expanded, pinned, showToolsManager]);
+    if (!expanded && showBrowserSyncPanel) setShowBrowserSyncPanel(false);
+  }, [expanded, pinned, showToolsManager, showBrowserSyncPanel]);
+
+  useEffect(() => {
+    setShowBrowserSyncPanel(false);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (showBrowserSyncPanel && activeTab === 'stage' && browserDrawerRef.current) {
+      browserDrawerRef.current.scrollIntoView({
+        block: 'nearest',
+        behavior: reduceMotion ? 'auto' : 'smooth',
+      });
+    }
+  }, [showBrowserSyncPanel, activeTab, reduceMotion]);
 
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
     try {
@@ -721,6 +762,40 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
 
   const pinnedStyles = settings.pinnedStyles && settings.pinnedStyles.length > 0 ? settings.pinnedStyles : DEFAULT_PINNED_STYLES;
   const isEdgeGlowOn = Boolean(settings.edgeGlowEnabled) && settings.edgeGlowMode !== 'off';
+  const browserConnected = Boolean(browserStatus?.connected);
+  const browserHostLabel = (() => {
+    const raw = (browserStatus?.activeHost || '').trim().toLowerCase().replace(/^www\./, '');
+    if (raw.includes('music.youtube.com')) return 'YouTube Music';
+    if (raw.includes('youtube.com') || raw.includes('youtu.be')) return 'YouTube';
+    return raw;
+  })();
+  const karaokeOn = Boolean(karaokeStatus?.enabled);
+  const karaokeProfile: 'cpu' | 'gpu' = karaokeStatus?.profile ?? settings.karaokeProfile ?? 'cpu';
+  const gpuAvailable = Boolean(karaokeStatus?.gpuAvailable);
+  const cpuInstalled = karaokeStatus?.cpuInstalled ?? karaokeStatus?.aiInstalled ?? true;
+  const gpuInstalled = Boolean(karaokeStatus?.gpuInstalled);
+  const selectedProfileInstalled = karaokeProfile === 'gpu' ? gpuInstalled : cpuInstalled;
+  const karaokeWarmingUp = Boolean(
+    karaokeOn && (karaokeStatus?.warmingUp || !karaokeStatus?.aiProvider),
+  );
+  const karaokeVocalLevel = karaokeStatus?.vocalLevel ?? settings.karaokeVocalLevel ?? 0;
+  const karaokeAiInstalling = karaokeStatus?.installState?.status === 'installing';
+  const karaokeSupported = karaokeStatus ? karaokeStatus.supported : true;
+  const karaokeMemoryMb =
+    typeof karaokeStatus?.memoryMb === 'number' &&
+    Number.isFinite(karaokeStatus.memoryMb) &&
+    karaokeStatus.memoryMb > 0
+      ? Math.round(karaokeStatus.memoryMb)
+      : null;
+  const karaokeLatencyMs = (karaokeStatus?.latencyMs ?? 0) > 0 ? Math.round(karaokeStatus!.latencyMs) : 0;
+  const karaokeTelemetryLabel = karaokeOn
+    ? [
+        karaokeMemoryMb !== null ? `${karaokeMemoryMb} MB` : '',
+        karaokeLatencyMs > 0 ? `~${karaokeLatencyMs}ms` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
   const weatherTempLabel = weatherCache && !weatherCache.error ? `${Math.round(weatherCache.temp)}°` : undefined;
   const activeMeta = getNotchToolMeta(activeTab);
 
@@ -1000,6 +1075,15 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                           {showGreenDot && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />}
                         </div>
                       )}
+                      {karaokeOn && (
+                        <span
+                          className="inline-flex items-center justify-center w-4 h-4 rounded-full"
+                          style={{ backgroundColor: `${palette.accent}2e`, color: palette.accent }}
+                          title="Karaoke Mode active"
+                        >
+                          <MicOff className="w-2.5 h-2.5" />
+                        </span>
+                      )}
                       <span className="text-[11px] font-semibold text-white/80 tabular-nums tracking-tight whitespace-nowrap">
                         {clock.time}
                       </span>
@@ -1007,12 +1091,14 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                         <div className="flex items-end space-x-[3px] h-3.5 w-5 justify-end shrink-0">
                           {[0, 1, 2, 3].map(i => {
                             const bandVal = track.playing ? spectrum.bands[i * 4] || 0.25 : 0.14;
+                            const targetHeight = track.playing ? Math.max(3, Math.min(14, bandVal * 18)) : 3;
+                            const scaleY = targetHeight / 14;
                             return (
                               <span
                                 key={i}
-                                className="aura-eq-bar w-[2.5px] rounded-full"
+                                className="aura-eq-bar w-[2.5px] h-full rounded-full"
                                 style={{
-                                  height: `${track.playing ? Math.max(3, Math.min(14, bandVal * 18)) : 3}px`,
+                                  transform: `scaleY(${scaleY.toFixed(3)}) translateZ(0)`,
                                   backgroundColor: track.playing ? palette.accent : 'rgba(255, 255, 255, 0.35)',
                                 }}
                               />
@@ -1163,6 +1249,32 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                       );
                     })}
 
+                    {onToggleKaraoke && (
+                      <button
+                        type="button"
+                        onClick={onToggleKaraoke}
+                        title={
+                          karaokeOn
+                            ? 'Karaoke Mode ON — Click to restore vocals (K)'
+                            : 'Karaoke Mode — Mute vocals (K)'
+                        }
+                        aria-label="Toggle Karaoke Mode"
+                        aria-pressed={karaokeOn}
+                        className={`p-1.5 rounded-full transition-colors ${
+                          karaokeOn
+                            ? 'bg-white/20 text-white'
+                            : 'text-white/50 hover:text-white hover:bg-white/10'
+                        }`}
+                        style={
+                          karaokeOn
+                            ? { color: palette.accent, backgroundColor: `${palette.accent}2b` }
+                            : undefined
+                        }
+                      >
+                        {karaokeOn ? <MicOff className="w-3.5 h-3.5" /> : <Mic2 className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+
                     {onOpenSettings && (
                       <button
                         type="button"
@@ -1304,21 +1416,187 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                             </button>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => setShowMixer(m => !m)}
-                            title="Per-app volume mixer"
-                            className={`px-2 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition-colors shrink-0 ${
-                              showMixer ? 'bg-white/20 text-white' : 'bg-white/8 text-white/60 hover:text-white'
-                            }`}
-                          >
-                            <Volume2 className="w-3.5 h-3.5" />
-                            <ChevronDown className={`w-3 h-3 transition-transform ${showMixer ? 'rotate-180' : ''}`} />
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {onToggleKaraoke && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowMixer(false);
+                                  if (!karaokeOn) {
+                                    setShowKaraokePanel(true);
+                                    onToggleKaraoke();
+                                  } else if (showKaraokePanel) {
+                                    setShowKaraokePanel(false);
+                                    onToggleKaraoke();
+                                  } else {
+                                    setShowKaraokePanel(true);
+                                  }
+                                }}
+                                title={
+                                  karaokeOn
+                                    ? 'Karaoke Mode ON (click to turn off or adjust)'
+                                    : 'Turn on Karaoke Mode (mute vocals)'
+                                }
+                                aria-label="Karaoke Mode"
+                                aria-pressed={karaokeOn}
+                                className={`px-2 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition-colors shrink-0 ${
+                                  karaokeOn
+                                    ? 'text-white border border-white/20'
+                                    : 'bg-white/8 text-white/65 hover:text-white hover:bg-white/15'
+                                }`}
+                                style={
+                                  karaokeOn
+                                    ? { backgroundColor: `${palette.accent}38`, color: palette.accent, borderColor: `${palette.accent}66` }
+                                    : undefined
+                                }
+                              >
+                                {karaokeOn ? <MicOff className="w-3 h-3" /> : <Mic2 className="w-3 h-3" />}
+                                <span>Karaoke</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowKaraokePanel(false);
+                                setShowMixer(m => !m);
+                              }}
+                              title="Per-app volume mixer"
+                              className={`px-2 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition-colors shrink-0 ${
+                                showMixer ? 'bg-white/20 text-white' : 'bg-white/8 text-white/60 hover:text-white'
+                              }`}
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                              <ChevronDown className={`w-3 h-3 transition-transform ${showMixer ? 'rotate-180' : ''}`} />
+                            </button>
+                          </div>
                         </div>
 
                         {showMixer ? (
                           <PlayerMixerDrawer accentColor={palette.accent} playingSource={track.source} />
+                        ) : (karaokeOn || showKaraokePanel) && onUpdateKaraoke ? (
+                          <div className="mt-1.5 pt-2 border-t border-white/10 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 text-[10px]">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={onToggleKaraoke}
+                                  className={`px-1.5 py-0.5 rounded-md font-bold uppercase tracking-wider shrink-0 ${
+                                    karaokeOn ? 'text-black' : 'bg-white/10 text-white/65'
+                                  }`}
+                                  style={karaokeOn ? { backgroundColor: palette.accent, color: accentInk } : undefined}
+                                >
+                                  {karaokeOn ? 'On' : 'Off'}
+                                </button>
+                                <span className="text-white/70 font-medium truncate">
+                                  Vocals
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {karaokeAiInstalling ? (
+                                  <button
+                                    type="button"
+                                    disabled
+                                    className="px-1.5 py-0.5 rounded-md font-semibold bg-white/15 text-white/85 disabled:opacity-70"
+                                  >
+                                    AI {karaokeStatus?.installState?.progressPct ?? 0}%
+                                  </button>
+                                ) : gpuAvailable ? (
+                                  <div className="flex items-center p-0.5 rounded-md bg-white/10" role="group" aria-label="Karaoke compute profile">
+                                    {([
+                                      { id: 'cpu', label: 'CPU', installed: cpuInstalled },
+                                      { id: 'gpu', label: 'GPU', installed: gpuInstalled },
+                                    ] as const).map(opt => {
+                                      const active = karaokeProfile === opt.id;
+                                      return (
+                                        <button
+                                          key={opt.id}
+                                          type="button"
+                                          disabled={!karaokeSupported && !opt.installed}
+                                          onClick={() => {
+                                            if (!opt.installed) {
+                                              onInstallKaraokeAi?.(opt.id);
+                                            } else if (karaokeProfile !== opt.id) {
+                                              onUpdateKaraoke({ profile: opt.id });
+                                            }
+                                          }}
+                                          title={
+                                            !opt.installed
+                                              ? `Install Studio AI · ${opt.label}`
+                                              : opt.id === 'cpu'
+                                              ? 'CPU mode (Low RAM · <1 GB)'
+                                              : 'GPU mode (CUDA · Max quality)'
+                                          }
+                                          className={`px-1.5 py-0.5 rounded font-semibold transition-colors disabled:opacity-50 ${
+                                            active
+                                              ? 'bg-white/20 text-white'
+                                              : 'text-white/55 hover:text-white/90'
+                                          }`}
+                                          style={active ? { color: palette.accent, backgroundColor: `${palette.accent}24` } : undefined}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                ) : !cpuInstalled ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onInstallKaraokeAi?.('cpu')}
+                                    disabled={!karaokeSupported}
+                                    className="px-1.5 py-0.5 rounded-md font-semibold bg-white/15 text-white hover:bg-white/25 transition-colors disabled:opacity-50"
+                                  >
+                                    Install AI
+                                  </button>
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded-md font-semibold bg-white/15 text-white/85">
+                                    {karaokeWarmingUp ? 'Warming up…' : 'AI · CPU'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 px-0.5">
+                              <MicOff className="w-3 h-3 text-white/45 shrink-0" />
+                              <input
+                                type="range"
+                                aria-label="Karaoke vocal volume"
+                                min={0}
+                                max={100}
+                                value={karaokeVocalLevel}
+                                onChange={e => onUpdateKaraoke({ vocalLevel: Number(e.target.value) })}
+                                className="w-full h-1 accent-[#FF5500] cursor-pointer"
+                              />
+                              <span className="w-8 text-right font-mono tabular-nums text-[10px] text-white/75 shrink-0">
+                                {karaokeVocalLevel}%
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 text-[9.5px] text-white/50 px-0.5">
+                              <span className="truncate">
+                                {!karaokeSupported
+                                  ? 'Linux PipeWire required for live vocal removal'
+                                  : karaokeStatus?.error
+                                  ? karaokeStatus.error
+                                  : karaokeWarmingUp
+                                  ? 'Warming up Studio AI…'
+                                  : karaokeOn && karaokeStatus?.routedStreams?.length
+                                  ? `Routing ${karaokeStatus.routedStreams.map(s => s.name).join(', ')}`
+                                  : karaokeOn
+                                  ? 'Waiting for active music stream…'
+                                  : !selectedProfileInstalled
+                                  ? karaokeProfile === 'gpu'
+                                    ? 'Install Studio AI GPU (~64 MB) to remove vocals'
+                                    : 'Install Studio AI CPU (~28 MB) to remove vocals'
+                                  : 'Tap On to mute vocals and keep music + lyrics'}
+                              </span>
+                              {karaokeTelemetryLabel && (
+                                <span className="font-mono tabular-nums shrink-0 text-white/60">
+                                  {karaokeTelemetryLabel}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         ) : (
                           onVolumeChange && (
                             <div className="flex items-center gap-2 px-1">
@@ -1340,7 +1618,16 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                   ) : activeTab === 'lyrics' ? (
                     <div className="flex-1 min-h-0 flex flex-col justify-between pt-2 gap-2">
                       <div className="flex-1 min-h-0 overflow-y-auto modal-scrollbar pr-1 space-y-1">
-                        {lyrics.length > 0 ? (
+                        {showBrowserSyncPanel ? (
+                          <BrowserSyncPanel
+                            variant="compact"
+                            status={browserStatus}
+                            settings={settings}
+                            palette={palette}
+                            onUpdateSettings={onUpdateSettings}
+                            onStatusChange={onBrowserStatusChange}
+                          />
+                        ) : lyrics.length > 0 ? (
                           lyrics.map((line, idx) => {
                             const isActive = idx === activeLyricIdx;
                             const isPast = activeLyricIdx >= 0 && idx < activeLyricIdx;
@@ -1365,9 +1652,20 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                             );
                           })
                         ) : (
-                          <div className="h-full flex flex-col items-center justify-center text-white/45 gap-1">
+                          <div className="h-full flex flex-col items-center justify-center text-white/45 gap-2 px-3 text-center">
                             <Type className="w-5 h-5 opacity-60" />
                             <p className="text-xs">No synced lyrics for this track yet</p>
+                            <button
+                              type="button"
+                              onClick={() => setShowBrowserSyncPanel(true)}
+                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-semibold text-white/90 transition-colors"
+                            >
+                              <Globe
+                                className="w-3.5 h-3.5 shrink-0"
+                                style={{ color: browserConnected ? '#34d399' : palette.accent }}
+                              />
+                              <span>Link Browser for YouTube</span>
+                            </button>
                           </div>
                         )}
                       </div>
@@ -1444,74 +1742,191 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                               <Move className="w-3.5 h-3.5" />
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setShowBrowserSyncPanel(v => !v)}
+                            aria-label="YouTube & Browser Sync"
+                            aria-pressed={showBrowserSyncPanel}
+                            title="YouTube & Browser Sync"
+                            className={`p-1.5 rounded-lg transition-colors ${
+                              showBrowserSyncPanel
+                                ? 'bg-white/20 text-white'
+                                : 'bg-white/10 hover:bg-white/15'
+                            }`}
+                            style={{
+                              color: browserConnected
+                                ? '#34d399'
+                                : showBrowserSyncPanel
+                                ? '#ffffff'
+                                : 'rgba(255,255,255,0.6)',
+                            }}
+                          >
+                            <Globe className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     </div>
                   ) : activeTab === 'stage' ? (
-                    <div className="flex-1 min-h-0 flex flex-col justify-between pt-2.5 gap-2">
-                      <div className="grid grid-cols-2 gap-2">
+                    <div className="flex-1 min-h-0 flex flex-col justify-between pt-1.5 gap-1">
+                      <div className="flex-1 min-h-0 overflow-y-auto modal-scrollbar pr-0.5 space-y-1">
+                        <div className="grid grid-cols-2 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => patchSettings({ lyricsOverlayEnabled: settings.lyricsOverlayEnabled === false })}
+                            className={`px-2.5 py-1.5 rounded-xl border text-left ${
+                              settings.lyricsOverlayEnabled !== false ? 'bg-white/[0.12] border-white/25 text-white' : 'bg-white/5 border-white/10 text-white/55'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <Type className="w-3 h-3" style={settings.lyricsOverlayEnabled !== false ? { color: palette.accent } : undefined} />
+                              <span className="text-[9.5px] font-bold uppercase">{settings.lyricsOverlayEnabled !== false ? 'On' : 'Off'}</span>
+                            </div>
+                            <p className="text-[11px] font-semibold leading-tight mt-0.5">Desktop Lyrics</p>
+                            <p className="text-[9px] text-white/50 truncate">{ISLAND_STYLE_LABELS[settings.style] || settings.style}</p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextOn = !isEdgeGlowOn;
+                              patchSettings({ edgeGlowEnabled: nextOn, beatGlowEnabled: nextOn, edgeGlowMode: nextOn ? 'music_sync' : 'off' });
+                            }}
+                            className={`px-2.5 py-1.5 rounded-xl border text-left ${
+                              isEdgeGlowOn ? 'bg-white/[0.12] border-white/25 text-white' : 'bg-white/5 border-white/10 text-white/55'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <Sparkles className="w-3 h-3" style={isEdgeGlowOn ? { color: palette.accent } : undefined} />
+                              <span className="text-[9.5px] font-bold uppercase">{isEdgeGlowOn ? 'On' : 'Off'}</span>
+                            </div>
+                            <p className="text-[11px] font-semibold leading-tight mt-0.5">Lumn Edge Glow</p>
+                            <p className="text-[9px] text-white/50">Beat-reactive rim</p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => patchSettings({ stageModeEnabled: !settings.stageModeEnabled })}
+                            className={`px-2.5 py-1.5 rounded-xl border text-left ${
+                              settings.stageModeEnabled ? 'bg-white/[0.12] border-white/25 text-white' : 'bg-white/5 border-white/10 text-white/55'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <Layers className="w-3 h-3" style={settings.stageModeEnabled ? { color: palette.accent } : undefined} />
+                              <span className="text-[9.5px] font-bold uppercase">{settings.stageModeEnabled ? 'On' : 'Off'}</span>
+                            </div>
+                            <p className="text-[11px] font-semibold leading-tight mt-0.5">Stage Wallpaper</p>
+                            <p className="text-[9px] text-white/50 capitalize">{settings.background} canvas</p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onToggleStandby) onToggleStandby();
+                              else patchSettings({ standbyModeEnabled: !settings.standbyModeEnabled });
+                            }}
+                            className={`px-2.5 py-1.5 rounded-xl border text-left ${
+                              standbyEnabled || settings.standbyModeEnabled ? 'bg-white/[0.12] border-white/25 text-white' : 'bg-white/5 border-white/10 text-white/55'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <Monitor className="w-3 h-3" style={standbyEnabled || settings.standbyModeEnabled ? { color: palette.accent } : undefined} />
+                              <span className="text-[9.5px] font-bold uppercase">{standbyEnabled || settings.standbyModeEnabled ? 'On' : 'Off'}</span>
+                            </div>
+                            <p className="text-[11px] font-semibold leading-tight mt-0.5">Standby Stage</p>
+                            <p className="text-[9px] text-white/50">Shortcut: B</p>
+                          </button>
+                        </div>
+
+                        {onToggleKaraoke && (
+                          <button
+                            type="button"
+                            onClick={onToggleKaraoke}
+                            className={`w-full px-2.5 py-1.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
+                              karaokeOn ? 'bg-white/[0.14] border-white/30 text-white' : 'bg-white/5 border-white/10 text-white/65 hover:text-white'
+                            }`}
+                            style={karaokeOn ? { borderColor: `${palette.accent}70`, backgroundColor: `${palette.accent}20` } : undefined}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              {karaokeOn ? (
+                                <MicOff className="w-3.5 h-3.5 shrink-0" style={{ color: palette.accent }} />
+                              ) : (
+                                <Mic2 className="w-3.5 h-3.5 shrink-0 text-white/60" />
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold leading-tight text-white">Karaoke Mode</p>
+                                <p className="text-[9.5px] text-white/55 truncate">
+                                  {!karaokeSupported
+                                    ? 'PipeWire required · Linux'
+                                    : !selectedProfileInstalled
+                                    ? 'Install Studio AI'
+                                    : `${karaokeProfile === 'gpu' ? 'Studio AI · GPU' : 'Studio AI · CPU'} · Vocals ${karaokeVocalLevel}% · Shortcut: K`}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-bold uppercase shrink-0" style={karaokeOn ? { color: palette.accent } : undefined}>
+                              {karaokeOn ? 'On' : 'Off'}
+                            </span>
+                          </button>
+                        )}
+
                         <button
                           type="button"
-                          onClick={() => patchSettings({ lyricsOverlayEnabled: settings.lyricsOverlayEnabled === false })}
-                          className={`p-2.5 rounded-2xl border text-left ${
-                            settings.lyricsOverlayEnabled !== false ? 'bg-white/[0.12] border-white/25 text-white' : 'bg-white/5 border-white/10 text-white/55'
+                          onClick={() => setShowBrowserSyncPanel(v => !v)}
+                          aria-expanded={showBrowserSyncPanel}
+                          aria-label="Toggle Browser Sync panel"
+                          className={`w-full px-2.5 py-1.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
+                            showBrowserSyncPanel
+                              ? 'bg-white/[0.14] border-white/30 text-white'
+                              : browserConnected
+                              ? 'bg-emerald-500/10 border-emerald-400/25 text-white hover:bg-emerald-500/15'
+                              : 'bg-white/5 border-white/10 text-white/65 hover:text-white hover:bg-white/[0.08]'
                           }`}
                         >
-                          <div className="flex items-center justify-between">
-                            <Type className="w-4 h-4" style={settings.lyricsOverlayEnabled !== false ? { color: palette.accent } : undefined} />
-                            <span className="text-[10px] font-bold uppercase">{settings.lyricsOverlayEnabled !== false ? 'On' : 'Off'}</span>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                browserConnected
+                                  ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.6)]'
+                                  : 'bg-amber-400'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold leading-tight text-white truncate">
+                                {browserConnected
+                                  ? `Linked · ${browserStatus?.browserName || 'Browser'}`
+                                  : 'Link Browser'}
+                              </p>
+                              <p className="text-[9.5px] text-white/55 truncate tabular-nums">
+                                {browserConnected
+                                  ? [
+                                      browserHostLabel,
+                                      (browserStatus?.captionCount ?? 0) > 0
+                                        ? `${browserStatus?.captionCount} captions`
+                                        : '',
+                                    ]
+                                      .filter(Boolean)
+                                      .join(' · ') || 'Browser extension connected'
+                                  : 'YouTube captions & music videos'}
+                              </p>
+                            </div>
                           </div>
-                          <p className="text-xs font-semibold mt-1">Desktop Lyrics</p>
-                          <p className="text-[10px] text-white/50 truncate">{ISLAND_STYLE_LABELS[settings.style] || settings.style}</p>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-white/55 shrink-0 transition-transform duration-150 ease-out ${
+                              showBrowserSyncPanel ? 'rotate-180' : 'rotate-0'
+                            }`}
+                          />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextOn = !isEdgeGlowOn;
-                            patchSettings({ edgeGlowEnabled: nextOn, beatGlowEnabled: nextOn, edgeGlowMode: nextOn ? 'music_sync' : 'off' });
-                          }}
-                          className={`p-2.5 rounded-2xl border text-left ${
-                            isEdgeGlowOn ? 'bg-white/[0.12] border-white/25 text-white' : 'bg-white/5 border-white/10 text-white/55'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <Sparkles className="w-4 h-4" style={isEdgeGlowOn ? { color: palette.accent } : undefined} />
-                            <span className="text-[10px] font-bold uppercase">{isEdgeGlowOn ? 'On' : 'Off'}</span>
+
+                        {showBrowserSyncPanel && (
+                          <div ref={browserDrawerRef}>
+                            <BrowserSyncPanel
+                              variant="compact"
+                              status={browserStatus}
+                              settings={settings}
+                              palette={palette}
+                              onUpdateSettings={onUpdateSettings}
+                              onStatusChange={onBrowserStatusChange}
+                            />
                           </div>
-                          <p className="text-xs font-semibold mt-1">Lumn Edge Glow</p>
-                          <p className="text-[10px] text-white/50">Beat-reactive rim</p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => patchSettings({ stageModeEnabled: !settings.stageModeEnabled })}
-                          className={`p-2.5 rounded-2xl border text-left ${
-                            settings.stageModeEnabled ? 'bg-white/[0.12] border-white/25 text-white' : 'bg-white/5 border-white/10 text-white/55'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <Layers className="w-4 h-4" style={settings.stageModeEnabled ? { color: palette.accent } : undefined} />
-                            <span className="text-[10px] font-bold uppercase">{settings.stageModeEnabled ? 'On' : 'Off'}</span>
-                          </div>
-                          <p className="text-xs font-semibold mt-1">Stage Wallpaper</p>
-                          <p className="text-[10px] text-white/50 capitalize">{settings.background} canvas</p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (onToggleStandby) onToggleStandby();
-                            else patchSettings({ standbyModeEnabled: !settings.standbyModeEnabled });
-                          }}
-                          className={`p-2.5 rounded-2xl border text-left ${
-                            standbyEnabled || settings.standbyModeEnabled ? 'bg-white/[0.12] border-white/25 text-white' : 'bg-white/5 border-white/10 text-white/55'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <Monitor className="w-4 h-4" style={standbyEnabled || settings.standbyModeEnabled ? { color: palette.accent } : undefined} />
-                            <span className="text-[10px] font-bold uppercase">{standbyEnabled || settings.standbyModeEnabled ? 'On' : 'Off'}</span>
-                          </div>
-                          <p className="text-xs font-semibold mt-1">Standby Stage</p>
-                          <p className="text-[10px] text-white/50">Shortcut: B</p>
-                        </button>
+                        )}
                       </div>
 
                       <div className="flex items-center justify-between pt-1.5 border-t border-white/10">

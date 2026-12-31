@@ -65,6 +65,11 @@ try:
 except Exception:
     AESGCM = None  # type: ignore
 
+try:
+    from ui.karaoke_engine import KaraokeManager
+except ImportError:
+    from karaoke_engine import KaraokeManager
+
 
 _ALLOWED_STORE_KEYS = frozenset({"todos", "notes", "timer"})
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".ico", ".gif"}
@@ -375,6 +380,9 @@ class NotchServicesManager:
         # Converted file download allowlist (token -> path)
         self._download_tokens: "collections.OrderedDict[str, str]" = collections.OrderedDict()
 
+        # Fail-safe PipeWire Karaoke vocal-removal manager
+        self.karaoke = KaraokeManager(config_dir=self.config_dir, enable_recovery=enable_clipboard_poller)
+
         # Initialize psutil baseline
         if psutil is not None:
             try:
@@ -551,25 +559,43 @@ class NotchServicesManager:
             camera = False
             screen = False
 
-            # Mic detection via pactl or wpctl
+            # Mic detection via pactl or wpctl (ignore Verse Karaoke virtual sink/tap)
             if shutil.which("pactl"):
                 rc, out, _ = _run_cmd(["pactl", "list", "source-outputs", "short"], timeout=0.8)
                 if rc == 0 and out.strip():
-                    mic = True
+                    lines = [
+                        ln for ln in out.decode("utf-8", errors="ignore").splitlines()
+                        if ln.strip() and "verse_karaoke" not in ln.lower() and "verse karaoke" not in ln.lower()
+                    ]
+                    if lines:
+                        mic = True
             elif shutil.which("wpctl"):
                 rc, out, _ = _run_cmd(["wpctl", "status"], timeout=0.8)
                 if rc == 0:
                     text = out.decode("utf-8", errors="ignore")
                     in_streams = False
+                    skip_stream = False
                     for line in text.splitlines():
                         if "Streams:" in line:
                             in_streams = True
+                            skip_stream = False
                             continue
                         if in_streams:
-                            if not line.strip() or (line.startswith("Video") or line.startswith("Settings")):
+                            stripped = line.strip()
+                            if not stripped or (stripped.startswith("Video") or stripped.startswith("Settings")):
                                 in_streams = False
+                                skip_stream = False
                                 continue
-                            if "input_" in line or "[active]" in line and "capture" in line.lower():
+                            low = stripped.lower()
+                            is_header = bool(re.match(r"^\d+\.\s+", stripped)) and "<" not in stripped and ">" not in stripped
+                            if is_header and not stripped.startswith(">"):
+                                # Distinguish stream header (e.g. "80. verse_karaoke_sink") from port lines ("81. input_FL < ...")
+                                if "input_" not in low and "output_" not in low and "monitor_" not in low:
+                                    skip_stream = "verse_karaoke" in low or "verse karaoke" in low
+                                    continue
+                            if skip_stream or "verse_karaoke" in low or "verse karaoke" in low:
+                                continue
+                            if "input_" in line or "[active]" in line and "capture" in low:
                                 mic = True
 
             # Camera detection via open /dev/video* fds
@@ -693,13 +719,16 @@ class NotchServicesManager:
                     m_name = re.search(r'application\.name\s*=\s*"([^"]+)"', block) or re.search(
                         r'media\.name\s*=\s*"([^"]+)"', block
                     )
+                    app_name = (m_name.group(1) if m_name else f"App {sid}")[:40]
+                    if "verse_karaoke" in app_name.lower() or "verse karaoke" in app_name.lower():
+                        continue
                     m_vol = re.search(r"(\d+)%", block)
                     m_mute = re.search(r"Mute:\s*(yes|no)", block, re.IGNORECASE)
                     m_cork = re.search(r"Corked:\s*(yes|no)", block, re.IGNORECASE)
                     apps.append(
                         {
                             "id": f"pa:{sid}",
-                            "name": (m_name.group(1) if m_name else f"App {sid}")[:40],
+                            "name": app_name,
                             "level": round(max(0.0, min(1.0, int(m_vol.group(1)) / 100.0)), 3) if m_vol else 1.0,
                             "muted": bool(m_mute and m_mute.group(1).lower() == "yes"),
                             "active": not (m_cork and m_cork.group(1).lower() == "yes"),
@@ -710,18 +739,28 @@ class NotchServicesManager:
             if rc == 0 and out:
                 text = out.decode("utf-8", errors="ignore")
                 in_streams = False
+                skip_stream = False
                 for line in text.splitlines():
                     if "Streams:" in line:
                         in_streams = True
+                        skip_stream = False
                         continue
                     if in_streams:
                         stripped = line.strip()
                         if not stripped or stripped.startswith("Video") or stripped.startswith("Settings"):
                             in_streams = False
+                            skip_stream = False
+                            continue
+                        low = stripped.lower()
+                        if "<" in stripped or ">" in stripped or "input_" in low or "output_" in low or "monitor_" in low:
                             continue
                         m = re.match(r"(\d+)\.\s+(.+?)(?:\s+\[.*\])?$", stripped)
-                        if m and not stripped.startswith(">") and "input_" not in stripped:
+                        if m and not stripped.startswith(">"):
                             wid, wname = m.group(1), m.group(2).strip()
+                            if "verse_karaoke" in wname.lower() or "verse karaoke" in wname.lower():
+                                skip_stream = True
+                                continue
+                            skip_stream = False
                             rc_v, out_v, _ = _run_cmd(["wpctl", "get-volume", wid], timeout=0.6)
                             lvl, muted = 1.0, False
                             if rc_v == 0:
@@ -2627,3 +2666,33 @@ class NotchServicesManager:
         with self._weather_lock:
             self._weather_cache[cache_key] = (time.monotonic(), result)
         return result
+
+    # ── Karaoke Mode (Fail-Safe PipeWire Vocal Removal) ─────────────────────
+
+    def get_karaoke_status(self) -> Dict[str, Any]:
+        return self.karaoke.get_status()
+
+    def set_karaoke_state(
+        self,
+        enabled: Optional[bool] = None,
+        engine: Optional[str] = None,
+        vocal_level: Optional[int] = None,
+        target_scope: Optional[str] = None,
+        active_source: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        return self.karaoke.update(
+            enabled=enabled,
+            engine=engine,
+            vocal_level=vocal_level,
+            target_scope=target_scope,
+            active_source=active_source,
+        )
+
+    def install_karaoke_ai(self, background: bool = True) -> Dict[str, Any]:
+        return self.karaoke.install_ai_runtime(background=background)
+
+    def recover_karaoke(self) -> Dict[str, Any]:
+        return self.karaoke.recover()
+
+    def shutdown_karaoke(self) -> None:
+        self.karaoke.stop()

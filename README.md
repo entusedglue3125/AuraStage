@@ -31,13 +31,14 @@ Verse uses a two-tier client/daemon architecture over an authenticated local bri
 │                         Verse Desktop UI                           │
 │  Linux: GTK4 + WebKitGTK 6.0 · Local HTTP Bridge (Python)          │
 │  Windows: Electron (Chromium) · Local HTTP Bridge (Node.js)        │
+│  macOS: Electron (Chromium) · Local HTTP Bridge (Node.js)          │
 │  Frontend: React · TypeScript · Tailwind · WebGL Liquid Glass      │
 └───────────────────────────────▲────────────────────────────────────┘
-                                │ Unix Domain Socket (Linux)
+                                │ Unix Domain Socket (Linux / macOS)
                                 │ Loopback TCP 127.0.0.1:8766 (Win)
 ┌───────────────────────────────▼────────────────────────────────────┐
 │                       aurastaged (Rust Daemon)                     │
-│   Tokio · MPRIS2 / Windows SMTC · PipeWire / WASAPI FFT · LRC      │
+│  Tokio · MPRIS2 / SMTC / osascript · PipeWire / WASAPI / SCK · LRC │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -45,25 +46,26 @@ The application consists of several crates, each with a specific purpose:
 
 - `aura-core`: Core track/state models, SMTC timeline tracker, settings, and IPC protocol.
 - `aura-daemon`: Main async daemon orchestrating pollers, live position snapshots, and IPC listeners.
-- `aura-mpris`: D-Bus MPRIS2 poller (Linux) and Windows SMTC + Core Audio controller (Windows).
+- `aura-mpris`: D-Bus MPRIS2 poller (Linux), Windows SMTC + Core Audio controller (Windows), and `osascript` Apple Music / Spotify controller (macOS).
 - `aura-lyrics`: LRC / word-sync fetching, timestamp interpolation, and synced line matching.
-- `aura-beat`: PipeWire / WASAPI audio monitor tap with 2048-point FFT frequency band analysis.
+- `aura-beat`: PipeWire (Linux), WASAPI (Windows), and ScreenCaptureKit (macOS 13+) audio loopback tap with frequency band analysis.
 - `aura-weather`: GeoClue2 / IP geolocation and MET Norway weather forecast client.
 - `aura-tray`: Tray menu state model and action dispatch.
-- `aura-sounds`: Typing companion and feedback sound generator.
+- `aura-sounds`: Typing companion and feedback sound generator (platform-native playback).
 - `aura-diary`: Local listening history and weekly analytics logger.
 - `aura-browser`: Native messaging bridge for browser media extensions.
 
 **Prebuilt Downloads**
 
-Download the latest prebuilt binaries for **Linux** and **Windows** from [GitHub Releases](https://github.com/entusedglue3125/AuraStage/releases/latest):
+Download the latest prebuilt binaries for **Linux**, **Windows**, and **macOS** (Apple Silicon beta) from [GitHub Releases](https://github.com/entusedglue3125/AuraStage/releases/latest):
 
 | Platform | Asset | Notes |
 |---|---|---|
 | **Linux (x86_64)** | `Verse-Linux-x86_64.tar.xz` | Self-contained archive (`aurastaged`, Python GTK4/WebKitGTK host, compiled `web/dist`, icons, desktop entry, and default config) |
 | **Windows 10 / 11 (x64)** | `AuraStage-Setup-x64.exe` | GUI installer (automatically bundles VC++ 2015–2022 Redistributable if needed) |
 | **Windows 10 / 11 (x64)** | `AuraStage-Portable-x64.zip` | Portable Electron + `aurastaged.exe` ZIP bundle |
-| **Checksums** | `SHA256SUMS.txt` | SHA-256 verification hashes for all release assets |
+| **macOS (Apple Silicon, arm64)** | `Verse-<version>-mac-arm64.dmg` | Beta Electron + `aurastaged` DMG bundle (unsigned; see macOS install steps below) |
+| **Checksums** | `SHA256SUMS.txt` | SHA-256 verification hashes for Linux, Windows, and macOS release assets |
 
 ### Linux
 
@@ -89,6 +91,23 @@ To rebuild the Linux `.tar.xz` archive from source:
 ### Windows 10 / 11
 
 Download **`AuraStage-Setup-x64.exe`** (installer) or **`AuraStage-Portable-x64.zip`** (portable) from the [latest release](https://github.com/entusedglue3125/AuraStage/releases/latest), and optionally verify the checksum against **`SHA256SUMS.txt`**.
+
+### macOS (Apple Silicon, Beta)
+
+Download **`Verse-<version>-mac-arm64.dmg`** (for example, `Verse-1.5.0-mac-arm64.dmg`) from the [latest release](https://github.com/entusedglue3125/AuraStage/releases/latest), open the `.dmg`, and drag **`Verse.app`** to `/Applications`.
+
+Because the beta `.dmg` is currently unsigned, macOS Gatekeeper may block first launch. Clear the quarantine flag once after copying to `/Applications`:
+
+```bash
+xattr -cr /Applications/Verse.app
+```
+
+On first use, grant these macOS permissions in **System Settings > Privacy & Security**:
+
+- **Automation**: allows Verse to read now-playing metadata and send playback controls to Apple Music and Spotify via `osascript`.
+- **Screen & System Audio Recording**: required for beat-reactive system audio loopback via ScreenCaptureKit (macOS 13+). If not granted, Verse stays running cleanly with beat visualization idle.
+
+User configuration is stored in `~/Library/Application Support/aurastage`, and the daemon communicates over a Unix Domain Socket (`$AURASTAGE_SOCKET`, `$XDG_RUNTIME_DIR/aurastage.sock`, or `/tmp/aurastage-$USER.sock`).
 
 ---
 
@@ -135,6 +154,21 @@ cargo build --release --bin aurastaged
 # Or build portable bundle only:
 ./windows/build_windows.ps1 -SkipInstaller
 ```
+
+### macOS (Apple Silicon)
+
+**Prerequisites**: Xcode (with Swift toolchain for `screencapturekit`), Rust 1.82+ with the `aarch64-apple-darwin` target, and Node.js 20+.
+
+```bash
+git clone https://github.com/entusedglue3125/AuraStage.git
+cd AuraStage
+
+cargo build --release --bin aurastaged --target aarch64-apple-darwin
+(cd web && npm ci && npm run build)
+(cd windows/electron && npm install --no-audit --no-fund && CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --arm64 --config electron-builder.yml)
+```
+
+The packaged disk image is written to `windows/electron/dist-mac/Verse-<version>-mac-arm64.dmg`.
 
 ---
 

@@ -1,4 +1,5 @@
 import { ColorPalette, AuraStageMotionSettings } from '../types/aurastage';
+import type { KaraokeStatus } from './notchApi';
 
 /**
  * AuraStage: Zero-Latency Cross-Window Motion Synchronization Service
@@ -14,6 +15,7 @@ import { ColorPalette, AuraStageMotionSettings } from '../types/aurastage';
 export const MOTION_CHANNEL_NAME = 'aurastage_motion_channel';
 export const SETTINGS_STORAGE_KEY = 'aurastage_motion_settings';
 export const PALETTE_STORAGE_KEY = 'aurastage_motion_palette';
+export const KARAOKE_STORAGE_KEY = 'aurastage_karaoke_status';
 
 export type SyncMessageType =
   | 'SETTINGS_UPDATE'
@@ -21,7 +23,8 @@ export type SyncMessageType =
   | 'WINDOW_RESIZE_REQUEST'
   | 'ISLAND_MODE_UPDATE'
   | 'ISLAND_TAB_UPDATE'
-  | 'LYRICS_EDIT_MODE_UPDATE';
+  | 'LYRICS_EDIT_MODE_UPDATE'
+  | 'KARAOKE_STATUS_UPDATE';
 
 export interface SyncMessage<T = unknown> {
   type: SyncMessageType;
@@ -35,6 +38,7 @@ type PaletteListener = (palette: ColorPalette) => void;
 type IslandModeListener = (mode: 'compact' | 'expanded' | 'settings') => void;
 type IslandTabListener = (tab: 'player' | 'lyrics' | 'stage' | 'weather') => void;
 type LyricsEditModeListener = (enabled: boolean) => void;
+type KaraokeListener = (status: KaraokeStatus) => void;
 
 class MotionSyncService {
   private channel: BroadcastChannel | null = null;
@@ -44,6 +48,7 @@ class MotionSyncService {
   private islandModeListeners: Set<IslandModeListener> = new Set();
   private islandTabListeners: Set<IslandTabListener> = new Set();
   private lyricsEditListeners: Set<LyricsEditModeListener> = new Set();
+  private karaokeListeners: Set<KaraokeListener> = new Set();
 
   constructor() {
     this.initChannel();
@@ -104,6 +109,15 @@ class MotionSyncService {
               cb(enabled);
             } catch (err) {
               console.error('[MotionSync] Error in lyrics edit listener:', err);
+            }
+          });
+        } else if (msg.type === 'KARAOKE_STATUS_UPDATE' && msg.payload) {
+          const ks = msg.payload as KaraokeStatus;
+          this.karaokeListeners.forEach(cb => {
+            try {
+              cb(ks);
+            } catch (err) {
+              console.error('[MotionSync] Error in karaoke listener:', err);
             }
           });
         }
@@ -273,6 +287,26 @@ class MotionSyncService {
     return () => this.lyricsEditListeners.delete(cb);
   }
 
+  public broadcastKaraoke(status: KaraokeStatus): void {
+    try {
+      sessionStorage.setItem(KARAOKE_STORAGE_KEY, JSON.stringify(status));
+    } catch {}
+    if (this.channel) {
+      const msg: SyncMessage<KaraokeStatus> = {
+        type: 'KARAOKE_STATUS_UPDATE',
+        payload: status,
+        timestamp: performance.now(),
+        senderId: this.clientId,
+      };
+      this.channel.postMessage(msg);
+    }
+  }
+
+  public onKaraokeChange(cb: KaraokeListener): () => void {
+    this.karaokeListeners.add(cb);
+    return () => this.karaokeListeners.delete(cb);
+  }
+
   public destroy(): void {
     if (this.channel) {
       this.channel.close();
@@ -283,6 +317,7 @@ class MotionSyncService {
     this.islandModeListeners.clear();
     this.islandTabListeners.clear();
     this.lyricsEditListeners.clear();
+    this.karaokeListeners.clear();
   }
 }
 

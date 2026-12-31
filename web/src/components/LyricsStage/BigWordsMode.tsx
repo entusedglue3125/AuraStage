@@ -18,7 +18,7 @@ function hashString(str: string): number {
   return h;
 }
 
-export const BigWordsMode: React.FC<BigWordsModeProps> = ({
+export const BigWordsMode: React.FC<BigWordsModeProps> = React.memo(({
   lines,
   currentTimeMs,
   settings,
@@ -89,11 +89,21 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
     return (
       <div className="relative flex flex-col items-center justify-center w-full h-full px-8 select-none pointer-events-none transition-opacity duration-500">
         <div
-          className="aura-word text-center font-black tracking-tighter leading-none"
+          aria-hidden="true"
+          className="absolute pointer-events-none rounded-full"
+          style={{
+            width: 'min(48vw, 340px)',
+            height: 'min(36vh, 240px)',
+            background: `radial-gradient(ellipse at 50% 50%, ${palette.accent}52 0%, ${palette.accent}1a 46%, transparent 72%)`,
+            transform: 'translateZ(0)',
+          }}
+        />
+        <div
+          className="aura-word relative text-center font-black tracking-tighter leading-none"
           style={{
             fontSize: 'clamp(3rem, 8vw, 7rem)',
             color: `${palette.accent}cc`,
-            textShadow: `0 0 60px ${palette.accent}99, 0 0 120px ${palette.accent}44`,
+            textShadow: '0 2px 14px rgba(0,0,0,0.55)',
           }}
         >
           ♪
@@ -116,11 +126,21 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
     return (
       <div className="relative flex flex-col items-center justify-center w-full h-full px-8 select-none pointer-events-none transition-opacity duration-500">
         <div
-          className="aura-word text-center font-black tracking-tighter leading-none"
+          aria-hidden="true"
+          className="absolute pointer-events-none rounded-full"
+          style={{
+            width: 'min(52vw, 380px)',
+            height: 'min(38vh, 260px)',
+            background: `radial-gradient(ellipse at 50% 50%, ${palette.accent}5a 0%, ${palette.dominant}26 48%, transparent 72%)`,
+            transform: 'translateZ(0)',
+          }}
+        />
+        <div
+          className="aura-word relative text-center font-black tracking-tighter leading-none"
           style={{
             fontSize: 'clamp(3.5rem, 9vw, 8rem)',
             color: palette.accent,
-            textShadow: `0 0 60px ${palette.accent}bb, 0 0 120px ${palette.dominant}66`,
+            textShadow: '0 2px 14px rgba(0,0,0,0.55)',
           }}
         >
           ♪
@@ -160,7 +180,10 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
   // Smooth continuous pop curve (1.0 -> ~1.048 -> 1.0) without piecewise kinks
   const springPop = 1.0 + Math.sin(Math.pow(progressInWord, 0.72) * Math.PI) * 0.048;
 
-  const beatScale = springPop + (spectrum.bass || 0) * 0.018;
+  const bass = spectrum.bass || 0;
+  const beatScale = springPop + bass * 0.018;
+  const glowScale = 0.94 + bass * 0.16 + (springPop - 1) * 1.4;
+  const glowOpacity = Math.min(1, 0.72 + bass * 0.28);
 
   return (
     <div className="relative flex flex-col items-center justify-center w-full h-full px-8 select-none pointer-events-none">
@@ -171,26 +194,36 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
           the word changes using fluid cubic-bezier easing (260ms).
           NO unmounting, NO opacity drops, NO dark flash! */}
       <div
-        className="aura-word flex flex-col items-center justify-center"
+        className="aura-word relative flex flex-col items-center justify-center"
         style={{
           transform: `translate3d(${offsetX}px, ${offsetY}px, 0) rotate(${rotationDeg}deg)`,
           transition: 'transform 260ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       >
+        {/* GPU-composited radial glow backdrop (zero per-frame text-shadow rasterization) */}
+        <div
+          aria-hidden="true"
+          className="absolute pointer-events-none rounded-full"
+          style={{
+            width: 'min(74vw, 620px)',
+            height: 'min(44vh, 320px)',
+            background: `radial-gradient(ellipse at 50% 50%, ${palette.accent}5c 0%, ${palette.accent}20 44%, transparent 72%)`,
+            opacity: glowOpacity,
+            transform: `scale(${glowScale.toFixed(4)}) translateZ(0)`,
+            willChange: 'transform, opacity',
+          }}
+        />
+
         {/* ── Inner Audio-Reactive Core ───────────────────────────────── */}
         {/* Directly driven by 60fps rAF with ZERO CSS transition fighting */}
         <div
-          className="text-center font-black tracking-tighter leading-none"
+          className="relative text-center font-black tracking-tighter leading-none"
           style={{
             fontSize: 'clamp(4.5rem, 14vw, 13rem)',
             color: palette.text,
             transform: `scale(${beatScale.toFixed(4)}) translateZ(0)`,
             willChange: 'transform',
-            textShadow: `
-              0 0 60px ${palette.accent}bb,
-              0 0 120px ${palette.accent}44,
-              0 2px 50px rgba(0,0,0,0.9)
-            `,
+            textShadow: '0 2px 14px rgba(0,0,0,0.55)',
             transition: 'color 180ms ease',
           }}
         >
@@ -241,4 +274,4 @@ export const BigWordsMode: React.FC<BigWordsModeProps> = ({
       </div>
     </div>
   );
-};
+});

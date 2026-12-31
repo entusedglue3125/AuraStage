@@ -121,6 +121,14 @@ if (Test-Path $AssetsSounds) {
     Copy-Item -Recurse -Force $AssetsSounds $TargetSounds
 }
 
+$BrowserExtSrc = Join-Path $RepoRoot "browser-extension"
+if (Test-Path $BrowserExtSrc) {
+    $TargetBrowserExt = Join-Path $ResourcesDir "browser-extension"
+    if (Test-Path $TargetBrowserExt) { Remove-Item -Recurse -Force $TargetBrowserExt }
+    Copy-Item -Recurse -Force $BrowserExtSrc $TargetBrowserExt
+    Get-ChildItem -Path $TargetBrowserExt -Recurse -File -Filter "*.test.*" | Remove-Item -Force
+}
+
 Copy-Item -Force $DaemonExe (Join-Path $BundleDir "aurastaged.exe")
 
 Write-Host "`nPortable bundle ready: $BundleDir\AuraStage.exe" -ForegroundColor Green

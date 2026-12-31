@@ -16,7 +16,7 @@ interface Star {
   size: number;
 }
 
-export const StarsMode: React.FC<StarsModeProps> = ({
+export const StarsMode: React.FC<StarsModeProps> = React.memo(({
   lines,
   currentTimeMs,
   palette,
@@ -133,14 +133,18 @@ export const StarsMode: React.FC<StarsModeProps> = ({
       return;
     }
 
+    const STAR_FRAME_INTERVAL_MS = 32; // ~30 fps starfield pacing for smooth low-CPU rendering
     const step = (now: number) => {
       if (typeof document !== 'undefined' && document.hidden) {
         rafId = null;
         return;
       }
-      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
-      drawFrame(dtSec);
+      const elapsedMs = now - lastTs;
+      if (elapsedMs >= STAR_FRAME_INTERVAL_MS) {
+        const dtSec = Math.min(0.08, Math.max(0.001, elapsedMs / 1000));
+        lastTs = now;
+        drawFrame(dtSec);
+      }
       rafId = window.requestAnimationFrame(step);
     };
 
@@ -202,7 +206,7 @@ export const StarsMode: React.FC<StarsModeProps> = ({
           style={{
             fontSize: 'clamp(4rem, 11vw, 10rem)',
             color: palette.text,
-            textShadow: `0 0 22px ${palette.accent}, 0 0 52px ${palette.dominant}99`,
+            textShadow: `0 0 14px ${palette.accent}aa`,
             transform: `scale(${(1.0 + Math.round(spectrum.bass * 8) * 0.01).toFixed(2)}) translateZ(0)`,
             willChange: 'transform',
           }}
@@ -224,7 +228,7 @@ export const StarsMode: React.FC<StarsModeProps> = ({
                   transform: `scale(${isCurrent ? 1.14 : 1}) translateZ(0)`,
                   textShadow: isCurrent ? `0 0 12px ${palette.accent}` : 'none',
                   transition: 'transform 90ms ease-out, color 70ms linear',
-                  willChange: 'transform',
+                  willChange: isCurrent ? 'transform' : 'auto',
                 }}
               >
                 {w.text}
@@ -235,4 +239,4 @@ export const StarsMode: React.FC<StarsModeProps> = ({
       </div>
     </div>
   );
-};
+});

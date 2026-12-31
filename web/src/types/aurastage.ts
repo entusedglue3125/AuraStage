@@ -89,6 +89,46 @@ export type NotchClockFormat = '24h' | '12h';
 export type NotchTempUnit = 'c' | 'f';
 export type NotchGamingMode = 'off' | 'fullscreen' | 'always';
 export type NotchAlarmSound = 'chime' | 'bell' | 'pulse' | 'marimba' | 'radar' | 'gentle';
+export type KaraokeEngine = 'ai';
+export type KaraokeProfile = 'cpu' | 'gpu';
+export type KaraokeTargetScope = 'active_player' | 'all_media';
+export type YoutubeSyncMode = 'auto' | 'captions_first' | 'lyrics_first';
+export type LyricsSource = 'lrclib' | 'youtube_captions' | 'ytmusic_lyrics' | 'none';
+
+export interface BrowserInfo {
+  id: string;
+  label: string;
+  family: 'chromium' | 'firefox';
+}
+
+export interface BrowserLinkStatus {
+  connected: boolean;
+  linked: boolean;
+  pairToken: string;
+  tokenPreview: string;
+  bridgeUrl: string;
+  browserName: string;
+  extensionVersion: string;
+  activeHost: string;
+  activeTitle: string;
+  activeVideoId: string;
+  captionLabel: string;
+  captionCount: number;
+  lastSeenAt: number;
+  detectedBrowsers: BrowserInfo[];
+  extensionAvailable: boolean;
+  lastExportedDir: string | null;
+  lastExportedZip: string | null;
+}
+
+export interface BrowserExtensionExportResult {
+  ok: boolean;
+  dir: string;
+  zipPath: string;
+  targetBrowser: 'chromium' | 'firefox';
+  detectedBrowsers: BrowserInfo[];
+  extensionUrlHint: string;
+}
 
 export interface AuraStageMotionSettings {
   style: LyricStyle;
@@ -148,6 +188,14 @@ export interface AuraStageMotionSettings {
   notchGamingMode?: NotchGamingMode;
   notchAlarmSound?: NotchAlarmSound;
   notchAlarmVolume?: number;
+  // Karaoke Mode preferences (karaokeEnabled is session-only for Safe Boot)
+  karaokeEngine?: KaraokeEngine;
+  karaokeProfile?: KaraokeProfile;
+  karaokeVocalLevel?: number;
+  karaokeTargetScope?: KaraokeTargetScope;
+  // YouTube Captions / Lyrics Sync & Browser Extension preferences
+  youtubeSyncMode?: YoutubeSyncMode;
+  youtubeCaptionLang?: string;
 }
 
 export type UpdateStatus =

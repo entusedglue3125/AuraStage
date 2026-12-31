@@ -43,7 +43,7 @@ const WebFrame = React.memo<{ catenaryPaths: { key: string; d: string }[]; spoke
   ),
 );
 
-export const WebMode: React.FC<WebModeProps> = ({ lines, currentTimeMs, palette }) => {
+export const WebMode: React.FC<WebModeProps> = React.memo(({ lines, currentTimeMs, palette }) => {
   const activeInfo = useMemo(
     () => resolveActiveLine(lines, currentTimeMs),
     [lines, currentTimeMs]
@@ -142,15 +142,15 @@ export const WebMode: React.FC<WebModeProps> = ({ lines, currentTimeMs, palette 
             const dashOffset = 1 - reveal;
             return (
               <g key={i}>
-                {a > 0.02 && (
+                {a > 0.2 && (
                   <line
                     x1={CX}
                     y1={CY}
                     x2={n.x}
                     y2={n.y}
                     stroke={accent}
-                    strokeWidth={7}
-                    strokeOpacity={0.26 * a}
+                    strokeWidth={4}
+                    strokeOpacity={0.18 * a}
                     pathLength={1}
                     strokeDasharray="1"
                     strokeDashoffset={dashOffset}
@@ -201,6 +201,7 @@ export const WebMode: React.FC<WebModeProps> = ({ lines, currentTimeMs, palette 
           const isPast = d >= 1;
           const scale = lerp(isPast ? 0.56 : 0.52, 1.06, a);
           const opacity = lerp(isPast ? 0.88 : 0.52, 1, a);
+          const isNearActive = a > 0.02 || (d >= -0.4 && d <= 1.2);
           return (
             <div
               key={`${phrase.windowIndex}-${n.idx}`}
@@ -213,9 +214,9 @@ export const WebMode: React.FC<WebModeProps> = ({ lines, currentTimeMs, palette 
                 fontWeight: 800,
                 opacity,
                 color: a > 0.5 ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
-                textShadow: `0 0 18px ${accent}88, 0 2px 12px rgba(0,0,0,0.8)`,
+                textShadow: a > 0.5 ? `0 0 12px ${accent}66` : '0 2px 10px rgba(0,0,0,0.72)',
                 whiteSpace: 'nowrap',
-                willChange: 'transform, opacity',
+                willChange: isNearActive ? 'transform, opacity' : 'auto',
               }}
             >
               {n.word.text}
@@ -225,4 +226,8 @@ export const WebMode: React.FC<WebModeProps> = ({ lines, currentTimeMs, palette 
       </div>
     </div>
   );
-};
+}, (prev, next) =>
+  prev.lines === next.lines &&
+  prev.currentTimeMs === next.currentTimeMs &&
+  prev.palette === next.palette
+);

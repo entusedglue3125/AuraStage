@@ -21,6 +21,7 @@ import {
   Eye,
   Gem,
   GitBranch,
+  Globe,
   Image as ImageIcon,
   Layers,
   Maximize2,
@@ -44,6 +45,7 @@ import type {
   AudioSpectrum,
   AuraStageMotionSettings,
   BackgroundMode,
+  BrowserLinkStatus,
   ColorPalette,
   DisplayInfo,
   LyricLine,
@@ -83,6 +85,8 @@ interface PreviewWindowProps {
   onUpdateSettings: (next: AuraStageMotionSettings) => void;
   lyricsEditMode?: boolean;
   onToggleLyricsEditMode?: () => void;
+  browserStatus?: BrowserLinkStatus | null;
+  onBrowserStatusChange?: (next: BrowserLinkStatus) => void;
 }
 
 type PopoverKey = 'size' | 'font' | 'screen' | 'aesthetics' | 'diagnostics' | 'updates' | null;
@@ -111,11 +115,14 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   onUpdateSettings,
   lyricsEditMode = false,
   onToggleLyricsEditMode,
+  browserStatus = null,
+  onBrowserStatusChange,
 }) => {
   const [openPopover, setOpenPopover] = useState<PopoverKey>(null);
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
+  const [extDownloadState, setExtDownloadState] = useState<'idle' | 'downloading' | 'saved' | 'error'>('idle');
   const [diagRaw, setDiagRaw] = useState<DiagnosticInput>({
-    playerConnected: Boolean(track.playing || track.source === 'spotify_mpris'),
+    playerConnected: Boolean(track.playing || (track.source && track.source !== 'mpris')),
     mprisPlayerName: track.source || '',
     trackTitle: track.title || '',
     trackArtist: track.artist || '',
@@ -151,7 +158,7 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
     };
   }, []);
 
-  const hasLivePlayback = Boolean(track.playing && track.source === 'spotify_mpris');
+  const hasLivePlayback = Boolean(track.playing && track.source && track.source !== 'mpris');
   const usingDemo = forceDemo || !hasLivePlayback;
 
   // Looping built-in demo clock when idle so styles can be auditioned anytime
@@ -270,6 +277,27 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
   const audioLatencyMs = clampAudioLatencyMs(localSettings.audioLatencyMs);
   const currentTimeMs = applySyncOffsetMs(previewTrack.position * 1000, usingDemo ? 0 : audioLatencyMs + syncOffsetMs);
   const checklist = useMemo(() => computeDiagnosticChecklist(diagRaw), [diagRaw]);
+  const isBrowserLinked = Boolean(browserStatus?.connected ?? diagRaw.browserConnected);
+  const linkedBrowserName = browserStatus?.browserName || diagRaw.browserName || 'Browser';
+  const handleQuickDownloadExtension = async () => {
+    if (extDownloadState === 'downloading') return;
+    setExtDownloadState('downloading');
+    try {
+      const res = await ipcService.downloadBrowserExtension({
+        targetBrowser: 'chromium',
+        openFolder: true,
+      });
+      if (res && res.ok) {
+        setExtDownloadState('saved');
+        const nextStatus = await ipcService.getBrowserStatus();
+        if (nextStatus) onBrowserStatusChange?.(nextStatus);
+      } else {
+        setExtDownloadState('error');
+      }
+    } catch {
+      setExtDownloadState('error');
+    }
+  };
   const pinnedList = localSettings.pinnedStyles ?? ['big_words', 'ship', 'branches', 'bubble'];
   const currentTrackKey = track.source && track.title && track.artist
     ? `${track.title}::${track.artist}`
@@ -490,6 +518,41 @@ export const PreviewWindow: React.FC<PreviewWindowProps> = ({
                   </span>
                 </div>
               ))}
+
+              {/* Browser Sync quick row */}
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white/5 border border-white/10">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Globe
+                    className={`w-4 h-4 shrink-0 ${
+                      isBrowserLinked ? 'text-emerald-400' : 'text-amber-400'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-white truncate">Browser Sync</p>
+                    <p className="text-[10px] text-white/55 truncate">
+                      {isBrowserLinked ? `Linked · ${linkedBrowserName}` : 'Not linked'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleQuickDownloadExtension()}
+                  disabled={extDownloadState === 'downloading'}
+                  aria-label="Download browser extension"
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/10 text-[10px] font-semibold text-white/90 shrink-0 transition-colors disabled:opacity-50"
+                >
+                  <Download className="w-3 h-3 shrink-0" />
+                  <span>
+                    {extDownloadState === 'downloading'
+                      ? 'Saving...'
+                      : extDownloadState === 'saved'
+                      ? 'Saved'
+                      : extDownloadState === 'error'
+                      ? 'Retry'
+                      : 'Download Extension'}
+                  </span>
+                </button>
+              </div>
             </div>
 
             {/* Per-Song Sync Offset Nudge (-2.0s to +2.0s) */}

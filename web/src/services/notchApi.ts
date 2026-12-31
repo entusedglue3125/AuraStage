@@ -39,6 +39,36 @@ export interface MixerApp {
   active: boolean;
 }
 
+export interface KaraokeInstallState {
+  status: 'idle' | 'installing' | 'ready' | 'error';
+  progressPct: number;
+  message: string;
+}
+
+export interface KaraokeStatus {
+  supported: boolean;
+  enabled: boolean;
+  engine: 'ai';
+  activeEngine: 'ai';
+  profile?: 'cpu' | 'gpu';
+  vocalLevel: number;
+  targetScope: 'active_player' | 'all_media';
+  latencyMs: number;
+  warmingUp?: boolean;
+  routedStreams: Array<{ id: number; name: string }>;
+  targetSink: string;
+  aiInstalled: boolean;
+  cpuInstalled?: boolean;
+  gpuInstalled?: boolean;
+  gpuAvailable?: boolean;
+  memoryMb?: number | null;
+  peakMemoryMb?: number | null;
+  aiProvider: string | null;
+  installState: KaraokeInstallState;
+  fallbackReason: string | null;
+  error: string | null;
+}
+
 export interface ClipboardItem {
   id: string;
   kind: 'text' | 'link' | 'image' | 'files';
@@ -613,6 +643,31 @@ export const notchApi = {
   async searchCities(query: string): Promise<CityResult[]> {
     const res = await getJson<{ results: CityResult[] }>(`/api/notch/weather/search?q=${encodeURIComponent(query)}`, 6000);
     return res?.results ?? [];
+  },
+
+  // Karaoke Mode (PipeWire Vocal Removal)
+  async getKaraokeStatus(): Promise<KaraokeStatus | null> {
+    const res = await getJson<{ karaoke: KaraokeStatus }>('/api/notch/karaoke/status', 2000);
+    return res?.karaoke ?? null;
+  },
+  async setKaraoke(patch: {
+    enabled?: boolean;
+    engine?: 'ai';
+    profile?: 'cpu' | 'gpu';
+    vocalLevel?: number;
+    targetScope?: 'active_player' | 'all_media';
+    activeSource?: string;
+  }): Promise<{ karaoke: KaraokeStatus; settings?: Record<string, unknown> }> {
+    return postJson<{ karaoke: KaraokeStatus; settings?: Record<string, unknown> }>('/api/notch/karaoke', patch);
+  },
+  async installKaraokeAi(profile?: 'cpu' | 'gpu'): Promise<KaraokeStatus> {
+    const payload = profile ? { profile } : {};
+    const res = await postJson<{ karaoke: KaraokeStatus }>('/api/notch/karaoke/install-ai', payload);
+    return res.karaoke;
+  },
+  async recoverKaraoke(): Promise<KaraokeStatus> {
+    const res = await postJson<{ karaoke: KaraokeStatus }>('/api/notch/karaoke/recover', {});
+    return res.karaoke;
   },
 };
 

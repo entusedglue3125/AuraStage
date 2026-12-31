@@ -12,6 +12,8 @@ import {
   Image as ImageIcon,
   Layers,
   MessageCircle,
+  Mic2,
+  MicOff,
   Monitor,
   Move,
   Power,
@@ -25,10 +27,13 @@ import {
 } from 'lucide-react';
 import { motionSync } from '../../services/motionSync';
 import { ipcService } from '../../services/ipc';
+import type { KaraokeStatus } from '../../services/notchApi';
 import { CURATED_FONTS, clampTextScalePct, getContrastingInk } from '../../services/typography';
+import { BrowserSyncPanel } from '../Chrome/BrowserSyncPanel';
 import { LiquidGlassSurface } from '../Chrome/LiquidGlassSurface';
 import {
   BackgroundMode,
+  BrowserLinkStatus,
   ColorPalette,
   ColorPreset,
   DisplayInfo,
@@ -50,6 +55,19 @@ interface ControlBarProps {
   lyricsEditMode?: boolean;
   onToggleLyricsEditMode?: () => void;
   isStandaloneWindow?: boolean;
+  karaokeStatus?: KaraokeStatus | null;
+  onToggleKaraoke?: () => void;
+  onUpdateKaraoke?: (patch: {
+    enabled?: boolean;
+    engine?: 'ai';
+    profile?: 'cpu' | 'gpu';
+    vocalLevel?: number;
+    targetScope?: 'active_player' | 'all_media';
+  }) => void;
+  onInstallKaraokeAi?: (profile?: 'cpu' | 'gpu') => void;
+  onRecoverKaraoke?: () => void;
+  browserStatus?: BrowserLinkStatus | null;
+  onBrowserStatusChange?: (next: BrowserLinkStatus) => void;
 }
 
 export const ControlBar: React.FC<ControlBarProps> = ({
@@ -62,6 +80,13 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   lyricsEditMode = false,
   onToggleLyricsEditMode,
   isStandaloneWindow = false,
+  karaokeStatus = null,
+  onToggleKaraoke,
+  onUpdateKaraoke,
+  onInstallKaraokeAi,
+  onRecoverKaraoke,
+  browserStatus = null,
+  onBrowserStatusChange,
 }) => {
   const [localSettings, setLocalSettings] = useState<AuraStageMotionSettings>({ ...settings });
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
@@ -293,6 +318,25 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
   if (!isRendered) return null;
   const useLiquidGlass = localSettings.islandLook !== 'black';
+  const karaokeProfile: 'cpu' | 'gpu' = karaokeStatus?.profile ?? localSettings.karaokeProfile ?? 'cpu';
+  const karaokeGpuAvailable = Boolean(karaokeStatus?.gpuAvailable);
+  const karaokeCpuInstalled = karaokeStatus?.cpuInstalled ?? karaokeStatus?.aiInstalled ?? true;
+  const karaokeGpuInstalled = Boolean(karaokeStatus?.gpuInstalled);
+  const karaokeInstalling = karaokeStatus?.installState?.status === 'installing';
+  const karaokeSupported = karaokeStatus ? karaokeStatus.supported : true;
+  const karaokeMemoryMb =
+    typeof karaokeStatus?.memoryMb === 'number' &&
+    Number.isFinite(karaokeStatus.memoryMb) &&
+    karaokeStatus.memoryMb > 0
+      ? Math.round(karaokeStatus.memoryMb)
+      : null;
+  const karaokePeakMemoryMb =
+    typeof karaokeStatus?.peakMemoryMb === 'number' &&
+    Number.isFinite(karaokeStatus.peakMemoryMb) &&
+    karaokeStatus.peakMemoryMb > 0
+      ? Math.round(karaokeStatus.peakMemoryMb)
+      : null;
+  const karaokeProfileLabel = karaokeProfile === 'gpu' ? 'Studio AI · GPU' : 'Studio AI · CPU';
 
   return (
     <div
@@ -816,6 +860,229 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             </div>
           </div>
 
+          {/* Section 5a-2: Karaoke Mode (Studio AI Vocal Remover) */}
+          <div className="flex flex-col space-y-2 p-2.5 rounded-2xl bg-white/5 border border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {karaokeStatus?.enabled ? (
+                  <MicOff className="w-3.5 h-3.5" style={{ color: palette.accent }} />
+                ) : (
+                  <Mic2 className="w-3.5 h-3.5" style={{ color: palette.accent }} />
+                )}
+                <label className="text-[10px] font-semibold text-white/60 uppercase tracking-wider">
+                  Karaoke Mode (Vocal Remover)
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={() => onToggleKaraoke?.()}
+                disabled={karaokeStatus ? !karaokeStatus.supported : false}
+                className={`shrink-0 w-9 h-5 rounded-full transition-colors flex items-center p-0.5 disabled:opacity-40 ${
+                  karaokeStatus?.enabled ? 'bg-[#FF5500] justify-end' : 'bg-white/20 justify-start'
+                }`}
+              >
+                <span className="w-3.5 h-3.5 rounded-full bg-white shadow-md" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                {
+                  id: 'cpu' as const,
+                  title: 'CPU (Low RAM)',
+                  subtitle: 'No GPU · <1 GB RAM',
+                  installed: karaokeCpuInstalled,
+                  available: true,
+                },
+                {
+                  id: 'gpu' as const,
+                  title: 'GPU (NVIDIA HQ)',
+                  subtitle: karaokeGpuAvailable ? 'CUDA · Max quality' : 'Requires NVIDIA GPU',
+                  installed: karaokeGpuInstalled,
+                  available: karaokeGpuAvailable,
+                },
+              ]).map(opt => {
+                const active = karaokeProfile === opt.id && opt.available;
+                const disabled = !opt.available || (!karaokeSupported && !opt.installed);
+                return (
+                  <div
+                    key={opt.id}
+                    role="button"
+                    tabIndex={disabled ? -1 : 0}
+                    aria-disabled={disabled}
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (disabled) return;
+                      if (!opt.installed) {
+                        if (!karaokeInstalling && karaokeSupported) {
+                          onInstallKaraokeAi?.(opt.id);
+                        }
+                        return;
+                      }
+                      update('karaokeProfile', opt.id);
+                      onUpdateKaraoke?.({ profile: opt.id });
+                    }}
+                    onKeyDown={e => {
+                      if (disabled || (e.key !== 'Enter' && e.key !== ' ')) return;
+                      e.preventDefault();
+                      if (!opt.installed) {
+                        if (!karaokeInstalling && karaokeSupported) {
+                          onInstallKaraokeAi?.(opt.id);
+                        }
+                        return;
+                      }
+                      update('karaokeProfile', opt.id);
+                      onUpdateKaraoke?.({ profile: opt.id });
+                    }}
+                    className={`flex flex-col justify-between gap-1.5 px-2.5 py-2 rounded-xl border transition-colors ${
+                      !opt.available
+                        ? 'bg-white/[0.03] border-white/10 opacity-50 cursor-not-allowed'
+                        : active
+                        ? 'bg-white/15 border-white/30 cursor-pointer'
+                        : 'bg-white/5 border-white/10 hover:bg-white/10 cursor-pointer'
+                    }`}
+                    style={active ? { borderColor: `${palette.accent}80`, backgroundColor: `${palette.accent}1f` } : undefined}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[11px] font-semibold text-white truncate">{opt.title}</span>
+                      {!opt.available ? (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-white/10 text-white/50 shrink-0">
+                          Unavailable
+                        </span>
+                      ) : !opt.installed ? (
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            onInstallKaraokeAi?.(opt.id);
+                          }}
+                          disabled={karaokeInstalling || !karaokeSupported}
+                          className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-white/20 hover:bg-white/30 text-white disabled:opacity-50 shrink-0 transition-colors"
+                        >
+                          {karaokeInstalling
+                            ? `${karaokeStatus?.installState?.progressPct ?? 0}%`
+                            : 'Install'}
+                        </button>
+                      ) : (
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[9px] font-semibold shrink-0"
+                          style={
+                            active
+                              ? { backgroundColor: `${palette.accent}33`, color: palette.accent }
+                              : { backgroundColor: 'rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.75)' }
+                          }
+                        >
+                          {active ? 'Selected' : 'Ready'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-1 text-[9.5px] text-white/55">
+                      <span className="truncate">{opt.subtitle}</span>
+                      {opt.id === 'cpu' && (
+                        <span className="text-[8.5px] font-semibold text-white/45 shrink-0">Default</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {karaokeStatus?.installState?.status === 'installing' && (
+              <div className="space-y-1 px-0.5">
+                <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full origin-left rounded-full transition-transform duration-200"
+                    style={{
+                      transform: `scaleX(${Math.max(0.05, (karaokeStatus.installState.progressPct || 0) / 100)})`,
+                      backgroundColor: palette.accent,
+                    }}
+                  />
+                </div>
+                <p className="text-[9.5px] text-white/55">{karaokeStatus.installState.message}</p>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10">
+              <div className="flex-1 flex flex-col space-y-1">
+                <div className="flex justify-between text-[10px] font-semibold text-white/60">
+                  <span>VOCAL VOLUME</span>
+                  <span className="font-mono tabular-nums text-white/85">
+                    {karaokeStatus?.vocalLevel ?? localSettings.karaokeVocalLevel ?? 0}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Karaoke Vocal Volume"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={karaokeStatus?.vocalLevel ?? localSettings.karaokeVocalLevel ?? 0}
+                  onChange={e => {
+                    const val = Number(e.target.value);
+                    update('karaokeVocalLevel', val);
+                    onUpdateKaraoke?.({ vocalLevel: val });
+                  }}
+                  className="w-full accent-[#FF5500] cursor-pointer"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  update('karaokeVocalLevel', 0);
+                  onUpdateKaraoke?.({ vocalLevel: 0 });
+                }}
+                className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-white/80 shrink-0"
+              >
+                Mute
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-[10px]">
+              <div className="flex items-center gap-1">
+                {([
+                  { id: 'active_player', label: 'Active Player' },
+                  { id: 'all_media', label: 'All Media' },
+                ] as const).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      update('karaokeTargetScope', opt.id);
+                      onUpdateKaraoke?.({ targetScope: opt.id });
+                    }}
+                    className={`px-2 py-1 rounded-lg font-semibold border transition-colors ${
+                      (localSettings.karaokeTargetScope ?? 'active_player') === opt.id
+                        ? 'bg-white/20 border-white/30 text-white'
+                        : 'bg-white/5 border-white/10 text-white/55 hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {onRecoverKaraoke && (
+                <button
+                  type="button"
+                  onClick={() => onRecoverKaraoke()}
+                  className="px-2 py-1 rounded-lg bg-white/8 hover:bg-white/15 border border-white/10 text-white/75 hover:text-white font-semibold"
+                  title="Restore all PipeWire audio streams back to default hardware output"
+                >
+                  Reset Audio Routing
+                </button>
+              )}
+            </div>
+
+            <p className="text-[10px] text-white/45 leading-snug tabular-nums">
+              {karaokeStatus?.error
+                ? karaokeStatus.error
+                : karaokeStatus?.enabled && (karaokeStatus.warmingUp || !karaokeStatus.aiProvider)
+                ? `Warming up ${karaokeProfileLabel}… audio passes through cleanly until ready.`
+                : karaokeStatus?.enabled
+                ? `Active (${karaokeProfileLabel}${karaokeStatus.latencyMs > 0 ? ` · ~${karaokeStatus.latencyMs}ms` : ''}${karaokeMemoryMb !== null ? ` · ${karaokeMemoryMb} MB RAM` : ''}${karaokePeakMemoryMb !== null ? ` · peak ${karaokePeakMemoryMb} MB` : ''})${karaokeStatus.routedStreams.length ? ` · Routing ${karaokeStatus.routedStreams.map(s => s.name).join(', ')}` : ' · Waiting for playback stream'}${karaokeStatus.targetSink ? ` → ${karaokeStatus.targetSink}` : ''}`
+                : 'Uses a process-bound PipeWire virtual sink — never modifies your default speakers. Shortcut: K.'}
+            </p>
+          </div>
+
           {/* Section 5b: Lumn Edge Glow Controls (Phase 2) */}
           <div className="flex flex-col space-y-2.5 p-2.5 rounded-2xl bg-white/5 border border-white/10">
             <div className="flex items-center justify-between gap-2">
@@ -1156,6 +1423,20 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               </div>
             </div>
           </div>
+
+          {/* YouTube Captions / Lyrics Sync & Browser Extension Link */}
+          <BrowserSyncPanel
+            variant="full"
+            status={browserStatus}
+            settings={localSettings}
+            palette={palette}
+            onUpdateSettings={updated => {
+              setLocalSettings(updated);
+              motionSync.broadcastSettings(updated);
+              onUpdateSettingsRef.current(updated);
+            }}
+            onStatusChange={onBrowserStatusChange}
+          />
 
           {/* Global Audio Sync Latency (Persists across all songs) */}
           <div className="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">

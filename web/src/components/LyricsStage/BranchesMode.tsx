@@ -54,7 +54,7 @@ function buildSplinePath(pts: { x: number; y: number }[]): string {
   return d;
 }
 
-export const BranchesMode: React.FC<BranchesModeProps> = ({
+export const BranchesMode: React.FC<BranchesModeProps> = React.memo(({
   lines,
   currentTimeMs,
   palette,
@@ -205,13 +205,13 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
           {/* Subtle guide stem */}
           <path d={branchGeom.fullPath} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="1.8" strokeLinecap="round" />
 
-          {/* Soft glow under-stroke (no per-frame SVG filter) */}
+          {/* Soft glow under-stroke (lightweight, no per-frame SVG filter) */}
           <path
             d={branchGeom.fullPath}
             fill="none"
             stroke={branchAccent}
-            strokeWidth="10"
-            strokeOpacity={0.22}
+            strokeWidth="5"
+            strokeOpacity={0.16}
             strokeLinecap="round"
             pathLength={1}
             strokeDasharray="1"
@@ -275,6 +275,8 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
           const scale = lerp(isPast ? 0.58 : 0.54, 1.05, a);
           const opacity = lerp(isPast ? 0.88 : 0.54, 1, a);
 
+          const isNearActive = a > 0.02 || (d >= -0.4 && d <= 1.2);
+
           return (
             <div
               key={`${phrase.windowIndex}-${i}`}
@@ -287,9 +289,9 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
                 fontWeight: 800,
                 opacity,
                 color: a > 0.5 ? palette.text : isPast ? branchSub : 'rgba(255,255,255,0.68)',
-                textShadow: `0 0 18px ${branchAccent}88, 0 2px 12px rgba(0,0,0,0.8)`,
+                textShadow: a > 0.5 ? `0 0 12px ${branchAccent}66` : '0 2px 10px rgba(0,0,0,0.72)',
                 whiteSpace: 'nowrap',
-                willChange: 'transform, opacity',
+                willChange: isNearActive ? 'transform, opacity' : 'auto',
               }}
             >
               {w.text}
@@ -299,4 +301,8 @@ export const BranchesMode: React.FC<BranchesModeProps> = ({
       </div>
     </div>
   );
-};
+}, (prev, next) =>
+  prev.lines === next.lines &&
+  prev.currentTimeMs === next.currentTimeMs &&
+  prev.palette === next.palette
+);

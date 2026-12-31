@@ -19,7 +19,7 @@ interface ShipModeProps {
   spectrum: AudioSpectrum;
 }
 
-export const ShipMode: React.FC<ShipModeProps> = ({
+export const ShipMode: React.FC<ShipModeProps> = React.memo(({
   lines,
   currentTimeMs,
   palette,
@@ -139,7 +139,7 @@ export const ShipMode: React.FC<ShipModeProps> = ({
             transformOrigin: 'center center',
             backgroundColor: pillBg,
             borderRadius: '6px',
-            boxShadow: `0 22px 48px -10px rgba(0,0,0,0.7), 0 0 32px ${accent}52`,
+            boxShadow: `0 10px 24px -6px rgba(0,0,0,0.58), 0 0 14px ${accent}44`,
             pointerEvents: 'none',
             zIndex: 0,
             willChange: 'transform',
@@ -175,7 +175,7 @@ export const ShipMode: React.FC<ShipModeProps> = ({
                 transition: isCurrent
                   ? 'transform 125ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out'
                   : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
-                willChange: 'transform, opacity',
+                willChange: isCurrent ? 'transform, opacity' : 'auto',
               }}
             >
               <span
@@ -188,7 +188,7 @@ export const ShipMode: React.FC<ShipModeProps> = ({
                     : isFuture
                     ? 'rgba(220, 232, 246, 0.72)'
                     : (palette.secondary || '#F1F6FC'),
-                  textShadow: isCurrent ? 'none' : '0 8px 26px rgba(0,0,0,0.78)',
+                  textShadow: isCurrent ? 'none' : '0 4px 14px rgba(0,0,0,0.68)',
                   transform: `scale(${(isCurrent ? activeScale : 1).toFixed(4)}) translateZ(0)`,
                   willChange: isCurrent ? 'transform' : undefined,
                   transition: isCurrent ? 'none' : 'color 65ms ease-out',
@@ -202,4 +202,4 @@ export const ShipMode: React.FC<ShipModeProps> = ({
       </div>
     </div>
   );
-};
+});

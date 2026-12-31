@@ -27,10 +27,23 @@ pub struct Diary {
 impl Diary {
     #[must_use]
     pub fn path() -> PathBuf {
-        dirs::data_local_dir()
-            .unwrap_or_else(|| PathBuf::from("~/.local/share"))
-            .join("aurastage")
-            .join("diary.json")
+        #[cfg(target_os = "windows")]
+        let base = dirs::data_local_dir()
+            .or_else(|| std::env::var("LOCALAPPDATA").ok().map(PathBuf::from))
+            .unwrap_or_else(std::env::temp_dir);
+
+        #[cfg(target_os = "linux")]
+        let base = dirs::data_local_dir()
+            .or_else(|| std::env::var("XDG_DATA_HOME").ok().map(PathBuf::from))
+            .or_else(|| dirs::home_dir().map(|h| h.join(".local").join("share")))
+            .unwrap_or_else(std::env::temp_dir);
+
+        #[cfg(target_os = "macos")]
+        let base = dirs::data_local_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join("Library").join("Application Support")))
+            .unwrap_or_else(std::env::temp_dir);
+
+        base.join("aurastage").join("diary.json")
     }
 
     pub fn load() -> Self {

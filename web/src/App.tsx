@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlbumCoverBg } from './components/Backgrounds/AlbumCoverBg';
 import { AuraShader } from './components/Backgrounds/AuraShader';
 import { BeatGlowRim } from './components/Backgrounds/BeatGlowRim';
@@ -12,14 +12,20 @@ import { extractPaletteFromImage, PRESET_PALETTES } from './services/colorExtrac
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './services/demoData';
 import { getBridgeOrigin, ipcService } from './services/ipc';
 import { motionSync } from './services/motionSync';
+import { notchApi, type KaraokeStatus } from './services/notchApi';
 import {
   getNowPlayingWindowDimensions,
   getOverlayVisibility,
   resolveCanvasMode,
 } from './services/overlayMode';
-import { applySyncOffsetMs, clampAudioLatencyMs, clampSyncOffsetMs, reconcileSyncOffsetForTrack } from './services/syncDiagnostics';
+import {
+  applyTotalSyncOffsetMs,
+  computeEffectiveLyricsOffsetMs,
+  reconcileSyncOffsetForTrack,
+} from './services/syncDiagnostics';
 import {
   AudioSpectrum,
+  BrowserLinkStatus,
   ColorPalette,
   LyricLine,
   LyricStyle,
@@ -93,7 +99,95 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   notchGamingMode: 'off',
   notchAlarmSound: 'chime',
   notchAlarmVolume: 75,
+  karaokeEngine: 'ai',
+  karaokeProfile: 'cpu',
+  karaokeVocalLevel: 0,
+  karaokeTargetScope: 'active_player',
+  youtubeSyncMode: 'auto',
+  youtubeCaptionLang: 'auto',
 };
+
+function isSameBrowserLinkStatus(
+  prev: BrowserLinkStatus | null,
+  next: BrowserLinkStatus,
+): boolean {
+  if (!prev) return false;
+  if (
+    prev.connected !== next.connected ||
+    prev.linked !== next.linked ||
+    prev.pairToken !== next.pairToken ||
+    prev.tokenPreview !== next.tokenPreview ||
+    prev.bridgeUrl !== next.bridgeUrl ||
+    prev.browserName !== next.browserName ||
+    prev.extensionVersion !== next.extensionVersion ||
+    prev.activeHost !== next.activeHost ||
+    prev.activeTitle !== next.activeTitle ||
+    prev.activeVideoId !== next.activeVideoId ||
+    prev.captionLabel !== next.captionLabel ||
+    prev.captionCount !== next.captionCount ||
+    prev.lastSeenAt !== next.lastSeenAt ||
+    prev.extensionAvailable !== next.extensionAvailable ||
+    prev.lastExportedDir !== next.lastExportedDir ||
+    prev.lastExportedZip !== next.lastExportedZip
+  ) {
+    return false;
+  }
+  const pd = prev.detectedBrowsers ?? [];
+  const nd = next.detectedBrowsers ?? [];
+  if (pd.length !== nd.length) return false;
+  for (let i = 0; i < pd.length; i += 1) {
+    if (pd[i].id !== nd[i].id || pd[i].family !== nd[i].family || pd[i].label !== nd[i].label) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const SPECTRUM_LYRIC_STYLES: ReadonlySet<LyricStyle> = new Set([
+  'big_words',
+  'stars',
+  'visual',
+  'glyphs',
+  'ship',
+  'flow',
+]);
+
+function isSameKaraokeStatus(prev: KaraokeStatus | null, next: KaraokeStatus): boolean {
+  if (!prev) return false;
+  if (
+    prev.supported !== next.supported ||
+    prev.enabled !== next.enabled ||
+    prev.profile !== next.profile ||
+    prev.engine !== next.engine ||
+    prev.activeEngine !== next.activeEngine ||
+    prev.vocalLevel !== next.vocalLevel ||
+    prev.targetScope !== next.targetScope ||
+    prev.latencyMs !== next.latencyMs ||
+    prev.warmingUp !== next.warmingUp ||
+    prev.memoryMb !== next.memoryMb ||
+    prev.peakMemoryMb !== next.peakMemoryMb ||
+    prev.aiInstalled !== next.aiInstalled ||
+    prev.cpuInstalled !== next.cpuInstalled ||
+    prev.gpuInstalled !== next.gpuInstalled ||
+    prev.gpuAvailable !== next.gpuAvailable ||
+    prev.aiProvider !== next.aiProvider ||
+    prev.targetSink !== next.targetSink ||
+    prev.fallbackReason !== next.fallbackReason ||
+    prev.error !== next.error ||
+    prev.installState?.status !== next.installState?.status ||
+    prev.installState?.progressPct !== next.installState?.progressPct ||
+    prev.installState?.message !== next.installState?.message
+  ) {
+    return false;
+  }
+  const pr = prev.routedStreams ?? [];
+  const nr = next.routedStreams ?? [];
+  if (pr.length !== nr.length) return false;
+  for (let i = 0; i < pr.length; i += 1) {
+    if (pr[i].id !== nr[i].id || pr[i].name !== nr[i].name) return false;
+  }
+  return true;
+}
 
 export type IslandMode = 'compact' | 'expanded' | 'settings';
 
@@ -108,15 +202,25 @@ export const App: React.FC = () => {
     ...(motionSync.getStoredSettings() || {}),
   }));
   const [settingsHydrated, setSettingsHydrated] = useState(false);
-  const searchStr = typeof window !== 'undefined' ? window.location.search : '';
-  const urlParams = new URLSearchParams(searchStr);
-  const viewMode = resolveCanvasMode(searchStr);
-  const isRawBrowserFallback = !urlParams.get('view');
-  const initialMode = (urlParams.get('mode') as IslandMode) || 'compact';
+  const { viewMode, isRawBrowserFallback, initialMode, lyricsMonitorName } = useMemo(() => {
+    const searchStr = typeof window !== 'undefined' ? window.location.search : '';
+    const urlParams = new URLSearchParams(searchStr);
+    return {
+      viewMode: resolveCanvasMode(searchStr),
+      isRawBrowserFallback: !urlParams.get('view'),
+      initialMode: (urlParams.get('mode') as IslandMode) || 'compact',
+      lyricsMonitorName: urlParams.get('mon') || undefined,
+    };
+  }, []);
   const [islandMode, setIslandMode] = useState<IslandMode>(initialMode);
   const [settingsClosing, setSettingsClosing] = useState(false);
   const [lyricsEditMode, setLyricsEditMode] = useState<boolean>(false);
-  const lyricsMonitorName = urlParams.get('mon') || undefined;
+  const [karaokeStatus, setKaraokeStatus] = useState<KaraokeStatus | null>(null);
+  const karaokeStatusRef = useRef<KaraokeStatus | null>(null);
+  karaokeStatusRef.current = karaokeStatus;
+  const [browserStatus, setBrowserStatus] = useState<BrowserLinkStatus | null>(null);
+  const browserStatusRef = useRef<BrowserLinkStatus | null>(null);
+  browserStatusRef.current = browserStatus;
 
   const handleSetLyricsEditMode = (enabled: boolean) => {
     const next = Boolean(enabled);
@@ -144,19 +248,46 @@ export const App: React.FC = () => {
     }
   }, [settings.reduceMotion]);
 
+  const widgetStyle = settings.nowPlayingWidget ?? 'top_island';
+  const needsSpectrum = useMemo(() => {
+    if (isRawBrowserFallback || viewMode === 'preview' || viewMode === 'standby' || viewMode === 'edge') {
+      return true;
+    }
+    if (viewMode === 'island') {
+      return widgetStyle === 'top_island' && islandMode === 'compact';
+    }
+    if (viewMode === 'stage') {
+      return settings.background === 'aura';
+    }
+    if (viewMode === 'lyrics') {
+      return SPECTRUM_LYRIC_STYLES.has(settings.style);
+    }
+    return true;
+  }, [isRawBrowserFallback, viewMode, widgetStyle, islandMode, settings.background, settings.style]);
+
   useEffect(() => {
     const unsubTrack = ipcService.onTrackChange(t => setTrack(t));
     const unsubLyrics = ipcService.onLyricsChange(l => setLyrics(l));
-    const unsubSpectrum = ipcService.onSpectrumUpdate(s => setSpectrum(s));
     const unsubPower = ipcService.onPowerStateChange(p => setPowerState(p));
 
     return () => {
       unsubTrack();
       unsubLyrics();
-      unsubSpectrum();
       unsubPower();
     };
   }, []);
+
+  useEffect(() => {
+    ipcService.setNeedsSpectrum(needsSpectrum);
+    if (viewMode === 'stage') {
+      ipcService.setStageBackgroundMode(settings.background);
+    }
+    if (!needsSpectrum) return;
+    const unsubSpectrum = ipcService.onSpectrumUpdate(s => setSpectrum(s));
+    return () => {
+      unsubSpectrum();
+    };
+  }, [needsSpectrum, viewMode, settings.background]);
 
   // Zero-latency cross-window synchronization via BroadcastChannel (< 1ms) and HTTP bridge
   useEffect(() => {
@@ -191,6 +322,29 @@ export const App: React.FC = () => {
     const unsubLyricsEdit = motionSync.onLyricsEditModeChange(enabled => {
       setLyricsEditMode(enabled);
     });
+    const unsubKaraoke = motionSync.onKaraokeChange(status => {
+      if (!status) return;
+      if (viewMode === 'lyrics' || viewMode === 'stage' || viewMode === 'edge') {
+        // Overlay views only need enabled + latencyMs (for lyrics sync); skip RAM/stream churn.
+        setKaraokeStatus(prev => {
+          if (
+            prev &&
+            Boolean(prev.enabled) === Boolean(status.enabled) &&
+            prev.latencyMs === status.latencyMs
+          ) {
+            return prev;
+          }
+          karaokeStatusRef.current = status;
+          return status;
+        });
+        return;
+      }
+      setKaraokeStatus(prev => {
+        if (isSameKaraokeStatus(prev, status)) return prev;
+        karaokeStatusRef.current = status;
+        return status;
+      });
+    });
 
     return () => {
       unsubMotionSettings();
@@ -198,8 +352,137 @@ export const App: React.FC = () => {
       unsubIpcSettings();
       unsubMotionMode();
       unsubLyricsEdit();
+      unsubKaraoke();
     };
+  }, [viewMode]);
+
+  const shouldPollKaraoke = viewMode === 'island' || isRawBrowserFallback || viewMode === 'preview';
+
+  // Poll live Karaoke status only in control views; overlay views receive BroadcastChannel updates.
+  useEffect(() => {
+    if (!shouldPollKaraoke) return;
+    let alive = true;
+    const poll = () => {
+      void notchApi.getKaraokeStatus().then(st => {
+        if (!alive || !st) return;
+        if (!isSameKaraokeStatus(karaokeStatusRef.current, st)) {
+          karaokeStatusRef.current = st;
+          setKaraokeStatus(st);
+          motionSync.broadcastKaraoke(st);
+        }
+      }).catch(() => {});
+    };
+    poll();
+    const shouldFastPoll = Boolean(
+      karaokeStatus?.enabled || karaokeStatus?.installState?.status === 'installing',
+    );
+    const id = window.setInterval(poll, shouldFastPoll ? 2000 : 6000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [shouldPollKaraoke, karaokeStatus?.enabled, karaokeStatus?.installState?.status]);
+
+  const handleUpdateKaraoke = useCallback(async (patch: {
+    enabled?: boolean;
+    engine?: 'ai';
+    profile?: 'cpu' | 'gpu';
+    vocalLevel?: number;
+    targetScope?: 'active_player' | 'all_media';
+  }) => {
+    setKaraokeStatus(prev => {
+      if (!prev) return prev;
+      const next: KaraokeStatus = {
+        ...prev,
+        ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+        ...(patch.engine !== undefined ? { engine: patch.engine } : {}),
+        ...(patch.profile !== undefined ? { profile: patch.profile } : {}),
+        ...(patch.vocalLevel !== undefined ? { vocalLevel: patch.vocalLevel } : {}),
+        ...(patch.targetScope !== undefined ? { targetScope: patch.targetScope } : {}),
+      };
+      karaokeStatusRef.current = next;
+      return next;
+    });
+    try {
+      const res = await notchApi.setKaraoke(patch);
+      if (res?.karaoke) {
+        karaokeStatusRef.current = res.karaoke;
+        setKaraokeStatus(res.karaoke);
+        motionSync.broadcastKaraoke(res.karaoke);
+      }
+      if (res?.settings) {
+        const nextSettings = res.settings as unknown as AuraStageMotionSettings;
+        setSettings(nextSettings);
+        motionSync.broadcastSettings(nextSettings);
+      }
+    } catch {}
   }, []);
+
+  const handleToggleKaraoke = useCallback(() => {
+    const nextOn = !Boolean(karaokeStatus?.enabled);
+    void handleUpdateKaraoke({
+      enabled: nextOn,
+      engine: 'ai',
+      profile: settings.karaokeProfile ?? 'cpu',
+      vocalLevel: settings.karaokeVocalLevel ?? 0,
+      targetScope: settings.karaokeTargetScope ?? 'active_player',
+    });
+  }, [
+    karaokeStatus?.enabled,
+    settings.karaokeProfile,
+    settings.karaokeVocalLevel,
+    settings.karaokeTargetScope,
+    handleUpdateKaraoke,
+  ]);
+
+  const handleInstallKaraokeAi = useCallback(async (profile?: 'cpu' | 'gpu') => {
+    try {
+      const st = await notchApi.installKaraokeAi(profile);
+      if (st) {
+        karaokeStatusRef.current = st;
+        setKaraokeStatus(st);
+        motionSync.broadcastKaraoke(st);
+      }
+    } catch {}
+  }, []);
+
+  const handleRecoverKaraoke = useCallback(async () => {
+    try {
+      const st = await notchApi.recoverKaraoke();
+      if (st) {
+        karaokeStatusRef.current = st;
+        setKaraokeStatus(st);
+        motionSync.broadcastKaraoke(st);
+      }
+    } catch {}
+  }, []);
+
+  const handleBrowserStatusChange = useCallback((next: BrowserLinkStatus) => {
+    browserStatusRef.current = next;
+    setBrowserStatus(next);
+  }, []);
+
+  // Poll browser extension link status in control views (3s when settings open or connected, else 8s).
+  useEffect(() => {
+    if (!shouldPollKaraoke) return;
+    let alive = true;
+    const poll = () => {
+      void ipcService.getBrowserStatus().then(st => {
+        if (!alive || !st) return;
+        if (!isSameBrowserLinkStatus(browserStatusRef.current, st)) {
+          browserStatusRef.current = st;
+          setBrowserStatus(st);
+        }
+      }).catch(() => {});
+    };
+    poll();
+    const fastPoll = islandMode === 'settings' || Boolean(browserStatus?.connected);
+    const id = window.setInterval(poll, fastPoll ? 3000 : 8000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [shouldPollKaraoke, islandMode, browserStatus?.connected]);
 
   // Update palette when track artwork or color preset changes
   useEffect(() => {
@@ -220,7 +503,6 @@ export const App: React.FC = () => {
   }, [track.artwork_url, settings.colorPreset]);
 
   // Centralized window geometry manager for standalone Now Playing Widget / Dynamic Island window
-  const widgetStyle = settings.nowPlayingWidget ?? 'top_island';
   const prevIslandModeRef = React.useRef<IslandMode>(islandMode);
   useEffect(() => {
     const prevMode = prevIslandModeRef.current;
@@ -286,8 +568,12 @@ export const App: React.FC = () => {
         }
         return;
       }
-      // Don't intercept other shortcuts if typing/scrubbing inside an input
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // Don't intercept other shortcuts if typing/scrubbing inside an input or select
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) return;
       if ((e.target as HTMLElement)?.isContentEditable) return;
 
       if (e.key === 'b' || e.key === 'B') {
@@ -300,6 +586,11 @@ export const App: React.FC = () => {
 
       if (e.key === 'm' || e.key === 'M') {
         handleSetLyricsEditMode(!lyricsEditMode);
+        return;
+      }
+
+      if (e.key === 'k' || e.key === 'K') {
+        handleToggleKaraoke();
         return;
       }
 
@@ -370,7 +661,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [settings, viewMode, islandMode, lyricsEditMode]);
+  }, [settings, viewMode, islandMode, lyricsEditMode, handleToggleKaraoke]);
 
   const handleUpdateSettings = useCallback((newSettings: AuraStageMotionSettings) => {
     setSettings(newSettings);
@@ -412,8 +703,13 @@ export const App: React.FC = () => {
     settings.syncOffsetTrackKey,
   ]);
 
-  const totalSyncOffsetMs = clampAudioLatencyMs(settings.audioLatencyMs) + clampSyncOffsetMs(settings.syncOffsetMs);
-  const syncedTimeMs = applySyncOffsetMs(track.position * 1000, totalSyncOffsetMs);
+  const totalSyncOffsetMs = computeEffectiveLyricsOffsetMs(
+    settings.audioLatencyMs,
+    settings.syncOffsetMs,
+    Boolean(karaokeStatus?.enabled),
+    karaokeStatus?.latencyMs,
+  );
+  const syncedTimeMs = applyTotalSyncOffsetMs(track.position * 1000, totalSyncOffsetMs);
   const islandMainRef = useRef<HTMLElement | null>(null);
   const isElectronHost =
     typeof navigator !== 'undefined' && /\bElectron\//i.test(navigator.userAgent || '');
@@ -497,6 +793,8 @@ export const App: React.FC = () => {
         onUpdateSettings={handleUpdateSettings}
         lyricsEditMode={lyricsEditMode}
         onToggleLyricsEditMode={() => handleSetLyricsEditMode(!lyricsEditMode)}
+        browserStatus={browserStatus}
+        onBrowserStatusChange={handleBrowserStatusChange}
       />
     );
   }
@@ -534,6 +832,12 @@ export const App: React.FC = () => {
             onToggleStandby={() =>
               handleUpdateSettings({ ...settings, standbyModeEnabled: !settings.standbyModeEnabled })
             }
+            karaokeStatus={karaokeStatus}
+            onToggleKaraoke={handleToggleKaraoke}
+            onUpdateKaraoke={handleUpdateKaraoke}
+            onInstallKaraokeAi={handleInstallKaraokeAi}
+            browserStatus={browserStatus}
+            onBrowserStatusChange={handleBrowserStatusChange}
             onExpand={() => setIslandMode('expanded')}
             onCollapse={() => setIslandMode('compact')}
             onOpenSettings={() => {
@@ -558,6 +862,13 @@ export const App: React.FC = () => {
           lyricsEditMode={lyricsEditMode}
           onToggleLyricsEditMode={() => handleSetLyricsEditMode(!lyricsEditMode)}
           isStandaloneWindow={true}
+          karaokeStatus={karaokeStatus}
+          onToggleKaraoke={handleToggleKaraoke}
+          onUpdateKaraoke={handleUpdateKaraoke}
+          onInstallKaraokeAi={handleInstallKaraokeAi}
+          onRecoverKaraoke={handleRecoverKaraoke}
+          browserStatus={browserStatus}
+          onBrowserStatusChange={handleBrowserStatusChange}
         />
       </main>
     );
@@ -822,6 +1133,12 @@ export const App: React.FC = () => {
             onToggleStandby={() =>
               handleUpdateSettings({ ...settings, standbyModeEnabled: !settings.standbyModeEnabled })
             }
+            karaokeStatus={karaokeStatus}
+            onToggleKaraoke={handleToggleKaraoke}
+            onUpdateKaraoke={handleUpdateKaraoke}
+            onInstallKaraokeAi={handleInstallKaraokeAi}
+            browserStatus={browserStatus}
+            onBrowserStatusChange={handleBrowserStatusChange}
             onExpand={() => setIslandMode('expanded')}
             onCollapse={() => setIslandMode('compact')}
             onOpenSettings={() => setIslandMode('settings')}
@@ -849,6 +1166,13 @@ export const App: React.FC = () => {
         onUpdateSettings={handleUpdateSettings}
         isOpen={islandMode === 'settings'}
         onClose={handleCloseSettings}
+        karaokeStatus={karaokeStatus}
+        onToggleKaraoke={handleToggleKaraoke}
+        onUpdateKaraoke={handleUpdateKaraoke}
+        onInstallKaraokeAi={handleInstallKaraokeAi}
+        onRecoverKaraoke={handleRecoverKaraoke}
+        browserStatus={browserStatus}
+        onBrowserStatusChange={handleBrowserStatusChange}
       />
     </main>
   );

@@ -1,5 +1,5 @@
 //! GeoClue2 D-Bus client for getting device location on Linux,
-//! with graceful no-op fallback on non-Unix platforms (handled by IP geolocation).
+//! with graceful no-op fallback on macOS and Windows (handled by IP geolocation).
 
 use anyhow::Result;
 
@@ -11,7 +11,7 @@ pub struct Location {
     pub accuracy: f64,
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 pub async fn get_location() -> Result<Option<Location>> {
     use anyhow::anyhow;
     use zbus::Connection;
@@ -75,7 +75,12 @@ pub async fn get_location() -> Result<Option<Location>> {
     Ok(Some(Location { latitude, longitude, accuracy }))
 }
 
-#[cfg(not(unix))]
+#[cfg(target_os = "macos")]
+pub async fn get_location() -> Result<Option<Location>> {
+    Ok(None)
+}
+
+#[cfg(target_os = "windows")]
 pub async fn get_location() -> Result<Option<Location>> {
     Ok(None)
 }

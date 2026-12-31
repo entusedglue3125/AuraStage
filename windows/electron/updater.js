@@ -557,13 +557,13 @@ class UpdateManager {
       this._emit();
 
       if (!dryRun) {
-        if (pkgPath.toLowerCase().endsWith('.exe')) {
+        if (process.platform === 'win32' && pkgPath.toLowerCase().endsWith('.exe')) {
           spawn(pkgPath, ['/SILENT', '/CLOSEAPPLICATIONS', '/NORESTART', '/LAUNCHAFTER=1'], {
             detached: true,
             stdio: 'ignore',
             windowsHide: false,
           }).unref();
-        } else if (pkgPath.toLowerCase().endsWith('.zip')) {
+        } else if (process.platform === 'win32' && pkgPath.toLowerCase().endsWith('.zip')) {
           const targetDir = path.dirname(process.execPath);
           const exePath = process.execPath;
           const psScript = path.join(os.tmpdir(), `verse_portable_update_${process.pid}.ps1`);

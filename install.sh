@@ -68,6 +68,11 @@ if [ -f "${SCRIPT_DIR}/VERSION" ]; then
 fi
 rm -rf "${DATA_DIR}/web/dist"
 cp -r "${SCRIPT_DIR}/web/dist" "${DATA_DIR}/web/"
+if [ -d "${SCRIPT_DIR}/browser-extension" ]; then
+    rm -rf "${DATA_DIR}/browser-extension"
+    cp -r "${SCRIPT_DIR}/browser-extension" "${DATA_DIR}/browser-extension"
+    find "${DATA_DIR}/browser-extension" -type f -name '*.test.*' -delete
+fi
 
 # 6. Install desktop entry and Verse icons
 echo "-> Installing desktop entry and icons..."

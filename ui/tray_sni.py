@@ -94,6 +94,7 @@ def build_sni_menu_tree(
     displays: List[Dict[str, Any]],
     lyrics_edit: bool = False,
     update_state: Optional[Dict[str, Any]] = None,
+    karaoke_on: bool = False,
 ) -> List[Dict[str, Any]]:
     """Build declarative mid-song tray quick-menu structure for SNI & tests."""
     cur_style = str(settings.get("style", "big_words"))
@@ -220,6 +221,13 @@ def build_sni_menu_tree(
         },
         {"id": 16, "label": "Standby Design", "children": standby_children},
         {
+            "id": 27,
+            "label": "Karaoke Mode",
+            "toggle_type": "checkmark",
+            "toggle_state": 1 if karaoke_on else 0,
+            "action": "toggle_karaoke",
+        },
+        {
             "id": 20,
             "label": "Show/Hide Lyrics",
             "toggle_type": "checkmark",
@@ -288,12 +296,14 @@ class AuraStageSniTray:
         on_action_fn: Callable[[str, Any], None],
         get_lyrics_edit_fn: Optional[Callable[[], bool]] = None,
         get_update_state_fn: Optional[Callable[[], Dict[str, Any]]] = None,
+        get_karaoke_enabled_fn: Optional[Callable[[], bool]] = None,
     ) -> None:
         self._get_settings = get_settings_fn
         self._get_displays = get_displays_fn
         self._on_action = on_action_fn
         self._get_lyrics_edit = get_lyrics_edit_fn or (lambda: False)
         self._get_update_state = get_update_state_fn or (lambda: {})
+        self._get_karaoke_enabled = get_karaoke_enabled_fn or (lambda: False)
         self._revision = 1
         self._conn = None
         self._sni_reg_id = 0
@@ -401,6 +411,7 @@ class AuraStageSniTray:
             self._get_displays() or [],
             lyrics_edit=bool(self._get_lyrics_edit()),
             update_state=self._get_update_state() or {},
+            karaoke_on=bool(self._get_karaoke_enabled()),
         )
         mapping: Dict[int, Dict[str, Any]] = {}
 

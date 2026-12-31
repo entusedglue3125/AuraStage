@@ -173,6 +173,13 @@ def compute_edge_render_params(
     }
 
 
+def quantize_edge_alpha(alpha: float, step: float = 0.03) -> float:
+    """Quantize glow alpha into coarse steps so imperceptible jitter skips queue_draw()."""
+    if alpha <= 0.005:
+        return 0.0
+    return round(round(float(alpha) / step) * step, 4)
+
+
 def _edge_rect_for_side(
     side: str,
     mx: int,
@@ -346,7 +353,7 @@ class LumnEdgeController:
             self._sync_notch_fn(allow_shrink=(new_h >= prev_h))
 
         for item in self.strips:
-            if item["side"] == "top" and item["win"].get_visible():
+            if item["side"] == "top" and item["win"].get_visible() and item["monitor_name"] in self._state.get("enabled_monitors", {item["monitor_name"]}):
                 item["widget"].queue_draw()
 
         if self._state.get("target_alpha", 0.0) > 0.005 or self._state.get("fade_alpha", 0.0) > 0.005:
@@ -432,7 +439,7 @@ class LumnEdgeController:
             # Ensure settled idle strips still redraw once if palette/settings updated
             if not any_animating and self._state.get("timer_id") is None:
                 for item in self.strips:
-                    if item["win"].get_visible():
+                    if item["win"].get_visible() and item["monitor_name"] in enabled_names:
                         item["widget"].queue_draw()
             self._start_timer_fn()
 
@@ -1013,7 +1020,8 @@ def create_lumn_edge_overlay(
                 apply_click_through(item["xid"])
                 changed = True
             apply_empty_gdk_input_region(item["win"], cairo)
-            item["widget"].queue_draw()
+            if item["win"].get_visible() and item["monitor_name"] in state["enabled_monitors"]:
+                item["widget"].queue_draw()
         if changed and disp and x11:
             if on_after_raise_fn:
                 on_after_raise_fn()
@@ -1044,7 +1052,8 @@ def create_lumn_edge_overlay(
                 x11.XMoveResizeWindow(disp, item["xid"], sx, sy, sw, sh)
                 apply_click_through(item["xid"])
             apply_empty_gdk_input_region(item["win"], cairo)
-            item["widget"].queue_draw()
+            if item["win"].get_visible() and item["monitor_name"] in state["enabled_monitors"]:
+                item["widget"].queue_draw()
         if disp and x11:
             x11.XFlush(disp)
 
@@ -1181,9 +1190,9 @@ def create_lumn_edge_overlay(
             )
 
         render_key = (
-            round(alpha, 2),
-            0.0 if gradient_mode == "1_color" else round(state["phase"], 3),
-            tuple(round(v, 3) for c in state["cur_cols"] for v in c),
+            quantize_edge_alpha(alpha, 0.03),
+            0.0 if gradient_mode == "1_color" else round(state["phase"], 2),
+            tuple(round(v, 2) for c in state["cur_cols"] for v in c),
             state["thickness"],
             state["blur"],
             gradient_mode,
@@ -1205,7 +1214,7 @@ def create_lumn_edge_overlay(
     def start_timer():
         if state["timer_id"] is None:
             state["last_tick"] = time.monotonic()
-            state["timer_id"] = GLib.timeout_add(50, animate_step)
+            state["timer_id"] = GLib.timeout_add(66, animate_step)
 
     return LumnEdgeController(
         strips=strips,

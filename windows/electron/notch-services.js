@@ -330,6 +330,7 @@ class NotchServices {
   }
 
   async _probeGpu() {
+    if (process.platform === 'darwin') return this.gpuCache;
     if (Date.now() - this.gpuTs < 2000) return this.gpuCache;
     this.gpuTs = Date.now();
     const res = await execFileAsync('nvidia-smi', [
@@ -975,12 +976,18 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
         checkedAt: now,
       };
     };
-    return [
-      check('claude', 'Claude Code', [path.join(home, '.claude', '.credentials.json'), path.join(home, '.claude.json')], 'Local session found', 'Claude Code login detected'),
-      check('codex', 'Codex / ChatGPT', [path.join(home, '.codex', 'auth.json')], 'Local session found', 'Codex CLI login detected'),
-      check('gemini', 'Gemini CLI', [path.join(home, '.gemini', 'oauth_creds.json'), path.join(home, '.gemini', 'google_accounts.json')], 'Local session found', 'Gemini CLI credentials detected'),
-      check('cursor', 'Cursor', [path.join(home, '.cursor'), path.join(process.env.APPDATA || '', 'Cursor', 'User', 'globalStorage', 'state.vscdb')], 'Local installation found', 'Cursor local storage detected'),
-    ];
+      const cursorPaths = [path.join(home, '.cursor')];
+      if (process.platform === 'win32' && process.env.APPDATA) {
+        cursorPaths.push(path.join(process.env.APPDATA, 'Cursor', 'User', 'globalStorage', 'state.vscdb'));
+      } else if (process.platform === 'darwin') {
+        cursorPaths.push(path.join(home, 'Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'state.vscdb'));
+      }
+      return [
+        check('claude', 'Claude Code', [path.join(home, '.claude', '.credentials.json'), path.join(home, '.claude.json')], 'Local session found', 'Claude Code login detected'),
+        check('codex', 'Codex / ChatGPT', [path.join(home, '.codex', 'auth.json')], 'Local session found', 'Codex CLI login detected'),
+        check('gemini', 'Gemini CLI', [path.join(home, '.gemini', 'oauth_creds.json'), path.join(home, '.gemini', 'google_accounts.json')], 'Local session found', 'Gemini CLI credentials detected'),
+        check('cursor', 'Cursor', cursorPaths, 'Local installation found', 'Cursor local storage detected'),
+      ];
   }
 
   _detectTradingProvider(tr) {
@@ -1477,6 +1484,34 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
   getDiscordStatus() {
     const cfg = this.getDiscordConfig();
     return { configured: cfg.configured, clientId: cfg.clientId, discordRunning: false, connected: false, inCall: false, channelName: null, mute: false, deaf: false, speaking: false, members: [] };
+  }
+
+  getKaraokeStatus() {
+    return {
+      supported: false,
+      enabled: false,
+      engine: 'ai',
+      activeEngine: 'ai',
+      profile: 'cpu',
+      cpuInstalled: false,
+      gpuInstalled: false,
+      gpuAvailable: false,
+      vocalLevel: 0,
+      targetScope: 'active_player',
+      latencyMs: 0,
+      routedStreams: [],
+      targetSink: '',
+      aiInstalled: false,
+      aiProvider: null,
+      memoryMb: null,
+      peakMemoryMb: null,
+      installState: { status: 'idle', progressPct: 0, message: '' },
+      fallbackReason: null,
+      error:
+        process.platform === 'darwin'
+          ? 'Live system vocal removal requires Linux PipeWire (macOS requires a virtual audio loopback driver such as BlackHole).'
+          : 'Live system vocal removal requires Linux PipeWire (Windows WASAPI requires a virtual audio cable such as VB-Cable).',
+    };
   }
 
   async searchWeatherCities(query) {

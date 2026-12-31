@@ -126,7 +126,7 @@ const ConstellationGuides = React.memo<{ stars: StarPos[] }>(({ stars }) => (
   </g>
 ));
 
-export const ConstellationMode: React.FC<ConstellationModeProps> = ({
+export const ConstellationMode: React.FC<ConstellationModeProps> = React.memo(({
   lines,
   currentTimeMs,
   palette,
@@ -189,15 +189,15 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
             const tracing = reveal < 1 ? 1 : wordActivation(g - (i + 1));
             return (
               <g key={i}>
-                {tracing > 0.02 && (
+                {tracing > 0.2 && (
                   <line
                     x1={p.x}
                     y1={p.y}
                     x2={q.x}
                     y2={q.y}
                     stroke={accent}
-                    strokeWidth={7}
-                    strokeOpacity={0.24 * tracing}
+                    strokeWidth={4}
+                    strokeOpacity={0.18 * tracing}
                     pathLength={1}
                     strokeDasharray="1"
                     strokeDashoffset={1 - reveal}
@@ -245,6 +245,7 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
           const isPast = d >= 1;
           const scale = lerp(isPast ? 0.56 : 0.52, 1.06, a);
           const opacity = lerp(isPast ? 0.88 : 0.52, 1, a);
+          const isNearActive = a > 0.02 || (d >= -0.4 && d <= 1.2);
           return (
             <div
               key={`${phrase.windowIndex}-${i}`}
@@ -257,9 +258,9 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
                 fontWeight: 800,
                 opacity,
                 color: a > 0.5 ? '#FFFFFF' : isPast ? '#E2E8F0' : 'rgba(255,255,255,0.68)',
-                textShadow: `0 0 18px ${accent}88, 0 2px 12px rgba(0,0,0,0.8)`,
+                textShadow: a > 0.5 ? `0 0 12px ${accent}66` : '0 2px 12px rgba(0,0,0,0.72)',
                 whiteSpace: 'nowrap',
-                willChange: 'transform, opacity',
+                willChange: isNearActive ? 'transform, opacity' : 'auto',
               }}
             >
               {w.text}
@@ -269,4 +270,8 @@ export const ConstellationMode: React.FC<ConstellationModeProps> = ({
       </div>
     </div>
   );
-};
+}, (prev, next) =>
+  prev.lines === next.lines &&
+  prev.currentTimeMs === next.currentTimeMs &&
+  prev.palette === next.palette
+);

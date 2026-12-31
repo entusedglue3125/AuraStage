@@ -113,7 +113,7 @@ function getWordIcon(rawWord: string, color: string, sizePx: number): React.Reac
   return null;
 }
 
-export const VisualMode: React.FC<VisualModeProps> = ({
+export const VisualMode: React.FC<VisualModeProps> = React.memo(({
   lines,
   currentTimeMs,
   palette,
@@ -213,7 +213,7 @@ export const VisualMode: React.FC<VisualModeProps> = ({
             transformOrigin: 'center center',
             backgroundColor: accent,
             borderRadius: '6px',
-            boxShadow: `0 18px 40px -8px ${accent}88, 0 2px 16px rgba(0,0,0,0.45)`,
+            boxShadow: `0 10px 22px -6px ${accent}66, 0 2px 10px rgba(0,0,0,0.42)`,
             pointerEvents: 'none',
             zIndex: 0,
             willChange: 'transform',
@@ -225,8 +225,6 @@ export const VisualMode: React.FC<VisualModeProps> = ({
           const isCurrent = idx === cleanActiveIdx;
           const isFuture = idx > cleanActiveIdx;
           const dist = Math.abs(cleanActiveIdx - idx);
-          const role = isCurrent ? 'active' : isFuture ? 'future' : 'past';
-          const targets = computeWordTransitionTargets(role, wordProgress, dist);
 
           const tiltDeg = isCurrent ? activeTilt : idx % 2 === 0 ? -0.9 : 0.8;
           const slotScale = isCurrent
@@ -247,9 +245,8 @@ export const VisualMode: React.FC<VisualModeProps> = ({
                 zIndex: 10,
                 transform: `translate3d(0, ${isFuture ? 10 : 0}px, 0) rotate(${tiltDeg}deg) scale(${slotScale.toFixed(3)})`,
                 opacity: isCurrent ? 1 : isFuture ? 0.48 : dist === 1 ? 0.9 : 0.72,
-                filter: targets.blurPx > 0.3 ? `blur(${(targets.blurPx * 0.7).toFixed(1)}px)` : 'none',
                 transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out',
-                willChange: 'transform, opacity',
+                willChange: isCurrent ? 'transform, opacity' : 'auto',
               }}
             >
               <div
@@ -265,7 +262,7 @@ export const VisualMode: React.FC<VisualModeProps> = ({
                   style={{
                     fontSize: 'clamp(3.0rem, 6.8vw, 5.8rem)',
                     color: isCurrent ? activeInk : isFuture ? 'rgba(255,255,255,0.68)' : secondary,
-                    textShadow: isCurrent ? 'none' : '0 4px 20px rgba(0,0,0,0.6)',
+                    textShadow: isCurrent ? 'none' : '0 2px 12px rgba(0,0,0,0.58)',
                     transition: 'color 200ms ease-out',
                   }}
                 >
@@ -276,8 +273,7 @@ export const VisualMode: React.FC<VisualModeProps> = ({
                   <div
                     className="flex items-center justify-center"
                     style={{
-                      transform: `rotate(${isCurrent ? 6 : -5}deg)`,
-                      filter: `drop-shadow(0 4px 16px ${accent}66)`,
+                      transform: `rotate(${isCurrent ? 6 : -5}deg) translateZ(0)`,
                       transition: 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
                   >
@@ -291,4 +287,4 @@ export const VisualMode: React.FC<VisualModeProps> = ({
       </div>
     </div>
   );
-};
+});

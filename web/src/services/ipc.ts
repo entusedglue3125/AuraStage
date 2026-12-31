@@ -1,4 +1,16 @@
-import { AudioSpectrum, ColorPalette, DisplayInfo, LyricLine, AuraStageMotionSettings, PowerState, TrackState, UpdateState } from '../types/aurastage';
+import {
+  AudioSpectrum,
+  BrowserExtensionExportResult,
+  BrowserLinkStatus,
+  ColorPalette,
+  DisplayInfo,
+  LyricLine,
+  LyricsSource,
+  AuraStageMotionSettings,
+  PowerState,
+  TrackState,
+  UpdateState,
+} from '../types/aurastage';
 import { DEMO_LYRICS, DEMO_PALETTE, DEMO_TRACK, generateSyntheticSpectrum } from './demoData';
 import { parseAndInterpolateLRC } from './interpolator';
 import { shouldTickAnimation } from './overlayMode';
@@ -75,8 +87,15 @@ class AuraStageIPCService {
   private tickRafId: number | null = null;
   private pollTimerId: number | null = null;
   private lastTime = performance.now();
+  private lastEmitTime = 0;
+  private lastIslandTrackEmitTime = 0;
   private lastSpectrumTime = 0;
   private lastBeatFetchTime = 0;
+  private lastBeatFrameWallTs = 0;
+  private lastExternalBeatWallTs = 0;
+  private lastExternalBeatSender = '';
+  private readonly beatClientId = Math.random().toString(36).slice(2, 10);
+  private beatChannel: BroadcastChannel | null = null;
   private playbackClock = new PlaybackClock({
     trackKey: `${DEMO_TRACK.title}::${DEMO_TRACK.artist}`,
     positionMs: 0,
@@ -98,10 +117,14 @@ class AuraStageIPCService {
       : null;
   private readonly isPreviewView = this.viewParam === 'preview';
   private readonly isIslandView = this.viewParam === 'island';
+  private readonly isStageView = this.viewParam === 'stage' || this.viewParam === 'background';
+  private stageBgMode = 'aura';
+  private needsSpectrum = true;
 
   private readonly onVisibilityChange = () => this.syncLoopActivity();
 
   constructor() {
+    this.initBeatChannel();
     this.detectEnvironment();
     if (typeof window !== 'undefined') {
       (window as any).setPowerState = (next: Partial<PowerState>) => {
@@ -180,12 +203,56 @@ class AuraStageIPCService {
   private lastWordsyncCount = 0;
   private lastLyricsSig = '';
   private lastSettingsJson = '';
+  private currentLyricsSource: LyricsSource = 'none';
+  private currentCaptionLabel: string | null = null;
   private lyricsOverlayActive = true;
   private islandLyricsWanted = false;
   private smoothedBass = 0;
   private smoothedMid = 0;
   private smoothedTreble = 0;
   private smoothedEnergy = 0;
+
+  private initBeatChannel(): void {
+    if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+      return;
+    }
+    try {
+      this.beatChannel = new BroadcastChannel('aurastage_beat_v1');
+      this.beatChannel.onmessage = (event: MessageEvent) => {
+        const msg = event.data;
+        if (!msg || msg.type !== 'BEAT_FRAME' || !msg.beat || typeof msg.beat !== 'object') return;
+        if (msg.senderId === this.beatClientId) return;
+        const wallTs = typeof msg.ts === 'number' ? msg.ts : Date.now();
+        if (wallTs >= this.lastBeatFrameWallTs) {
+          this.liveBeatFrame = msg.beat;
+          this.lastBeatFrameWallTs = wallTs;
+        }
+        this.lastExternalBeatWallTs = Math.max(this.lastExternalBeatWallTs, wallTs);
+        if (typeof msg.senderId === 'string') {
+          this.lastExternalBeatSender = msg.senderId;
+        }
+      };
+    } catch {
+      this.beatChannel = null;
+    }
+  }
+
+  private isStaticStageView(): boolean {
+    return this.isStageView && this.stageBgMode !== 'aura';
+  }
+
+  public setStageBackgroundMode(mode: string): void {
+    const next = typeof mode === 'string' && mode.trim() ? mode.trim().toLowerCase() : 'aura';
+    if (this.stageBgMode === next) return;
+    this.stageBgMode = next;
+    this.syncLoopActivity();
+  }
+
+  public setNeedsSpectrum(needed: boolean): void {
+    const next = Boolean(needed);
+    if (this.needsSpectrum === next) return;
+    this.needsSpectrum = next;
+  }
 
   public setLyricsOverlayActive(active: boolean): void {
     this.lyricsOverlayActive = active;
@@ -197,6 +264,7 @@ class AuraStageIPCService {
     if (this.islandLyricsWanted === next) return;
     this.islandLyricsWanted = next;
     if (next && this.isIslandView) {
+      this.lastIslandTrackEmitTime = 0;
       void this.pollLocalHttpBridge();
     }
   }
@@ -240,9 +308,24 @@ class AuraStageIPCService {
         if (
           data.track &&
           !isIdlePlaceholder &&
-          (data.track.source === 'spotify_mpris' || data.track.artwork_url || data.track.title)
+          (data.track.source === 'spotify_mpris' ||
+            Boolean(data.track.source && data.track.source.startsWith('browser:')) ||
+            data.track.artwork_url ||
+            data.track.title)
         ) {
           this.isSimulation = false;
+
+          if (
+            data.lyrics_source === 'lrclib' ||
+            data.lyrics_source === 'youtube_captions' ||
+            data.lyrics_source === 'ytmusic_lyrics' ||
+            data.lyrics_source === 'none'
+          ) {
+            this.currentLyricsSource = data.lyrics_source;
+          }
+          if (data.caption_label === null || typeof data.caption_label === 'string') {
+            this.currentCaptionLabel = data.caption_label;
+          }
 
           const remotePlaying = Boolean(data.track.playing);
           // Server already interpolates captured_at right before responding; do NOT add RTT
@@ -409,8 +492,10 @@ class AuraStageIPCService {
   private syncLoopActivity(): void {
     const documentHidden = typeof document !== 'undefined' && document.hidden;
     const lyricsMuted = this.viewParam === 'lyrics' && !this.lyricsOverlayActive;
+    const staticStage = this.isStaticStageView();
     const active =
       !lyricsMuted &&
+      !staticStage &&
       shouldTickAnimation({
         playing: this.currentTrack.playing,
         screenLocked: this.currentPowerState.screenLocked,
@@ -428,9 +513,11 @@ class AuraStageIPCService {
       this.smoothedMid = 0;
       this.smoothedTreble = 0;
       this.smoothedEnergy = 0;
-      this.spectrumListeners.forEach(cb =>
-        cb({ bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: new Array(16).fill(0.0) })
-      );
+      if (!staticStage) {
+        this.spectrumListeners.forEach(cb =>
+          cb({ bass: 0, mid: 0, treble: 0, beat: false, energy: 0, bands: new Array(16).fill(0.0) })
+        );
+      }
       return;
     }
 
@@ -441,9 +528,16 @@ class AuraStageIPCService {
       return;
     }
 
-    this.lastTime = performance.now();
-    this.lastSpectrumTime = 0;
+    const MIN_FRAME_INTERVAL_MS = 15.5;
+    const ISLAND_COLLAPSED_TRACK_INTERVAL_MS = 220;
+    const BEAT_FETCH_INTERVAL_MS = 100;
+    const BEAT_FRESHNESS_MS = 90;
     const islandSpectrumIntervalMs = 80;
+
+    this.lastTime = performance.now();
+    this.lastEmitTime = this.lastTime - MIN_FRAME_INTERVAL_MS;
+    this.lastIslandTrackEmitTime = 0;
+    this.lastSpectrumTime = 0;
 
     const smoothChannel = (cur: number, target: number, dtMs: number): number => {
       const tau = target > cur ? 45 : 120;
@@ -452,13 +546,20 @@ class AuraStageIPCService {
     };
 
     const tick = (now: number) => {
+      const elapsedSinceEmit = Math.max(0, now - this.lastEmitTime);
+      if (elapsedSinceEmit < MIN_FRAME_INTERVAL_MS) {
+        this.tickRafId = window.requestAnimationFrame(tick);
+        return;
+      }
       const deltaMs = Math.max(0, now - this.lastTime);
+      this.lastEmitTime = now;
       this.lastTime = now;
 
       const hidden = typeof document !== 'undefined' && document.hidden;
       const muted = this.viewParam === 'lyrics' && !this.lyricsOverlayActive;
       if (
         muted ||
+        this.isStaticStageView() ||
         !shouldTickAnimation({
           playing: this.currentTrack.playing,
           screenLocked: this.currentPowerState.screenLocked,
@@ -473,17 +574,49 @@ class AuraStageIPCService {
 
       const nextPosMs = this.playbackClock.tick(deltaMs);
       this.currentTrack.position = nextPosMs / 1000;
-      const snapshot = { ...this.currentTrack };
-      this.trackListeners.forEach(cb => cb(snapshot));
+      const isCollapsedIsland = this.isIslandView && !this.islandLyricsWanted;
+      if (!isCollapsedIsland || now - this.lastIslandTrackEmitTime >= ISLAND_COLLAPSED_TRACK_INTERVAL_MS) {
+        this.lastIslandTrackEmitTime = now;
+        const snapshot = { ...this.currentTrack };
+        this.trackListeners.forEach(cb => cb(snapshot));
+      }
 
-      if (!this.isIslandView && !this.isSimulation && !this.beatFetchInFlight && now - this.lastBeatFetchTime >= 66) {
+      const nowWall = Date.now();
+      const externalAgeMs = nowWall - this.lastExternalBeatWallTs;
+      const yieldToLeader =
+        Boolean(this.lastExternalBeatSender) &&
+        this.beatClientId > this.lastExternalBeatSender &&
+        externalAgeMs < BEAT_FRESHNESS_MS + 55;
+      const hasFreshExternalBeat = externalAgeMs < BEAT_FRESHNESS_MS || yieldToLeader;
+
+      if (
+        this.needsSpectrum &&
+        !this.isIslandView &&
+        !this.isStaticStageView() &&
+        !this.isSimulation &&
+        !this.beatFetchInFlight &&
+        !hasFreshExternalBeat &&
+        now - this.lastBeatFetchTime >= BEAT_FETCH_INTERVAL_MS
+      ) {
         this.lastBeatFetchTime = now;
         this.beatFetchInFlight = true;
         fetch(`${getBridgeOrigin()}/api/beat`, { method: 'GET', signal: AbortSignal.timeout(400) })
           .then(r => (r.ok ? r.json() : null))
           .then(res => {
             if (res && res.beat && typeof res.beat === 'object') {
+              const ts = Date.now();
               this.liveBeatFrame = res.beat;
+              this.lastBeatFrameWallTs = ts;
+              if (this.beatChannel) {
+                try {
+                  this.beatChannel.postMessage({
+                    type: 'BEAT_FRAME',
+                    beat: res.beat,
+                    ts,
+                    senderId: this.beatClientId,
+                  });
+                } catch {}
+              }
             }
           })
           .catch(() => {})
@@ -492,7 +625,7 @@ class AuraStageIPCService {
           });
       }
 
-      if (!this.isIslandView || now - this.lastSpectrumTime >= islandSpectrumIntervalMs) {
+      if (this.needsSpectrum && (!this.isIslandView || now - this.lastSpectrumTime >= islandSpectrumIntervalMs)) {
         this.lastSpectrumTime = now;
         const spectrum = generateSyntheticSpectrum(this.currentTrack.position);
         const lb = this.liveBeatFrame;
@@ -592,6 +725,10 @@ class AuraStageIPCService {
     trackArtist: string;
     lyricsSyncMode: 'word_sync' | 'line_sync' | 'plain' | 'none';
     audioCaptureActive: boolean;
+    lyricsSource?: LyricsSource;
+    captionLabel?: string | null;
+    browserConnected?: boolean;
+    browserName?: string;
   }> {
     try {
       const res = await fetch(`${getBridgeOrigin()}/api/diagnostics`, {
@@ -612,6 +749,127 @@ class AuraStageIPCService {
       lyricsSyncMode: 'none',
       audioCaptureActive: false,
     };
+  }
+
+  public getLyricsSource(): LyricsSource {
+    return this.currentLyricsSource;
+  }
+
+  public getCaptionLabel(): string | null {
+    return this.currentCaptionLabel;
+  }
+
+  public getExtensionZipUrl(browser: 'chromium' | 'firefox'): string {
+    return `${getBridgeOrigin()}/api/browser/extension.zip?browser=${encodeURIComponent(browser)}`;
+  }
+
+  public async getBrowserStatus(): Promise<BrowserLinkStatus | null> {
+    try {
+      const tokenHeaders =
+        typeof window !== 'undefined' && window.__AURASTAGE_TOKEN
+          ? { 'X-Aura-Token': window.__AURASTAGE_TOKEN }
+          : undefined;
+      const res = await fetch(`${getBridgeOrigin()}/api/browser/status`, {
+        method: 'GET',
+        headers: tokenHeaders,
+        signal: AbortSignal.timeout(2000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const payload = data?.browser && typeof data.browser === 'object'
+          ? data.browser
+          : (typeof data?.connected === 'boolean' ? data : null);
+        if (payload) {
+          return payload as BrowserLinkStatus;
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  public async downloadBrowserExtension(opts: {
+    targetBrowser: 'chromium' | 'firefox';
+    openFolder?: boolean;
+  }): Promise<BrowserExtensionExportResult | null> {
+    try {
+      const res = await fetch(`${getBridgeOrigin()}/api/browser/download-extension`, {
+        method: 'POST',
+        headers: getBridgeHeaders(),
+        body: JSON.stringify(opts),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const payload = data?.result && typeof data.result === 'object'
+          ? data.result
+          : (typeof data?.dir === 'string' && typeof data?.zipPath === 'string' ? data : null);
+        if (payload) {
+          return payload as BrowserExtensionExportResult;
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  public async openBrowserExtensionFolder(): Promise<{ opened: boolean; dir?: string }> {
+    try {
+      const res = await fetch(`${getBridgeOrigin()}/api/browser/open-folder`, {
+        method: 'POST',
+        headers: getBridgeHeaders(),
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return {
+          opened: Boolean(data?.opened ?? data?.ok),
+          ...(typeof data?.dir === 'string' ? { dir: data.dir } : {}),
+        };
+      }
+    } catch {}
+    return { opened: false };
+  }
+
+  public async regenerateBrowserToken(): Promise<BrowserLinkStatus | null> {
+    try {
+      const res = await fetch(`${getBridgeOrigin()}/api/browser/regenerate-token`, {
+        method: 'POST',
+        headers: getBridgeHeaders(),
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const payload = data?.browser && typeof data.browser === 'object'
+          ? data.browser
+          : (typeof data?.connected === 'boolean' ? data : null);
+        if (payload) {
+          return payload as BrowserLinkStatus;
+        }
+      }
+    } catch {}
+    return null;
+  }
+
+  public async disconnectBrowser(): Promise<BrowserLinkStatus | null> {
+    try {
+      const res = await fetch(`${getBridgeOrigin()}/api/browser/disconnect`, {
+        method: 'POST',
+        headers: getBridgeHeaders(),
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const payload = data?.browser && typeof data.browser === 'object'
+          ? data.browser
+          : (typeof data?.connected === 'boolean' ? data : null);
+        if (payload) {
+          return payload as BrowserLinkStatus;
+        }
+      }
+    } catch {}
+    return null;
   }
 
   public onTrackChange(cb: TrackCallback): () => void {
@@ -1012,6 +1270,10 @@ class AuraStageIPCService {
     if (this.volumeTimerId !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.volumeTimerId);
       this.volumeTimerId = null;
+    }
+    if (this.beatChannel) {
+      this.beatChannel.close();
+      this.beatChannel = null;
     }
     this.trackListeners.clear();
     this.lyricsListeners.clear();

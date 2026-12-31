@@ -3,7 +3,7 @@
  * dynamic center-anchored horizontal reflow with 1D directional motion blur,
  * and right-to-left inverted highlight box sweeps.
  */
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   AudioSpectrum,
   AuraStageMotionSettings,
@@ -58,7 +58,7 @@ interface ExitingSnapshot {
 
 const FONT_SIZE_CSS = 'clamp(2.25rem, 5.2vw, 4.35rem)';
 
-export const GlyphsMode: React.FC<GlyphsModeProps> = ({
+export const GlyphsMode: React.FC<GlyphsModeProps> = React.memo(({
   lines,
   currentTimeMs,
   trackTitle = '',
@@ -66,7 +66,6 @@ export const GlyphsMode: React.FC<GlyphsModeProps> = ({
   palette,
   spectrum,
 }) => {
-  const uid = useId().replace(/:/g, '');
   const hostRef = useRef<HTMLDivElement | null>(null);
   const measureRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const [containerWidth, setContainerWidth] = useState<number>(960);
@@ -300,7 +299,7 @@ export const GlyphsMode: React.FC<GlyphsModeProps> = ({
           style={{
             color: tint,
             fontSize: 'clamp(2.2rem, 5vw, 3.6rem)',
-            filter: `drop-shadow(0 0 22px ${glowHex}88)`,
+            textShadow: `0 0 14px ${glowHex}80`,
           }}
         >
           <GlyphIcon id="music" />
@@ -309,77 +308,58 @@ export const GlyphsMode: React.FC<GlyphsModeProps> = ({
     );
   }
 
-  // Determine peak directional X blur values for the two shared 1D SVG filters
-  let maxGlideBlur = 0;
-  let maxEnterBlur = 0;
-  for (const rm of rowMotions) {
-    if (rm.rowGlideBlurX > maxGlideBlur) maxGlideBlur = rm.rowGlideBlurX;
-    if (rm.newestIdx >= 0) {
-      const f = rm.frames[rm.newestIdx];
-      if (f && f.blurXPx > maxEnterBlur) maxEnterBlur = f.blurXPx;
-    }
-  }
-  const qGlideBlur = Math.round(maxGlideBlur * 2) / 2;
-  const qEnterBlur = Math.round(maxEnterBlur * 2) / 2;
-  const glideFilterId = `glyph-glide-${uid}`;
-  const enterFilterId = `glyph-enter-${uid}`;
-
   const bassPulse = reduceMotion ? 0 : (spectrum.bass || 0);
   const textGlowShadow = lightBg
-    ? `0 2px 14px ${glowHex}33`
-    : `0 0 18px ${glowHex}88, 0 0 42px ${glowHex}3D, 0 2px 14px rgba(0, 0, 0, 0.72)`;
-  const iconGlowFilter = lightBg
-    ? `drop-shadow(0 2px 8px ${glowHex}44)`
-    : `drop-shadow(0 0 10px ${glowHex}99) drop-shadow(0 0 24px ${glowHex}44)`;
+    ? `0 2px 10px ${glowHex}33`
+    : `0 0 14px ${glowHex}80`;
 
   const renderTokenBody = (
     word: LyricWord,
     iconId: GlyphIconId | null,
     highlightWipe: number,
     isGhost = false,
-  ) => (
-    <span className="inline-flex items-center whitespace-nowrap" style={{ gap: '0.18em' }}>
-      {iconId && (
-        <GlyphIcon
-          id={iconId}
-          style={{
-            color: tint,
-            filter: isGhost ? undefined : iconGlowFilter,
-            transform: 'translateY(-0.02em)',
-          }}
-        />
-      )}
-      <span
-        className="relative inline-block"
-        style={{
-          padding: '0.03em 0.14em',
-          color: tint,
-          textShadow: isGhost ? 'none' : textGlowShadow,
-        }}
-      >
-        <span>{word.text}</span>
-        {!isGhost && highlightWipe > 0.015 && (
-          <span
-            aria-hidden="true"
-            className="absolute inset-0 flex items-center justify-center whitespace-nowrap"
+  ) => {
+    const isHighlighted = !isGhost && highlightWipe > 0.015;
+    const isInverted = isHighlighted && highlightWipe > 0.45;
+    return (
+      <span className="inline-flex items-center whitespace-nowrap" style={{ gap: '0.18em' }}>
+        {iconId && (
+          <GlyphIcon
+            id={iconId}
             style={{
-              backgroundColor: tint,
-              color: invertedInk,
-              borderRadius: '0.06em',
-              textShadow: 'none',
-              boxShadow: lightBg
-                ? `0 6px 20px ${glowHex}44`
-                : `0 0 24px ${glowHex}88, 0 0 48px ${glowHex}33`,
-              clipPath: `inset(0 0 0 ${((1 - highlightWipe) * 100).toFixed(2)}%)`,
-              WebkitClipPath: `inset(0 0 0 ${((1 - highlightWipe) * 100).toFixed(2)}%)`,
+              color: tint,
+              transform: 'translateY(-0.02em)',
             }}
-          >
-            {word.text}
-          </span>
+          />
         )}
+        <span
+          className="relative inline-block"
+          style={{
+            padding: '0.03em 0.14em',
+            color: isInverted ? invertedInk : tint,
+            textShadow: isGhost || isInverted ? 'none' : textGlowShadow,
+          }}
+        >
+          {isHighlighted && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                backgroundColor: tint,
+                borderRadius: '0.06em',
+                boxShadow: lightBg
+                  ? `0 4px 12px ${glowHex}44`
+                  : `0 0 14px ${glowHex}66`,
+                transform: `scaleX(${Math.min(1, Math.max(0, highlightWipe)).toFixed(4)}) translateZ(0)`,
+                transformOrigin: 'right center',
+              }}
+            />
+          )}
+          <span className="relative z-10">{word.text}</span>
+        </span>
       </span>
-    </span>
-  );
+    );
+  };
 
   // Brief crossfade hold so incoming line's word 0 never collides with the fading outgoing line
   const firstWordElapsed = effectiveTimeMs - (phraseData.words[0]?.start_ms ?? 0);
@@ -393,29 +373,6 @@ export const GlyphsMode: React.FC<GlyphsModeProps> = ({
       className="relative flex items-center justify-center w-full h-full px-6 select-none pointer-events-none overflow-hidden"
       style={{ zIndex: 10 }}
     >
-      {/* 1D Horizontal Directional Motion Blur SVG Filters (0 vertical blur, inactive at rest) */}
-      {!reduceMotion && (qGlideBlur > 0.35 || qEnterBlur > 0.35) && (
-        <svg
-          width="0"
-          height="0"
-          aria-hidden="true"
-          style={{ position: 'absolute', pointerEvents: 'none' }}
-        >
-          <defs>
-            {qGlideBlur > 0.35 && (
-              <filter id={glideFilterId} x="-25%" y="-10%" width="150%" height="120%">
-                <feGaussianBlur in="SourceGraphic" stdDeviation={`${qGlideBlur} 0`} />
-              </filter>
-            )}
-            {qEnterBlur > 0.35 && (
-              <filter id={enterFilterId} x="-30%" y="-10%" width="160%" height="120%">
-                <feGaussianBlur in="SourceGraphic" stdDeviation={`${qEnterBlur} 0`} />
-              </filter>
-            )}
-          </defs>
-        </svg>
-      )}
-
       {/* Subtle audio-reactive radial phosphor bloom behind active lyric */}
       {!lightBg && (
         <div
@@ -535,18 +492,14 @@ export const GlyphsMode: React.FC<GlyphsModeProps> = ({
 
                 const globalIdx = row.startIndex + j;
                 const iconId = phraseData.icons[globalIdx];
-                const isNewest = j === motion.newestIdx;
-                const useEnterFilter = !reduceMotion && isNewest && qEnterBlur > 0.35 && frame.blurXPx > 0.35;
-                const useGlideFilter = !reduceMotion && !isNewest && qGlideBlur > 0.35 && frame.blurXPx > 0.35;
-                const activeFilter = useEnterFilter
-                  ? `url(#${enterFilterId})`
-                  : useGlideFilter
-                    ? `url(#${glideFilterId})`
-                    : undefined;
+                const isMoving =
+                  frame.opacity < 0.99 ||
+                  frame.blurXPx > 0.2 ||
+                  (frame.highlightWipe > 0.01 && frame.highlightWipe < 0.99);
 
                 return (
                   <React.Fragment key={`${phraseData.key}-w-${globalIdx}`}>
-                    {/* Trailing horizontal motion-smear echo during fast leftward glide */}
+                    {/* Trailing horizontal motion-smear echo during fast leftward glide (GPU transform/opacity only) */}
                     {!reduceMotion && frame.ghostOpacity > 0.03 && (
                       <div
                         aria-hidden="true"
@@ -554,8 +507,7 @@ export const GlyphsMode: React.FC<GlyphsModeProps> = ({
                         style={{
                           transform: `translate3d(${(frame.xPx + frame.ghostOffsetX).toFixed(2)}px, calc(-50% + ${frame.yPx.toFixed(2)}px), 0) scale(${(frame.scaleX * 1.02).toFixed(4)}, ${frame.scaleY.toFixed(4)})`,
                           transformOrigin: 'left center',
-                          opacity: frame.ghostOpacity * frame.opacity,
-                          filter: activeFilter,
+                          opacity: frame.ghostOpacity * frame.opacity * 0.65,
                           pointerEvents: 'none',
                         }}
                       >
@@ -570,8 +522,7 @@ export const GlyphsMode: React.FC<GlyphsModeProps> = ({
                         transform: `translate3d(${frame.xPx.toFixed(2)}px, calc(-50% + ${frame.yPx.toFixed(2)}px), 0) rotate(${frame.rotateDeg.toFixed(2)}deg) scale(${frame.scaleX.toFixed(4)}, ${frame.scaleY.toFixed(4)})`,
                         transformOrigin: 'left center',
                         opacity: frame.opacity,
-                        filter: activeFilter,
-                        willChange: 'transform, opacity',
+                        willChange: isMoving ? 'transform, opacity' : 'auto',
                       }}
                     >
                       {renderTokenBody(word, iconId, frame.highlightWipe, false)}
@@ -585,4 +536,4 @@ export const GlyphsMode: React.FC<GlyphsModeProps> = ({
       </div>
     </div>
   );
-};
+});

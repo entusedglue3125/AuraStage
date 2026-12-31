@@ -196,6 +196,8 @@ export function useMorphingPillRef(
   const stateRef = useRef<RectSpringState | null>(null);
   const targetRef = useRef<RectBounds | null>(targetRect);
   const optsRef = useRef({ tiltDeg, zPx, liveScale, scaleMultiplier, config });
+  const prevGeomRef = useRef<{ opacity: string; width: string; height: string } | null>(null);
+  const prevTransformRef = useRef<string>('');
   const rafRef = useRef<number | null>(null);
   const lastTsRef = useRef<number>(0);
 
@@ -213,25 +215,48 @@ export function useMorphingPillRef(
     const sy = (cur.height / th) * effectiveScale;
     const dx = cur.x + (cur.width - tw) * 0.5;
     const dy = cur.y + (cur.height - th) * 0.5;
-    el.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, ${z}px) rotate(${tilt}deg) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
+    const nextTransform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, ${z}px) rotate(${tilt}deg) scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
+    if (nextTransform !== prevTransformRef.current) {
+      prevTransformRef.current = nextTransform;
+      el.style.transform = nextTransform;
+    }
   };
 
-  // Sync target box dimensions and live audio-reactive scale before paint
+  // Sync target box dimensions only when pill geometry actually changes
   useLayoutEffect(() => {
     const el = elRef.current;
     if (!el) return;
     if (!targetRect) {
-      el.style.opacity = '0';
+      if (prevGeomRef.current?.opacity !== '0') {
+        el.style.opacity = '0';
+        prevGeomRef.current = { opacity: '0', width: prevGeomRef.current?.width ?? '', height: prevGeomRef.current?.height ?? '' };
+      }
       return;
     }
-    el.style.opacity = '1';
-    el.style.width = `${targetRect.width.toFixed(1)}px`;
-    el.style.height = `${targetRect.height.toFixed(1)}px`;
+    const nextW = `${targetRect.width.toFixed(1)}px`;
+    const nextH = `${targetRect.height.toFixed(1)}px`;
+    const prev = prevGeomRef.current;
+    if (!prev || prev.opacity !== '1') {
+      el.style.opacity = '1';
+    }
+    if (!prev || prev.width !== nextW) {
+      el.style.width = nextW;
+    }
+    if (!prev || prev.height !== nextH) {
+      el.style.height = nextH;
+    }
+    prevGeomRef.current = { opacity: '1', width: nextW, height: nextH };
     if (!stateRef.current) {
       stateRef.current = createRectSpringState(targetRect);
     }
     applyGpuTransform(stateRef.current, targetRect);
-  });
+  }, [elRef, targetRect?.x, targetRect?.y, targetRect?.width, targetRect?.height]);
+
+  // Apply live audio-reactive scale/tilt via transform only when spring loop is idle
+  useLayoutEffect(() => {
+    if (!targetRect || !stateRef.current || rafRef.current !== null) return;
+    applyGpuTransform(stateRef.current, targetRect);
+  }, [elRef, targetRect?.x, targetRect?.y, targetRect?.width, targetRect?.height, tiltDeg, zPx, liveScale, scaleMultiplier]);
 
   useEffect(() => {
     if (!targetRect) {
@@ -340,8 +365,10 @@ export function useCameraSpringRef(
         y: createSpringState(targetY),
       };
     }
-    applyTransform(stateRef.current.x.value, stateRef.current.y.value, safeScale);
-  });
+    if (rafRef.current === null) {
+      applyTransform(stateRef.current.x.value, stateRef.current.y.value, safeScale);
+    }
+  }, [elRef, targetX, targetY, safeScale]);
 
   useEffect(() => {
     if (!stateRef.current) {

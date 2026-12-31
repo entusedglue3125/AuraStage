@@ -46,6 +46,11 @@ if [ -f "${REPO_ROOT}/VERSION" ]; then
 fi
 rm -rf "${PKG_DIR}/share/aurastage/web/dist"
 cp -r "${REPO_ROOT}/web/dist" "${PKG_DIR}/share/aurastage/web/dist"
+if [ -d "${REPO_ROOT}/browser-extension" ]; then
+    rm -rf "${PKG_DIR}/share/aurastage/browser-extension"
+    cp -r "${REPO_ROOT}/browser-extension" "${PKG_DIR}/share/aurastage/browser-extension"
+    find "${PKG_DIR}/share/aurastage/browser-extension" -type f -name '*.test.*' -delete
+fi
 if [ -d "${REPO_ROOT}/ui/assets" ]; then
     cp -r "${REPO_ROOT}/ui/assets/"* "${PKG_DIR}/share/aurastage/assets/"
 fi
@@ -245,6 +250,11 @@ if [ -f "${ROOT}/share/aurastage/VERSION" ]; then
 fi
 rm -rf "${DATA_DIR}/web/dist"
 cp -r "${ROOT}/share/aurastage/web/dist" "${DATA_DIR}/web/"
+if [ -d "${ROOT}/share/aurastage/browser-extension" ]; then
+    rm -rf "${DATA_DIR}/browser-extension"
+    cp -r "${ROOT}/share/aurastage/browser-extension" "${DATA_DIR}/browser-extension"
+    find "${DATA_DIR}/browser-extension" -type f -name '*.test.*' -delete
+fi
 cp -rf "${ROOT}/share/aurastage/assets/"* "${DATA_DIR}/"
 cp -rf "${ROOT}/share/icons/hicolor/"* "${ICON_ROOT}/"
 

@@ -1,4 +1,4 @@
-name: Release Verse (Linux + Windows)
+name: Release Verse (Linux + Windows + macOS)
 
 on:
   push:
@@ -125,8 +125,13 @@ jobs:
             windows/dist/AuraStage-Setup-x64.exe
             windows/dist/AuraStage-Portable-x64.zip
 
+  build-macos-release:
+    uses: ./.github/workflows/release-mac.yml
+    with:
+      tag: ${{ github.event.inputs.tag || '' }}
+
   publish-release:
-    needs: [build-linux-release, build-windows-release]
+    needs: [build-linux-release, build-windows-release, build-macos-release]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -145,6 +150,15 @@ jobs:
           cp release-assets/release-windows/AuraStage-Setup-x64.exe dist-release/
           cp release-assets/release-windows/AuraStage-Portable-x64.zip dist-release/
 
+          MAC_DMG="$(find release-assets/release-mac-arm64 -maxdepth 2 -name '*.dmg' -type f | head -n 1)"
+          if [[ -z "${MAC_DMG}" || ! -f "${MAC_DMG}" ]]; then
+            echo "Error: macOS DMG artifact not found in release-assets/release-mac-arm64" >&2
+            exit 1
+          fi
+          MAC_NAME="$(basename "${MAC_DMG}")"
+          cp "${MAC_DMG}" "dist-release/${MAC_NAME}"
+          echo "MAC_DMG_NAME=${MAC_NAME}" >> "${GITHUB_ENV}"
+
           TAG="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
             TAG="${INPUT_TAG}"
@@ -155,13 +169,14 @@ jobs:
           VER="${TAG#v}"
           echo "RELEASE_TAG=${TAG}" >> "${GITHUB_ENV}"
 
-          (cd dist-release && sha256sum Verse-Linux-x86_64.tar.xz AuraStage-Setup-x64.exe AuraStage-Portable-x64.zip > SHA256SUMS.txt)
+          (cd dist-release && sha256sum Verse-Linux-x86_64.tar.xz AuraStage-Setup-x64.exe AuraStage-Portable-x64.zip "${MAC_NAME}" > SHA256SUMS.txt)
 
-          python3 - <<PYEOF
+          MAC_DMG_NAME="${MAC_NAME}" python3 - <<PYEOF
           import hashlib, json, os, time
           repo = os.environ["GITHUB_REPOSITORY"]
           tag = "${TAG}"
           ver = "${VER}"
+          mac_name = os.environ["MAC_DMG_NAME"]
           base = f"https://github.com/{repo}/releases/download/{tag}"
 
           def meta(fname):
@@ -178,6 +193,7 @@ jobs:
                   "linux_tarball": meta("Verse-Linux-x86_64.tar.xz"),
                   "windows_setup": meta("AuraStage-Setup-x64.exe"),
                   "windows_portable_zip": meta("AuraStage-Portable-x64.zip"),
+                  "macos_dmg": meta(mac_name),
               },
           }
           with open("dist-release/latest.json", "w", encoding="utf-8") as f:
@@ -189,9 +205,11 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             dist-release/Verse-Linux-x86_64.tar.xz
             dist-release/AuraStage-Setup-x64.exe
             dist-release/AuraStage-Portable-x64.zip
+            dist-release/${{ env.MAC_DMG_NAME }}
             dist-release/SHA256SUMS.txt
             dist-release/latest.json

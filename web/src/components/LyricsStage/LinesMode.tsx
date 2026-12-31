@@ -32,9 +32,9 @@ const LyricLineRow = React.memo<LyricLineRowProps>(
     paletteAccent,
     onSeek,
   }) => {
-    const blurPx = isActive || distFromActive > 3 ? 0 : Math.min(4, distFromActive * 1.4);
     const opacity = isActive ? 1.0 : Math.max(0.16, 0.56 - distFromActive * 0.16);
-    const scale = isActive ? 1.05 : 0.82;
+    const scale = isActive ? 1.05 : Math.max(0.76, 0.84 - Math.min(distFromActive, 3) * 0.025);
+    const nearActive = isActive || distFromActive <= 2;
 
     return (
       <div
@@ -43,9 +43,8 @@ const LyricLineRow = React.memo<LyricLineRowProps>(
         className="aura-line cursor-pointer py-2 px-4 rounded-xl hover:bg-white/5"
         style={{
           opacity,
-          filter: blurPx > 0 ? `blur(${blurPx.toFixed(1)}px)` : 'none',
           transform: `scale(${scale}) translateZ(0)`,
-          willChange: 'transform, opacity',
+          willChange: nearActive ? 'transform, opacity' : 'auto',
           transition:
             'opacity 340ms cubic-bezier(0.22,1,0.36,1), transform 340ms cubic-bezier(0.22,1,0.36,1)',
         }}
@@ -55,9 +54,7 @@ const LyricLineRow = React.memo<LyricLineRowProps>(
           style={{
             fontSize: 'clamp(2.3rem, 4.8vw, 4.5rem)',
             color: isActive ? paletteText : 'rgba(255,255,255,0.65)',
-            textShadow: isActive
-              ? `0 0 40px ${paletteAccent}66, 0 0 80px ${paletteAccent}22`
-              : 'none',
+            textShadow: isActive ? `0 0 16px ${paletteAccent}66` : 'none',
             transition: 'color 260ms ease',
           }}
         >
@@ -80,7 +77,7 @@ const LyricLineRow = React.memo<LyricLineRowProps>(
                   transition: 'color 150ms ease, transform 200ms cubic-bezier(0.22,1,0.36,1)',
                   transform: isWordActive ? 'scale(1.07) translateY(-1px) translateZ(0)' : 'scale(1) translateY(0) translateZ(0)',
                   transformOrigin: 'center center',
-                  textShadow: isWordActive ? `0 0 22px ${paletteAccent}bb` : 'none',
+                  textShadow: isWordActive ? `0 0 12px ${paletteAccent}99` : 'none',
                 }}
               >
                 {w.text}
@@ -93,7 +90,7 @@ const LyricLineRow = React.memo<LyricLineRowProps>(
   },
 );
 
-export const LinesMode: React.FC<LinesModeProps> = ({
+export const LinesMode: React.FC<LinesModeProps> = React.memo(({
   lines,
   currentTimeMs,
   palette,
@@ -205,4 +202,9 @@ export const LinesMode: React.FC<LinesModeProps> = ({
       </div>
     </div>
   );
-};
+}, (prev, next) =>
+  prev.lines === next.lines &&
+  prev.currentTimeMs === next.currentTimeMs &&
+  prev.palette === next.palette &&
+  prev.onSeek === next.onSeek
+);

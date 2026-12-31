@@ -97,6 +97,14 @@ fn default_pinned_styles() -> Vec<String> {
     ]
 }
 
+fn default_youtube_sync_mode() -> String {
+    "auto".to_string()
+}
+
+fn default_youtube_caption_lang() -> String {
+    "auto".to_string()
+}
+
 /// Full settings schema.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -145,6 +153,10 @@ pub struct AuraStageSettings {
     pub sync_offset_ms: i32,
     #[serde(default)]
     pub sync_offset_track_key: String,
+    #[serde(default = "default_youtube_sync_mode")]
+    pub youtube_sync_mode: String,
+    #[serde(default = "default_youtube_caption_lang")]
+    pub youtube_caption_lang: String,
     pub desktop_mode: DesktopMode,
     pub desktop_widget_visible: bool,
     pub face_unlock_enabled: bool,
@@ -187,6 +199,8 @@ impl Default for AuraStageSettings {
             pinned_styles: default_pinned_styles(),
             sync_offset_ms: 0,
             sync_offset_track_key: String::new(),
+            youtube_sync_mode: default_youtube_sync_mode(),
+            youtube_caption_lang: default_youtube_caption_lang(),
             desktop_mode: DesktopMode::Turntable,
             desktop_widget_visible: false,
             face_unlock_enabled: false,
@@ -205,12 +219,22 @@ impl AuraStageSettings {
     /// Path to the settings file.
     #[must_use]
     pub fn path() -> PathBuf {
-        dirs::config_dir()
+        #[cfg(target_os = "windows")]
+        let base = dirs::config_dir()
             .or_else(|| std::env::var("APPDATA").ok().map(PathBuf::from))
+            .unwrap_or_else(std::env::temp_dir);
+
+        #[cfg(target_os = "linux")]
+        let base = dirs::config_dir()
             .or_else(|| std::env::var("XDG_CONFIG_HOME").ok().map(PathBuf::from))
-            .unwrap_or_else(std::env::temp_dir)
-            .join("aurastage")
-            .join("settings.json")
+            .unwrap_or_else(std::env::temp_dir);
+
+        #[cfg(target_os = "macos")]
+        let base = dirs::config_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join("Library").join("Application Support")))
+            .unwrap_or_else(std::env::temp_dir);
+
+        base.join("aurastage").join("settings.json")
     }
 
     /// Load settings from disk, returning defaults if the file is absent or corrupt.
@@ -278,6 +302,24 @@ mod tests {
         assert_eq!(parsed.now_playing_widget, "top_island");
         assert_eq!(parsed.pinned_styles, default_pinned_styles());
         assert_eq!(parsed.sync_offset_ms, 0);
+    }
+
+    #[test]
+    fn test_youtube_settings_migration_and_roundtrip() {
+        let legacy = r#"{"island_shape":"classic","lyrics_enabled":true}"#;
+        let parsed: AuraStageSettings = serde_json::from_str(legacy).expect("migrate legacy json");
+        assert_eq!(parsed.youtube_sync_mode, "auto");
+        assert_eq!(parsed.youtube_caption_lang, "auto");
+
+        let custom = AuraStageSettings {
+            youtube_sync_mode: "captions_first".to_string(),
+            youtube_caption_lang: "en".to_string(),
+            ..Default::default()
+        };
+        let encoded = serde_json::to_string(&custom).expect("serialize");
+        let roundtrip: AuraStageSettings = serde_json::from_str(&encoded).expect("deserialize");
+        assert_eq!(roundtrip.youtube_sync_mode, "captions_first");
+        assert_eq!(roundtrip.youtube_caption_lang, "en");
     }
 
     #[test]

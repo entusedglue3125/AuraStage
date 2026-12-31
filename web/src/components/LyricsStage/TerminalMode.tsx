@@ -119,4 +119,10 @@ export const TerminalMode: React.FC<TerminalModeProps> = React.memo(({
       </div>
     </div>
   );
-});
+}, (prev, next) =>
+  prev.lines === next.lines &&
+  prev.currentTimeMs === next.currentTimeMs &&
+  prev.palette === next.palette &&
+  prev.track.artist === next.track.artist &&
+  prev.track.title === next.track.title
+);

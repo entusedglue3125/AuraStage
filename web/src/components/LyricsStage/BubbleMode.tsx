@@ -23,7 +23,7 @@ function isOutgoingLine(lineIdx: number): boolean {
   return cycle < 3;
 }
 
-export const BubbleMode: React.FC<BubbleModeProps> = ({
+export const BubbleMode: React.FC<BubbleModeProps> = React.memo(({
   lines,
   currentTimeMs,
   track,
@@ -160,4 +160,8 @@ export const BubbleMode: React.FC<BubbleModeProps> = ({
       </div>
     </div>
   );
-};
+}, (prev, next) =>
+  prev.lines === next.lines &&
+  prev.currentTimeMs === next.currentTimeMs &&
+  prev.track.artist === next.track.artist
+);

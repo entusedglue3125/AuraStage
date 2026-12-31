@@ -35,12 +35,65 @@ try:
     from ui.notch_services import NotchServicesManager
 except ImportError:
     from notch_services import NotchServicesManager
+try:
+    from ui.browser_link import BrowserLinkManager, is_allowed_extension_origin
+except ImportError:
+    from browser_link import BrowserLinkManager, is_allowed_extension_origin
 
 _ARTWORK_LOCK = threading.Lock()
 _ARTWORK_ALLOWLIST: "collections.OrderedDict[str, str]" = collections.OrderedDict()
 _BRIDGE_TOKEN = secrets.token_hex(24)
 _MAX_POST_BYTES = 1024 * 1024
+_MAX_BROWSER_SYNC_BYTES = 4 * 1024 * 1024
 _LOOPBACK_ORIGIN_RE = re.compile(r"^https?://(127\.0\.0\.1|localhost)(:\d{1,5})?$")
+_CAPTION_LANG_RE = re.compile(r"^[a-zA-Z0-9_-]{2,12}$")
+_VALID_YT_SYNC_MODES: Tuple[str, ...] = ("auto", "captions_first", "lyrics_first")
+_BROWSER_EXTENSION_PATHS = frozenset({
+    "/api/browser/sync",
+    "/api/browser/heartbeat",
+    "/api/browser/gone",
+})
+_IPC_CACHE_LOCK = threading.Lock()
+_BEAT_CACHE_TTL_S = 0.045
+_STATE_CACHE_TTL_S = 0.120
+_beat_cache: Optional[Tuple[float, Any, Dict[str, Any]]] = None
+_state_cache: Optional[Tuple[float, Any, Any]] = None
+
+
+def invalidate_ipc_caches() -> None:
+    """Clear short-TTL /api/beat and /api/state caches immediately on user commands."""
+    global _beat_cache, _state_cache
+    with _IPC_CACHE_LOCK:
+        _beat_cache = None
+        _state_cache = None
+
+
+def _get_beat_cached(ipc: Any) -> Dict[str, Any]:
+    global _beat_cache
+    now = time.monotonic()
+    ipc_cls = type(ipc)
+    with _IPC_CACHE_LOCK:
+        cached = _beat_cache
+        if cached is not None and cached[1] is ipc_cls and (now - cached[0]) < _BEAT_CACHE_TTL_S:
+            return cached[2]
+    data = ipc.get_beat()
+    with _IPC_CACHE_LOCK:
+        _beat_cache = (time.monotonic(), ipc_cls, data)
+    return data
+
+
+def _get_state_cached(ipc: Any) -> Any:
+    global _state_cache
+    now = time.monotonic()
+    ipc_cls = type(ipc)
+    with _IPC_CACHE_LOCK:
+        cached = _state_cache
+        if cached is not None and cached[1] is ipc_cls and (now - cached[0]) < _STATE_CACHE_TTL_S:
+            return cached[2]
+    data = ipc.get_state()
+    with _IPC_CACHE_LOCK:
+        _state_cache = (time.monotonic(), ipc_cls, data)
+    return data
 
 
 def _is_loopback_origin(origin: str) -> bool:
@@ -200,6 +253,14 @@ DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
     "notchGamingMode": "off",
     "notchAlarmSound": "chime",
     "notchAlarmVolume": 75,
+    # Karaoke Mode preferences (karaokeEnabled itself is session-only for Safe Boot)
+    "karaokeEngine": "ai",
+    "karaokeProfile": "cpu",
+    "karaokeVocalLevel": 0,
+    "karaokeTargetScope": "active_player",
+    # YouTube Browser Sync preferences
+    "youtubeSyncMode": "auto",
+    "youtubeCaptionLang": "auto",
 }
 
 _open_preview_callbacks: List[Callable[[], None]] = []
@@ -289,6 +350,16 @@ def _notify_update_change(state: Dict[str, Any]) -> None:
 
 _update_manager_lock = threading.Lock()
 _update_manager: Optional[UpdateManager] = None
+_browser_link_lock = threading.Lock()
+_browser_link: Optional[BrowserLinkManager] = None
+
+
+def get_browser_link() -> BrowserLinkManager:
+    global _browser_link
+    with _browser_link_lock:
+        if _browser_link is None:
+            _browser_link = BrowserLinkManager(CONFIG_DIR)
+        return _browser_link
 
 
 def get_update_manager() -> UpdateManager:
@@ -390,6 +461,15 @@ def _norm_hex_color(value: Any, default: str) -> str:
                 return clean
             except ValueError:
                 pass
+    return default
+
+
+def _norm_caption_lang(value: Any, default: str = "auto") -> str:
+    """Sanitize a caption language preference to 2-12 [a-zA-Z0-9_-] chars."""
+    if isinstance(value, str):
+        clean = value.strip()
+        if _CAPTION_LANG_RE.match(clean):
+            return clean
     return default
 
 
@@ -604,6 +684,31 @@ def normalize_motion_settings(data: Dict[str, Any]) -> Dict[str, Any]:
             DEFAULT_MOTION_SETTINGS["notchAlarmSound"],
         ),
         "notchAlarmVolume": _norm_int(data.get("notchAlarmVolume"), 0, 100, DEFAULT_MOTION_SETTINGS["notchAlarmVolume"]),
+        # ── Karaoke Mode Preferences ───────────────────────────────────────
+        "karaokeEngine": _norm_choice(
+            data.get("karaokeEngine"), ("ai",), DEFAULT_MOTION_SETTINGS["karaokeEngine"]
+        ),
+        "karaokeProfile": _norm_choice(
+            data.get("karaokeProfile"), ("cpu", "gpu"), DEFAULT_MOTION_SETTINGS["karaokeProfile"]
+        ),
+        "karaokeVocalLevel": _norm_int(data.get("karaokeVocalLevel"), 0, 100, DEFAULT_MOTION_SETTINGS["karaokeVocalLevel"]),
+        "karaokeTargetScope": _norm_choice(
+            data.get("karaokeTargetScope"),
+            ("active_player", "all_media"),
+            DEFAULT_MOTION_SETTINGS["karaokeTargetScope"],
+        ),
+        # ── YouTube Browser Sync Preferences ───────────────────────────────
+        "youtubeSyncMode": _norm_choice(
+            data.get("youtubeSyncMode") or data.get("youtube_sync_mode"),
+            _VALID_YT_SYNC_MODES,
+            DEFAULT_MOTION_SETTINGS["youtubeSyncMode"],
+        ),
+        "youtubeCaptionLang": _norm_caption_lang(
+            data.get("youtubeCaptionLang")
+            if data.get("youtubeCaptionLang") is not None
+            else data.get("youtube_caption_lang"),
+            DEFAULT_MOTION_SETTINGS["youtubeCaptionLang"],
+        ),
     }
 
 
@@ -663,16 +768,22 @@ def build_diagnostics_payload(
     state: Optional[Dict[str, Any]],
     lyrics_data: Optional[Dict[str, Any]],
     beat_data: Optional[Dict[str, Any]],
+    browser_status: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Assemble live MPRIS, metadata, lyrics precision, and audio capture diagnostics."""
     state = state or {}
     lyrics_data = lyrics_data or {}
     beat_data = beat_data or {}
+    browser_status = browser_status or {}
     track = state.get("track") if isinstance(state.get("track"), dict) else {}
     title = str(track.get("title") or "")
     artist = str(track.get("artist") or "")
     src = str(track.get("source") or "")
-    player_connected = bool(state.get("player_connected")) or bool(src.startswith("org.mpris.MediaPlayer2."))
+    player_connected = (
+        bool(state.get("player_connected"))
+        or bool(src.startswith("org.mpris.MediaPlayer2."))
+        or bool(src.startswith("browser:"))
+    )
 
     sync_mode = str(lyrics_data.get("lyrics_sync_mode") or "")
     if sync_mode not in ("word_sync", "line_sync", "plain", "none"):
@@ -689,6 +800,10 @@ def build_diagnostics_payload(
         "trackTitle": title,
         "trackArtist": artist,
         "lyricsSyncMode": sync_mode,
+        "lyricsSource": str(lyrics_data.get("lyrics_source") or "none"),
+        "captionLabel": lyrics_data.get("caption_label"),
+        "browserConnected": bool(browser_status.get("connected", False)) or bool(src.startswith("browser:")),
+        "browserName": str(browser_status.get("browserName") or ""),
         "audioCaptureActive": bool(beat_data.get("active_capture", False)),
     }
 
@@ -765,6 +880,8 @@ def forward_settings_to_daemon(motion_settings: Dict[str, Any]):
                 "sync_offset_track_key": motion_settings["syncOffsetTrackKey"],
                 "desktop_mode": motion_settings["turntableMode"],
                 "weather_enabled": motion_settings["weatherEnabled"],
+                "youtube_sync_mode": motion_settings["youtubeSyncMode"],
+                "youtube_caption_lang": motion_settings["youtubeCaptionLang"],
             })
             ipc.save_settings(daemon_settings)
         except Exception:
@@ -1634,12 +1751,32 @@ _notch_services_lock = threading.Lock()
 _notch_services: Optional[NotchServicesManager] = None
 
 
+def _current_mpris_source() -> str:
+    try:
+        st = AuraStageIpcClient().get_state()
+        if st and isinstance(st.get("track"), dict):
+            return str(st["track"].get("source") or "")
+    except Exception:
+        pass
+    return ""
+
+
 def get_notch_services() -> NotchServicesManager:
     global _notch_services
     with _notch_services_lock:
         if _notch_services is None:
             enable_poller = os.environ.get("AURASTAGE_DISABLE_CLIPBOARD_POLLER") != "1"
             _notch_services = NotchServicesManager(CONFIG_DIR, enable_clipboard_poller=enable_poller)
+            _notch_services.karaoke.set_source_getter(_current_mpris_source)
+            cur = load_motion_settings()
+            _notch_services.karaoke.update(
+                enabled=False,
+                engine="ai",
+                vocal_level=cur.get("karaokeVocalLevel", 0),
+                target_scope=cur.get("karaokeTargetScope", "active_player"),
+                profile=cur.get("karaokeProfile", "cpu"),
+            )
+            atexit.register(_notch_services.shutdown_karaoke)
         return _notch_services
 
 
@@ -2455,13 +2592,38 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
+    def _req_path(self) -> str:
+        return urllib.parse.urlparse(getattr(self, "path", "") or "").path
+
+    def _bridge_url(self) -> str:
+        srv = getattr(self, "server", None)
+        if srv is not None and getattr(srv, "server_address", None):
+            try:
+                return f"http://127.0.0.1:{int(srv.server_address[1])}"
+            except Exception:
+                pass
+        return f"http://127.0.0.1:{get_bridge_port()}"
+
     def end_headers(self):
         origin = self.headers.get("Origin", "")
-        if _is_loopback_origin(origin):
-            self.send_header("Access-Control-Allow-Origin", origin)
-            self.send_header("Vary", "Origin")
+        is_ext_path = self._req_path() in _BROWSER_EXTENSION_PATHS
+        if is_ext_path:
+            if origin and is_allowed_extension_origin(origin):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+            self.send_header(
+                "Access-Control-Allow-Headers",
+                "Content-Type, X-Verse-Link-Token, X-Aura-Token, Authorization",
+            )
+        else:
+            if _is_loopback_origin(origin):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+            self.send_header(
+                "Access-Control-Allow-Headers",
+                "Content-Type, X-Aura-Token, Authorization",
+            )
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Aura-Token, Authorization")
         self.send_header("Access-Control-Expose-Headers", "X-Backdrop-Meta")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
@@ -2471,7 +2633,9 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_OPTIONS(self):
         origin = self.headers.get("Origin", "")
-        if origin and not _is_loopback_origin(origin):
+        is_ext_path = self._req_path() in _BROWSER_EXTENSION_PATHS
+        allowed = is_allowed_extension_origin(origin) if is_ext_path else (not origin or _is_loopback_origin(origin))
+        if not allowed:
             self.send_response(403)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -2510,6 +2674,31 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             return False
         return True
 
+    def _authorize_loopback_get(self) -> bool:
+        origin = self.headers.get("Origin", "")
+        if origin and not _is_loopback_origin(origin):
+            self._send_json(403, {"status": "error", "message": "Forbidden origin"})
+            return False
+        return True
+
+    def _authorize_extension_post(self) -> bool:
+        origin = self.headers.get("Origin", "")
+        if origin and not is_allowed_extension_origin(origin):
+            self._send_json(403, {"status": "error", "message": "Forbidden origin"})
+            return False
+        token = self.headers.get("X-Verse-Link-Token", "").strip()
+        if not get_browser_link().verify_token(token):
+            self._send_json(401, {"status": "error", "message": "Unauthorized"})
+            return False
+        return True
+
+    def _extension_settings_payload(self) -> Dict[str, str]:
+        cur = load_motion_settings()
+        return {
+            "youtubeSyncMode": cur["youtubeSyncMode"],
+            "youtubeCaptionLang": cur["youtubeCaptionLang"],
+        }
+
     def _read_json_body(self, default_empty: bool = False, max_bytes: int = _MAX_POST_BYTES) -> Optional[Any]:
         """Parse a bounded JSON request body, returning None after sending an error response."""
         raw_len = self.headers.get("Content-Length", "0")
@@ -2546,13 +2735,21 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
 
             raw_lrc = ""
             wordsync_lines: List[Dict[str, Any]] = []
+            lyrics_source = "none"
+            caption_label: Optional[str] = None
             if not is_lite:
                 # Fetch lyrics BEFORE sampling state so slow remote LRC lookups never make track.position stale.
                 lyrics_data = ipc.get_lyrics()
                 raw_lrc = lyrics_data.get("raw_lrc") or ""
-                wordsync_lines = _parse_wordsync_cached(lyrics_data.get("lyricsfile"))
+                raw_ws = lyrics_data.get("wordsync_lines")
+                if isinstance(raw_ws, list) and len(raw_ws) > 0:
+                    wordsync_lines = raw_ws
+                else:
+                    wordsync_lines = _parse_wordsync_cached(lyrics_data.get("lyricsfile"))
+                lyrics_source = str(lyrics_data.get("lyrics_source") or "none")
+                caption_label = lyrics_data.get("caption_label")
 
-            state = ipc.get_state()
+            state = _get_state_cached(ipc)
 
             track_dict = {
                 "title": "Verse",
@@ -2581,6 +2778,8 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     elapsed = max(0.0, time.time() - float(captured_at))
                     if elapsed < 300.0:
                         pos = min(dur, pos + elapsed) if dur > 0 else pos + elapsed
+                raw_src = str(t.get("source") or "")
+                track_source = raw_src if raw_src.startswith("browser:") else "spotify_mpris"
                 track_dict = {
                     "title": t.get("title") or "Unknown Track",
                     "artist": t.get("artist") or "Unknown Artist",
@@ -2590,7 +2789,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     "playing": playing,
                     "artwork_url": _register_artwork_url(t.get("artwork_url") or ""),
                     "volume": float(t.get("volume", 1.0)),
-                    "source": "spotify_mpris",
+                    "source": track_source,
                 }
 
             lyrics_sig = ""
@@ -2598,6 +2797,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             if not is_lite:
                 sig_src = (
                     f"{track_dict['title']}::{track_dict['artist']}::"
+                    f"{lyrics_source}::{caption_label or ''}::"
                     f"{len(raw_lrc)}::{len(wordsync_lines)}::"
                     f"{raw_lrc[:64]}::{raw_lrc[-64:]}"
                 )
@@ -2612,6 +2812,8 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 "track": track_dict,
                 "lrc": raw_lrc,
                 "wordsync_lines": wordsync_lines,
+                "lyrics_source": lyrics_source,
+                "caption_label": caption_label,
                 "lyrics_sig": lyrics_sig,
                 "settings": load_motion_settings(),
                 "powerState": get_power_state(),
@@ -2699,7 +2901,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             ipc = AuraStageIpcClient()
             self._send_json(200, {
                 "status": "ok",
-                "beat": ipc.get_beat(),
+                "beat": _get_beat_cached(ipc),
             })
             return
 
@@ -2718,6 +2920,7 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == "/api/diagnostics":
             ipc = AuraStageIpcClient()
             diag = ipc.get_diagnostics()
+            bl_status = get_browser_link().get_status(self._bridge_url())
             if isinstance(diag, dict) and "player_connected" in diag:
                 payload = {
                     "playerConnected": bool(diag.get("player_connected", False)),
@@ -2725,11 +2928,51 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     "trackTitle": str(diag.get("track_title") or ""),
                     "trackArtist": str(diag.get("track_artist") or ""),
                     "lyricsSyncMode": str(diag.get("lyrics_sync_mode") or "none"),
+                    "lyricsSource": str(diag.get("lyrics_source") or "none"),
+                    "captionLabel": diag.get("caption_label"),
+                    "browserConnected": bool(diag.get("browser_connected", False)) or bool(bl_status.get("connected", False)),
+                    "browserName": str(diag.get("browser_name") or bl_status.get("browserName") or ""),
                     "audioCaptureActive": bool(diag.get("audio_capture_active", False)),
                 }
             else:
-                payload = build_diagnostics_payload(ipc.get_state(), ipc.get_lyrics(), ipc.get_beat())
+                payload = build_diagnostics_payload(
+                    ipc.get_state(),
+                    ipc.get_lyrics(),
+                    ipc.get_beat(),
+                    browser_status=bl_status,
+                )
             self._send_json(200, {"status": "ok", "diagnostics": payload})
+            return
+
+        if parsed.path == "/api/browser/status":
+            if not self._authorize_loopback_get():
+                return
+            status_payload = get_browser_link().get_status(self._bridge_url())
+            self._send_json(200, {"status": "ok", **status_payload})
+            return
+
+        if parsed.path == "/api/browser/extension.zip":
+            if not self._authorize_loopback_get():
+                return
+            qs = urllib.parse.parse_qs(parsed.query)
+            target_browser = qs.get("browser", ["chromium"])[0]
+            try:
+                zip_bytes = get_browser_link().build_extension_zip_bytes(
+                    self._bridge_url(),
+                    target_browser=target_browser,
+                )
+            except FileNotFoundError as exc:
+                self._send_json(404, {"status": "error", "message": str(exc)})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header(
+                "Content-Disposition",
+                'attachment; filename="Verse-Browser-Extension.zip"',
+            )
+            self.send_header("Content-Length", str(len(zip_bytes)))
+            self.end_headers()
+            self.wfile.write(zip_bytes)
             return
 
         if parsed.path == "/api/sync-offset":
@@ -2791,9 +3034,68 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 raise
 
     def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path in _BROWSER_EXTENSION_PATHS:
+            if not self._authorize_extension_post():
+                return
+            self._handle_browser_extension_post(parsed)
+            return
         if not self._authorize_post():
             return
-        parsed = urllib.parse.urlparse(self.path)
+
+        if parsed.path == "/api/browser/download-extension":
+            data = self._read_json_body(default_empty=True)
+            if data is None:
+                return
+            if not isinstance(data, dict):
+                self._send_json(400, {"status": "error", "message": "Expected JSON object"})
+                return
+            try:
+                bl = get_browser_link()
+                bridge_url = self._bridge_url()
+                target_browser = data.get("targetBrowser", "chromium")
+                result = bl.export_extension_bundle(bridge_url, target_browser=target_browser)
+                if data.get("openFolder"):
+                    bl.open_extension_folder(bridge_url)
+                self._send_json(200, {"status": "ok", **result})
+            except FileNotFoundError as exc:
+                self._send_json(404, {"status": "error", "message": str(exc)})
+            except Exception as exc:
+                self._send_json(500, {"status": "error", "message": str(exc)})
+            return
+
+        if parsed.path == "/api/browser/open-folder":
+            data = self._read_json_body(default_empty=True)
+            if data is None:
+                return
+            try:
+                res = get_browser_link().open_extension_folder(self._bridge_url())
+                self._send_json(200, {"status": "ok", **res})
+            except FileNotFoundError as exc:
+                self._send_json(404, {"status": "error", "message": str(exc)})
+            except Exception as exc:
+                self._send_json(500, {"status": "error", "message": str(exc)})
+            return
+
+        if parsed.path == "/api/browser/regenerate-token":
+            data = self._read_json_body(default_empty=True)
+            if data is None:
+                return
+            bl = get_browser_link()
+            bl.regenerate_token()
+            self._send_json(200, {"status": "ok", **bl.get_status(self._bridge_url())})
+            return
+
+        if parsed.path == "/api/browser/disconnect":
+            data = self._read_json_body(default_empty=True)
+            if data is None:
+                return
+            AuraStageIpcClient().clear_browser_state()
+            invalidate_ipc_caches()
+            bl = get_browser_link()
+            bl.record_gone(reset_seen=True)
+            self._send_json(200, {"status": "ok", **bl.get_status(self._bridge_url())})
+            return
 
         if parsed.path == "/api/sync-offset":
             data = self._read_json_body()
@@ -2927,18 +3229,41 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                     trigger_open_preview()
                 elif action == "quit":
                     trigger_quit()
-                elif action in ["play_pause", "next", "previous"]:
+                elif action == "play_pause":
+                    ipc = AuraStageIpcClient()
+                    st = ipc.get_state()
+                    src = str(((st or {}).get("track") or {}).get("source") or "")
+                    if src.startswith("browser:"):
+                        get_browser_link().enqueue_command("toggle")
+                    else:
+                        ipc.player_action(action)
+                    invalidate_ipc_caches()
+                elif action in ["next", "previous"]:
                     ipc = AuraStageIpcClient()
                     ipc.player_action(action)
+                    invalidate_ipc_caches()
                 elif action == "seek" and payload is not None:
                     ipc = AuraStageIpcClient()
-                    ipc.set_position(float(payload))
+                    st = ipc.get_state()
+                    src = str(((st or {}).get("track") or {}).get("source") or "")
+                    if src.startswith("browser:"):
+                        get_browser_link().enqueue_command("seek", float(payload))
+                    else:
+                        ipc.set_position(float(payload))
+                    invalidate_ipc_caches()
                 elif action == "seek_delta" and payload is not None:
                     ipc = AuraStageIpcClient()
-                    ipc.seek_delta(float(payload))
+                    st = ipc.get_state()
+                    src = str(((st or {}).get("track") or {}).get("source") or "")
+                    if src.startswith("browser:"):
+                        get_browser_link().enqueue_command("skip", float(payload))
+                    else:
+                        ipc.seek_delta(float(payload))
+                    invalidate_ipc_caches()
                 elif action == "set_volume" and payload is not None:
                     ipc = AuraStageIpcClient()
                     ipc.set_volume(float(payload))
+                    invalidate_ipc_caches()
                 elif action == "save_settings" and payload is not None:
                     updated = save_motion_settings(payload)
                     self._send_json(200, {"status": "ok", "dispatched": action, "settings": updated})
@@ -3028,6 +3353,54 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _handle_browser_extension_post(self, parsed: urllib.parse.ParseResult) -> None:
+        bl = get_browser_link()
+        path = parsed.path
+        if path == "/api/browser/sync":
+            data = self._read_json_body(max_bytes=_MAX_BROWSER_SYNC_BYTES)
+            if data is None:
+                return
+            if not isinstance(data, dict):
+                self._send_json(400, {"status": "error", "message": "Expected JSON object"})
+                return
+            bl.record_sync(data)
+            AuraStageIpcClient().browser_sync(data)
+            invalidate_ipc_caches()
+            self._send_json(200, {
+                "status": "ok",
+                "commands": bl.pop_commands(),
+                "settings": self._extension_settings_payload(),
+            })
+            return
+
+        if path == "/api/browser/heartbeat":
+            data = self._read_json_body(default_empty=True)
+            if data is None:
+                return
+            if not isinstance(data, dict):
+                self._send_json(400, {"status": "error", "message": "Expected JSON object"})
+                return
+            bl.record_heartbeat(data)
+            this_cmds = bl.pop_commands()
+            self._send_json(200, {
+                "status": "ok",
+                "commands": this_cmds,
+                "settings": self._extension_settings_payload(),
+            })
+            return
+
+        if path == "/api/browser/gone":
+            data = self._read_json_body(default_empty=True)
+            if data is None:
+                return
+            bl.record_gone()
+            AuraStageIpcClient().clear_browser_state()
+            invalidate_ipc_caches()
+            self._send_json(200, {"status": "ok"})
+            return
+
+        self._send_json(404, {"status": "error", "message": "Not found"})
+
     def _handle_notch_get(self, parsed: urllib.parse.ParseResult) -> None:
         svc = get_notch_services()
         path = parsed.path
@@ -3047,6 +3420,9 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 return
             if path == "/api/notch/mixer":
                 self._send_json(200, {"status": "ok", **svc.list_mixer_apps()})
+                return
+            if path == "/api/notch/karaoke/status":
+                self._send_json(200, {"status": "ok", "karaoke": svc.get_karaoke_status()})
                 return
             if path == "/api/notch/clipboard":
                 self._send_json(200, {"status": "ok", "items": svc.get_clipboard_items()})
@@ -3166,6 +3542,58 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                 muted = bool(data["muted"]) if data.get("muted") is not None else None
                 res = svc.set_mixer_app(str(data.get("id") or "system"), lvl, muted)
                 self._send_json(200, {"status": "ok", **res})
+                return
+            if path == "/api/notch/karaoke":
+                cur_settings = load_motion_settings()
+                patch_settings: Dict[str, Any] = {}
+                if "engine" in data and data.get("engine") is not None:
+                    patch_settings["karaokeEngine"] = "ai"
+                if "profile" in data and data.get("profile") in ("cpu", "gpu"):
+                    patch_settings["karaokeProfile"] = data["profile"]
+                if "vocalLevel" in data and data.get("vocalLevel") is not None:
+                    patch_settings["karaokeVocalLevel"] = _norm_int(data.get("vocalLevel"), 0, 100, 0)
+                if "targetScope" in data and data.get("targetScope") in ("active_player", "all_media"):
+                    patch_settings["karaokeTargetScope"] = data["targetScope"]
+                enabled_arg = bool(data["enabled"]) if "enabled" in data and data.get("enabled") is not None else None
+                if enabled_arg is True and not bool(cur_settings.get("lyricsOverlayEnabled", True)):
+                    patch_settings["lyricsOverlayEnabled"] = True
+                if patch_settings:
+                    cur_settings = save_motion_settings(patch_settings)
+                active_src = str(data.get("activeSource") or "") or _current_mpris_source()
+                selected_profile = patch_settings.get("karaokeProfile", cur_settings.get("karaokeProfile", "cpu"))
+                if hasattr(svc, "karaoke") and svc.karaoke is not None:
+                    status = svc.karaoke.update(
+                        enabled=enabled_arg,
+                        engine="ai",
+                        vocal_level=patch_settings.get("karaokeVocalLevel", cur_settings.get("karaokeVocalLevel", 0)),
+                        target_scope=patch_settings.get("karaokeTargetScope", cur_settings.get("karaokeTargetScope", "active_player")),
+                        active_source=active_src,
+                        profile=selected_profile,
+                    )
+                else:
+                    status = svc.set_karaoke_state(
+                        enabled=enabled_arg,
+                        engine="ai",
+                        vocal_level=patch_settings.get("karaokeVocalLevel", cur_settings.get("karaokeVocalLevel", 0)),
+                        target_scope=patch_settings.get("karaokeTargetScope", cur_settings.get("karaokeTargetScope", "active_player")),
+                        active_source=active_src,
+                    )
+                self._send_json(200, {"status": "ok", "karaoke": status, "settings": cur_settings})
+                return
+            if path == "/api/notch/karaoke/install-ai":
+                req_profile = _norm_choice(
+                    data.get("profile"),
+                    ("cpu", "gpu"),
+                    load_motion_settings().get("karaokeProfile", "cpu"),
+                )
+                if hasattr(svc, "karaoke") and svc.karaoke is not None:
+                    status = svc.karaoke.install_ai_runtime(background=True, profile=req_profile)
+                else:
+                    status = svc.install_karaoke_ai(background=True)
+                self._send_json(200, {"status": "ok", "karaoke": status})
+                return
+            if path == "/api/notch/karaoke/recover":
+                self._send_json(200, {"status": "ok", "karaoke": svc.recover_karaoke()})
                 return
             if path == "/api/notch/media/focus-app":
                 ok = svc.focus_playing_app(str(data.get("source") or ""), str(data.get("title") or ""))

@@ -1,14 +1,17 @@
-//! aurastaged: high-performance native Linux daemon for AuraStage.
+//! aurastaged: high-performance native daemon for AuraStage (Verse).
 //!
-//! Hosts the MPRIS media listener, lyrics engine, weather monitor,
-//! listening diary, inotify watcher, and local Unix Domain Socket IPC.
+//! Hosts the system media listener (MPRIS on Linux, osascript on macOS, SMTC on Windows),
+//! lyrics engine, weather monitor, listening diary, asset watcher, and local IPC
+//! (Unix Domain Socket on Linux/macOS, loopback TCP on Windows).
 
 use anyhow::Result;
 use aura_beat::{BeatCapture, BeatFrame};
 use aura_core::{
     diary::Diary,
+    ipc::{BrowserCaptionTrack, BrowserSyncPayload},
     settings::AuraStageSettings,
     state::{channel, NowPlayingState},
+    track::Track,
 };
 use aura_diary::DiaryService;
 use aura_lyrics::LyricsEngine;
@@ -24,7 +27,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-#[cfg(unix)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::{fs::Permissions, os::unix::fs::PermissionsExt};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -32,9 +35,9 @@ use tokio::{
     sync::{watch, Mutex, RwLock},
     time::interval,
 };
-#[cfg(unix)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use tokio::net::UnixListener;
-#[cfg(not(unix))]
+#[cfg(target_os = "windows")]
 use tokio::net::TcpListener;
 use tracing::{debug, error, info, warn};
 use tracing_subscriber::EnvFilter;
@@ -56,6 +59,172 @@ pub enum IpcRequest {
     SetVolume(f64),
     GetDiagnostics,
     PlaySound { key_type: String }, // "down", "up"
+    BrowserSync(BrowserSyncPayload),
+    ClearBrowserState,
+}
+
+pub const BROWSER_STALE_SECS: f64 = 6.0;
+
+/// Latest browser playback and caption state received via `BrowserSync`.
+#[derive(Debug, Clone)]
+pub struct BrowserSessionState {
+    pub track: Track,
+    pub updated_at: f64,
+    pub last_play_ts: f64,
+    pub is_music: bool,
+    pub video_id: Option<String>,
+    pub browser_name: String,
+    pub captions: Option<BrowserCaptionTrack>,
+}
+
+/// True if an MPRIS player source identifier belongs to a desktop browser.
+#[must_use]
+pub fn is_browser_mpris_source(source: &str) -> bool {
+    let lower = source.to_lowercase();
+    lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|tok| {
+            matches!(
+                tok,
+                "chromium"
+                    | "chrome"
+                    | "firefox"
+                    | "brave"
+                    | "edge"
+                    | "opera"
+                    | "vivaldi"
+                    | "zen"
+                    | "librewolf"
+            )
+        })
+}
+
+/// Choose between the OS MPRIS state and a browser session snapshot.
+#[must_use]
+pub fn resolve_effective_state(
+    mpris: &NowPlayingState,
+    mpris_last_play_ts: f64,
+    browser: Option<&BrowserSessionState>,
+    now: f64,
+) -> (NowPlayingState, Option<BrowserSessionState>) {
+    if let Some(b) = browser {
+        let fresh = now.is_finite()
+            && b.updated_at.is_finite()
+            && (now - b.updated_at) <= BROWSER_STALE_SECS;
+        if fresh {
+            let mpris_playing = mpris.track.as_ref().is_some_and(|t| t.playing);
+            let mpris_source = mpris
+                .track
+                .as_ref()
+                .map(|t| t.source.as_str())
+                .unwrap_or("");
+            let browser_wins = mpris.track.is_none()
+                || !mpris_playing
+                || is_browser_mpris_source(mpris_source)
+                || (b.track.playing && b.last_play_ts >= mpris_last_play_ts);
+            if browser_wins {
+                let state = NowPlayingState {
+                    track: Some(b.track.clone()),
+                    player_connected: true,
+                };
+                return (state, Some(b.clone()));
+            }
+        }
+    }
+    (mpris.clone(), None)
+}
+
+/// Merge an incoming `BrowserSyncPayload` with the previous browser session,
+/// retaining cached captions across heartbeats for the same `video_id`.
+#[must_use]
+pub fn apply_browser_sync(
+    prev: Option<&BrowserSessionState>,
+    payload: BrowserSyncPayload,
+    now: f64,
+) -> BrowserSessionState {
+    let host = payload.host.trim();
+    let host_or_unknown = if host.is_empty() { "unknown" } else { host };
+
+    let incoming_vid = payload.video_id.filter(|v| !v.is_empty());
+    let same_video = match (prev, &incoming_vid) {
+        (Some(p), Some(vid)) => p.video_id.as_deref() == Some(vid.as_str()),
+        _ => false,
+    };
+
+    let incoming_captions = payload.captions.filter(|cap| {
+        incoming_vid.is_none()
+            || cap.video_id.is_empty()
+            || incoming_vid.as_deref() == Some(cap.video_id.as_str())
+    });
+
+    let captions = if payload.clear_captions {
+        None
+    } else if incoming_captions.is_some() {
+        incoming_captions
+    } else if same_video {
+        prev.and_then(|p| p.captions.clone())
+    } else {
+        None
+    };
+
+    let video_id = incoming_vid.or_else(|| {
+        captions
+            .as_ref()
+            .map(|c| c.video_id.clone())
+            .filter(|v| !v.is_empty())
+    });
+
+    let last_play_ts = if payload.playing {
+        if same_video && prev.is_some_and(|p| p.track.playing) {
+            prev.map(|p| p.last_play_ts).unwrap_or(now)
+        } else {
+            now
+        }
+    } else {
+        prev.map(|p| p.last_play_ts).unwrap_or(0.0)
+    };
+
+    let track = Track {
+        title: (!payload.title.trim().is_empty()).then_some(payload.title),
+        artist: (!payload.artist.trim().is_empty()).then_some(payload.artist),
+        album: (!payload.album.trim().is_empty()).then_some(payload.album),
+        position: if payload.position.is_finite() {
+            payload.position.max(0.0)
+        } else {
+            0.0
+        },
+        duration: if payload.duration.is_finite() {
+            payload.duration.max(0.0)
+        } else {
+            0.0
+        },
+        playing: payload.playing,
+        artwork_url: (!payload.artwork_url.trim().is_empty()).then_some(payload.artwork_url),
+        volume: prev.map(|p| p.track.volume).unwrap_or(1.0),
+        source: format!("browser:{host_or_unknown}"),
+        captured_at: now,
+    };
+
+    BrowserSessionState {
+        track,
+        updated_at: now,
+        last_play_ts,
+        is_music: payload.is_music,
+        video_id,
+        browser_name: payload.browser_name,
+        captions,
+    }
+}
+
+fn sync_play_watch(play_tx: &watch::Sender<bool>, is_playing: bool) {
+    let _ = play_tx.send_if_modified(|cur| {
+        if *cur != is_playing {
+            *cur = is_playing;
+            true
+        } else {
+            false
+        }
+    });
 }
 
 /// IPC response sent from daemon to client.
@@ -121,6 +290,11 @@ impl AssetWatcher {
 /// Shared daemon application state.
 pub struct DaemonContext {
     pub state_rx: watch::Receiver<NowPlayingState>,
+    pub state_tx: watch::Sender<NowPlayingState>,
+    pub mpris_rx: watch::Receiver<NowPlayingState>,
+    pub mpris_last_play_ts: Arc<RwLock<f64>>,
+    pub browser_state: Arc<RwLock<Option<BrowserSessionState>>>,
+    pub play_tx: watch::Sender<bool>,
     pub beat_rx: watch::Receiver<BeatFrame>,
     pub settings: Arc<RwLock<AuraStageSettings>>,
     pub lyrics: Arc<LyricsEngine>,
@@ -128,7 +302,7 @@ pub struct DaemonContext {
     pub diary: Arc<DiaryService>,
     pub sounds: Arc<Mutex<Option<SoundPlayer>>>,
     pub tray: Arc<TrayManager>,
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     pub mpris_conn: Arc<zbus::Connection>,
 }
 
@@ -145,31 +319,58 @@ async fn main() -> Result<()> {
     let settings = Arc::new(RwLock::new(AuraStageSettings::load()));
     let (mpris_poller, mpris_rx) = MprisPoller::connect().await?;
     tokio::spawn(mpris_poller.run());
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     let mpris_conn = Arc::new(zbus::Connection::session().await?);
 
     let (state_tx, state_rx) = channel();
     let state_tx_clone = state_tx.clone();
     let (play_tx, play_rx) = watch::channel(false);
+    let play_tx_listener = play_tx.clone();
+    let browser_state: Arc<RwLock<Option<BrowserSessionState>>> = Arc::new(RwLock::new(None));
+    let browser_listener = browser_state.clone();
+    let mpris_last_play_ts: Arc<RwLock<f64>> = Arc::new(RwLock::new(0.0));
+    let mpris_play_ts_listener = mpris_last_play_ts.clone();
 
-    // Forward MPRIS state to main channel and gate PipeWire beat capture on playback
+    // Forward effective MPRIS/browser state to main channel and gate beat capture on playback
     let mut rx_listener = mpris_rx.clone();
     tokio::spawn(async move {
+        let mut was_mpris_playing = false;
+        let mut last_mpris_track_key = String::new();
         loop {
             if rx_listener.changed().await.is_err() {
                 break;
             }
+            let now = unix_now_secs();
             let s = rx_listener.borrow().clone();
-            let is_playing = s.track.as_ref().map(|t| t.playing).unwrap_or(false);
-            let _ = play_tx.send_if_modified(|cur| {
-                if *cur != is_playing {
-                    *cur = is_playing;
-                    true
-                } else {
-                    false
+            let is_mpris_playing = s.track.as_ref().is_some_and(|t| t.playing);
+            let track_key = s
+                .track
+                .as_ref()
+                .map(|t| {
+                    format!(
+                        "{}::{}::{}",
+                        t.source,
+                        t.title.as_deref().unwrap_or(""),
+                        t.artist.as_deref().unwrap_or("")
+                    )
+                })
+                .unwrap_or_default();
+
+            let mpris_ts = {
+                let mut ts = mpris_play_ts_listener.write().await;
+                if is_mpris_playing && (!was_mpris_playing || track_key != last_mpris_track_key) {
+                    *ts = now;
                 }
-            });
-            let _ = state_tx_clone.send(s);
+                *ts
+            };
+            was_mpris_playing = is_mpris_playing;
+            last_mpris_track_key = track_key;
+
+            let browser_snapshot = browser_listener.read().await.clone();
+            let (effective, _) = resolve_effective_state(&s, mpris_ts, browser_snapshot.as_ref(), now);
+            let effective_playing = effective.track.as_ref().is_some_and(|t| t.playing);
+            sync_play_watch(&play_tx_listener, effective_playing);
+            let _ = state_tx_clone.send(effective);
         }
     });
 
@@ -187,6 +388,11 @@ async fn main() -> Result<()> {
 
     let ctx = Arc::new(DaemonContext {
         state_rx: state_rx.clone(),
+        state_tx: state_tx.clone(),
+        mpris_rx: mpris_rx.clone(),
+        mpris_last_play_ts: mpris_last_play_ts.clone(),
+        browser_state: browser_state.clone(),
+        play_tx: play_tx.clone(),
         beat_rx: beat_rx.clone(),
         settings: settings.clone(),
         lyrics: lyrics.clone(),
@@ -194,7 +400,7 @@ async fn main() -> Result<()> {
         diary: diary.clone(),
         sounds: sounds.clone(),
         tray: tray.clone(),
-        #[cfg(unix)]
+        #[cfg(target_os = "linux")]
         mpris_conn: mpris_conn.clone(),
     });
 
@@ -262,10 +468,22 @@ async fn main() -> Result<()> {
         .parent()
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            dirs::config_dir()
+            #[cfg(target_os = "windows")]
+            let base = dirs::config_dir()
                 .or_else(|| std::env::var("APPDATA").ok().map(PathBuf::from))
-                .unwrap_or_else(std::env::temp_dir)
-                .join("aurastage")
+                .unwrap_or_else(std::env::temp_dir);
+
+            #[cfg(target_os = "linux")]
+            let base = dirs::config_dir()
+                .or_else(|| std::env::var("XDG_CONFIG_HOME").ok().map(PathBuf::from))
+                .unwrap_or_else(std::env::temp_dir);
+
+            #[cfg(target_os = "macos")]
+            let base = dirs::config_dir()
+                .or_else(|| dirs::home_dir().map(|h| h.join("Library").join("Application Support")))
+                .unwrap_or_else(std::env::temp_dir);
+
+            base.join("aurastage")
         });
     let asset_watcher = Arc::new(AssetWatcher::new(config_dir.clone()));
     let _ = asset_watcher.scan_and_update().await;
@@ -301,10 +519,10 @@ async fn main() -> Result<()> {
         }
     });
 
-    // Setup IPC server (Unix Domain Socket on Unix, loopback TCP on Windows)
-    #[cfg(unix)]
+    // Setup IPC server (Unix Domain Socket on Linux/macOS, loopback TCP on Windows)
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let socket_path = get_socket_path();
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         if socket_path.exists() {
             let _ = std::fs::remove_file(&socket_path);
@@ -339,9 +557,9 @@ async fn main() -> Result<()> {
         });
     }
 
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
     let ipc_port_file = config_dir.join("ipc.port");
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
     {
         let base_port: u16 = std::env::var("AURASTAGE_IPC_PORT")
             .ok()
@@ -399,7 +617,7 @@ async fn main() -> Result<()> {
 
     // Wait for SIGINT or SIGTERM (or parent stdin EOF when managed by Windows GUI)
     info!("aurastaged daemon initialized and running");
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         use tokio::signal::unix::{signal, SignalKind};
         let mut sigterm = signal(SignalKind::terminate())?;
@@ -408,7 +626,7 @@ async fn main() -> Result<()> {
             _ = sigterm.recv() => {},
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
     {
         let watch_parent_stdin = std::env::var("AURASTAGE_SHUTDOWN_STDIN").ok().as_deref() == Some("1");
         if watch_parent_stdin {
@@ -433,21 +651,43 @@ async fn main() -> Result<()> {
     }
     info!("Shutting down aurastaged daemon cleanly");
     drop(ctx);
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     let _ = std::fs::remove_file(&socket_path);
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
     let _ = std::fs::remove_file(&ipc_port_file);
     Ok(())
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn get_socket_path() -> PathBuf {
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        PathBuf::from(runtime_dir).join("aurastage.sock")
-    } else {
-        let user = std::env::var("USER").unwrap_or_else(|_| "default".to_string());
-        PathBuf::from(format!("/tmp/aurastage-{user}.sock"))
+    if let Ok(explicit) = std::env::var("AURASTAGE_SOCKET") {
+        if !explicit.trim().is_empty() {
+            return PathBuf::from(explicit);
+        }
     }
+    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
+        if !runtime_dir.trim().is_empty() {
+            return PathBuf::from(runtime_dir).join("aurastage.sock");
+        }
+    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "default".to_string());
+    PathBuf::from(format!("/tmp/aurastage-{user}.sock"))
+}
+
+#[cfg(target_os = "macos")]
+fn get_socket_path() -> PathBuf {
+    if let Ok(explicit) = std::env::var("AURASTAGE_SOCKET") {
+        if !explicit.trim().is_empty() {
+            return PathBuf::from(explicit);
+        }
+    }
+    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
+        if !runtime_dir.trim().is_empty() {
+            return PathBuf::from(runtime_dir).join("aurastage.sock");
+        }
+    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "default".to_string());
+    PathBuf::from(format!("/tmp/aurastage-{user}.sock"))
 }
 
 fn unix_now_secs() -> f64 {
@@ -465,6 +705,18 @@ fn live_state_at(mut state: NowPlayingState, now: f64) -> NowPlayingState {
         }
     }
     state
+}
+
+async fn effective_now(
+    ctx: &DaemonContext,
+    now: f64,
+) -> (NowPlayingState, Option<BrowserSessionState>, Option<BrowserSessionState>) {
+    let mpris = ctx.mpris_rx.borrow().clone();
+    let mpris_ts = *ctx.mpris_last_play_ts.read().await;
+    let browser_snapshot = ctx.browser_state.read().await.clone();
+    let (effective, active_browser) =
+        resolve_effective_state(&mpris, mpris_ts, browser_snapshot.as_ref(), now);
+    (effective, active_browser, browser_snapshot)
 }
 
 async fn handle_ipc_client<S>(mut stream: S, ctx: Arc<DaemonContext>) -> Result<()>
@@ -490,23 +742,40 @@ where
 
     let response = match req {
         IpcRequest::GetState => {
-            let state = live_state_at(ctx.state_rx.borrow().clone(), unix_now_secs());
+            let now = unix_now_secs();
+            let (effective, _, _) = effective_now(&ctx, now).await;
+            let state = live_state_at(effective, now);
             IpcResponse::Ok(serde_json::to_value(&state)?)
         }
         IpcRequest::GetLyrics => {
-            let state = live_state_at(ctx.state_rx.borrow().clone(), unix_now_secs());
+            let now = unix_now_secs();
+            let (effective, active_browser, _) = effective_now(&ctx, now).await;
+            let state = live_state_at(effective, now);
             if let Some(track) = &state.track {
-                ctx.lyrics.load_for(track).await;
+                let sync_mode_pref = ctx.settings.read().await.youtube_sync_mode.clone();
+                let (session_captions, is_music) = match &active_browser {
+                    Some(b) => (b.captions.as_ref(), b.is_music),
+                    None => (None, true),
+                };
+                ctx.lyrics
+                    .load_for_with_browser(track, session_captions, is_music, &sync_mode_pref)
+                    .await;
                 let current_line = ctx.lyrics.current_line(track.position).await;
                 let raw_lrc = ctx.lyrics.raw_lrc().await;
                 let lyricsfile = ctx.lyrics.lyricsfile().await;
+                let wordsync_lines = ctx.lyrics.wordsync_lines().await;
                 let lyrics_sync_mode = ctx.lyrics.sync_mode().await;
+                let lyrics_source = ctx.lyrics.lyrics_source().await;
+                let caption_label = ctx.lyrics.caption_label().await;
                 IpcResponse::Ok(serde_json::json!({
                     "current_line": current_line,
                     "position": track.position,
                     "raw_lrc": raw_lrc,
                     "lyricsfile": lyricsfile,
+                    "wordsync_lines": wordsync_lines,
                     "lyrics_sync_mode": lyrics_sync_mode,
+                    "lyrics_source": lyrics_source,
+                    "caption_label": caption_label,
                 }))
             } else {
                 IpcResponse::Ok(serde_json::json!({
@@ -514,18 +783,39 @@ where
                     "position": 0.0,
                     "raw_lrc": null,
                     "lyricsfile": null,
+                    "wordsync_lines": [],
                     "lyrics_sync_mode": "none",
+                    "lyrics_source": "none",
+                    "caption_label": null,
                 }))
             }
         }
         IpcRequest::GetDiagnostics => {
-            let state = ctx.state_rx.borrow().clone();
+            let now = unix_now_secs();
+            let (state, _, browser_snapshot) = effective_now(&ctx, now).await;
             let beat = ctx.beat_rx.borrow().clone();
             // Non-blocking read of cached lyrics status (never stalls UDS IPC behind HTTP retries)
-            let lyrics_sync_mode = if state.track.is_some() {
-                ctx.lyrics.sync_mode().await
+            let (lyrics_sync_mode, lyrics_source, caption_label) = if state.track.is_some() {
+                (
+                    ctx.lyrics.sync_mode().await,
+                    ctx.lyrics.lyrics_source().await,
+                    ctx.lyrics.caption_label().await,
+                )
             } else {
-                "none"
+                ("none", "none", None)
+            };
+            let browser_connected = browser_snapshot.as_ref().is_some_and(|b| {
+                now.is_finite()
+                    && b.updated_at.is_finite()
+                    && (now - b.updated_at) <= BROWSER_STALE_SECS
+            });
+            let browser_name = if browser_connected {
+                browser_snapshot
+                    .as_ref()
+                    .map(|b| b.browser_name.clone())
+                    .unwrap_or_default()
+            } else {
+                String::new()
             };
             let track = state.track.as_ref();
             IpcResponse::Ok(serde_json::json!({
@@ -534,8 +824,43 @@ where
                 "track_title": track.and_then(|t| t.title.clone()).unwrap_or_default(),
                 "track_artist": track.and_then(|t| t.artist.clone()).unwrap_or_default(),
                 "lyrics_sync_mode": lyrics_sync_mode,
+                "lyrics_source": lyrics_source,
+                "caption_label": caption_label,
+                "browser_connected": browser_connected,
+                "browser_name": browser_name,
                 "audio_capture_active": beat.active_capture,
             }))
+        }
+        IpcRequest::BrowserSync(payload) => {
+            let now = unix_now_secs();
+            let updated = {
+                let mut guard = ctx.browser_state.write().await;
+                let next = apply_browser_sync(guard.as_ref(), payload, now);
+                *guard = Some(next.clone());
+                next
+            };
+            let mpris = ctx.mpris_rx.borrow().clone();
+            let mpris_ts = *ctx.mpris_last_play_ts.read().await;
+            let (effective, _) = resolve_effective_state(&mpris, mpris_ts, Some(&updated), now);
+            sync_play_watch(&ctx.play_tx, effective.track.as_ref().is_some_and(|t| t.playing));
+            let _ = ctx.state_tx.send(effective);
+            IpcResponse::Ok(serde_json::json!({
+                "status": "synced",
+                "has_captions": updated.captions.as_ref().is_some_and(|c| !c.cues.is_empty()),
+            }))
+        }
+        IpcRequest::ClearBrowserState => {
+            let now = unix_now_secs();
+            {
+                let mut guard = ctx.browser_state.write().await;
+                *guard = None;
+            }
+            let mpris = ctx.mpris_rx.borrow().clone();
+            let mpris_ts = *ctx.mpris_last_play_ts.read().await;
+            let (effective, _) = resolve_effective_state(&mpris, mpris_ts, None, now);
+            sync_play_watch(&ctx.play_tx, effective.track.as_ref().is_some_and(|t| t.playing));
+            let _ = ctx.state_tx.send(effective);
+            IpcResponse::Ok(serde_json::json!({"status": "cleared"}))
         }
         IpcRequest::GetBeat => {
             let beat = ctx.beat_rx.borrow().clone();
@@ -576,9 +901,11 @@ where
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             let _ = aura_mpris::send_player_action_to(&ctx.mpris_conn, &action, preferred.as_deref()).await;
-            #[cfg(not(unix))]
+            #[cfg(target_os = "macos")]
+            let _ = aura_mpris::send_player_action_to(&action, preferred.as_deref()).await;
+            #[cfg(target_os = "windows")]
             let _ = aura_mpris::send_player_action_to(&action, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"action": action, "status": "dispatched"}))
         }
@@ -589,9 +916,11 @@ where
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             let _ = aura_mpris::seek_relative_to(&ctx.mpris_conn, delta_seconds, preferred.as_deref()).await;
-            #[cfg(not(unix))]
+            #[cfg(target_os = "macos")]
+            let _ = aura_mpris::seek_relative_to(delta_seconds, preferred.as_deref()).await;
+            #[cfg(target_os = "windows")]
             let _ = aura_mpris::seek_relative_to(delta_seconds, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"seek_delta": delta_seconds, "status": "dispatched"}))
         }
@@ -602,9 +931,11 @@ where
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             let _ = aura_mpris::set_position_to(&ctx.mpris_conn, position_seconds, preferred.as_deref()).await;
-            #[cfg(not(unix))]
+            #[cfg(target_os = "macos")]
+            let _ = aura_mpris::set_position_to(position_seconds, preferred.as_deref()).await;
+            #[cfg(target_os = "windows")]
             let _ = aura_mpris::set_position_to(position_seconds, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"set_position": position_seconds, "status": "dispatched"}))
         }
@@ -615,9 +946,11 @@ where
                 .track
                 .as_ref()
                 .map(|t| t.source.clone());
-            #[cfg(unix)]
+            #[cfg(target_os = "linux")]
             let _ = aura_mpris::set_volume_to(&ctx.mpris_conn, volume, preferred.as_deref()).await;
-            #[cfg(not(unix))]
+            #[cfg(target_os = "macos")]
+            let _ = aura_mpris::set_volume_to(volume, preferred.as_deref()).await;
+            #[cfg(target_os = "windows")]
             let _ = aura_mpris::set_volume_to(volume, preferred.as_deref()).await;
             IpcResponse::Ok(serde_json::json!({"volume": aura_mpris::clamp_volume(volume), "status": "dispatched"}))
         }
@@ -679,5 +1012,121 @@ mod tests {
             player_connected: true,
         };
         assert_eq!(live_state_at(paused, 1060.0).track.unwrap().position, 25.0);
+    }
+
+    fn mk_mpris(source: &str, title: &str, playing: bool) -> NowPlayingState {
+        NowPlayingState {
+            track: Some(Track {
+                title: Some(title.into()),
+                playing,
+                source: source.into(),
+                ..Default::default()
+            }),
+            player_connected: true,
+        }
+    }
+
+    fn mk_browser_payload(video_id: Option<&str>, playing: bool, captions: Option<BrowserCaptionTrack>, clear_captions: bool) -> BrowserSyncPayload {
+        BrowserSyncPayload {
+            playing,
+            position: 12.0,
+            duration: 210.0,
+            title: "Video Title".into(),
+            artist: "Channel".into(),
+            album: String::new(),
+            artwork_url: String::new(),
+            host: "www.youtube.com".into(),
+            url: "https://www.youtube.com/watch?v=abc".into(),
+            video_id: video_id.map(str::to_string),
+            is_music: true,
+            browser_name: "Chrome".into(),
+            captions,
+            clear_captions,
+        }
+    }
+
+    #[test]
+    fn test_is_browser_mpris_source() {
+        for s in [
+            "chromium",
+            "org.mpris.MediaPlayer2.chromium.instance42",
+            "google-chrome",
+            "firefox",
+            "brave",
+            "microsoft-edge",
+            "opera",
+            "vivaldi",
+            "zen-browser",
+            "librewolf",
+        ] {
+            assert!(is_browser_mpris_source(s), "expected browser match for {s}");
+        }
+        assert!(!is_browser_mpris_source("spotify"));
+        assert!(!is_browser_mpris_source("vlc"));
+        assert!(!is_browser_mpris_source("knowledge-player"));
+    }
+
+    #[test]
+    fn test_resolve_effective_state_arbitration_and_expiry() {
+        let browser = apply_browser_sync(None, mk_browser_payload(Some("vid1"), true, None, false), 100.0);
+        assert_eq!(browser.track.source, "browser:www.youtube.com");
+
+        // Fresh browser overrides playing Chromium MPRIS.
+        let chromium = mk_mpris("chromium.instance99", "Raw Tab", true);
+        let (eff, active) = resolve_effective_state(&chromium, 150.0, Some(&browser), 102.0);
+        assert_eq!(eff.track.unwrap().source, "browser:www.youtube.com");
+        assert!(active.is_some());
+
+        // Playing Spotify overrides paused browser.
+        let paused_browser = apply_browser_sync(Some(&browser), mk_browser_payload(Some("vid1"), false, None, false), 102.0);
+        let spotify = mk_mpris("spotify", "Spotify Song", true);
+        let (eff2, active2) = resolve_effective_state(&spotify, 100.0, Some(&paused_browser), 103.0);
+        assert_eq!(eff2.track.unwrap().source, "spotify");
+        assert!(active2.is_none());
+
+        // Playing Spotify started AFTER browser overrides browser; newer browser play overrides Spotify.
+        let (eff3, _) = resolve_effective_state(&spotify, 105.0, Some(&browser), 104.0);
+        assert_eq!(eff3.track.unwrap().source, "spotify");
+        let (eff4, _) = resolve_effective_state(&spotify, 90.0, Some(&browser), 104.0);
+        assert_eq!(eff4.track.unwrap().source, "browser:www.youtube.com");
+
+        // Stale browser (> 6.0s) expires back to MPRIS.
+        let (eff5, active5) = resolve_effective_state(&chromium, 90.0, Some(&browser), 106.1);
+        assert_eq!(eff5.track.unwrap().source, "chromium.instance99");
+        assert!(active5.is_none());
+    }
+
+    #[test]
+    fn test_browser_sync_retains_captions_for_same_video_id() {
+        let caps = BrowserCaptionTrack {
+            video_id: "vid1".into(),
+            language: "en".into(),
+            label: "English".into(),
+            is_auto_generated: false,
+            source: "youtube_captions".into(),
+            cues: vec![aura_core::ipc::CaptionCue {
+                start_ms: 1000,
+                end_ms: 2000,
+                text: "Hello".into(),
+                words: vec![],
+            }],
+        };
+
+        let s1 = apply_browser_sync(None, mk_browser_payload(Some("vid1"), true, Some(caps), false), 100.0);
+        assert!(s1.captions.is_some());
+
+        // Subsequent heartbeat with captions: None retains cached captions and keeps last_play_ts.
+        let s2 = apply_browser_sync(Some(&s1), mk_browser_payload(Some("vid1"), true, None, false), 101.0);
+        assert!(s2.captions.is_some());
+        assert_eq!(s2.last_play_ts, 100.0);
+
+        // clear_captions: true wipes them.
+        let s3 = apply_browser_sync(Some(&s2), mk_browser_payload(Some("vid1"), true, None, true), 102.0);
+        assert!(s3.captions.is_none());
+
+        // Changing video_id drops previous video's captions.
+        let s4 = apply_browser_sync(Some(&s2), mk_browser_payload(Some("vid2"), true, None, false), 103.0);
+        assert!(s4.captions.is_none());
+        assert_eq!(s4.last_play_ts, 103.0);
     }
 }

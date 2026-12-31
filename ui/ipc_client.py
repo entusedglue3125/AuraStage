@@ -339,3 +339,11 @@ class AuraStageIpcClient:
         """Trigger a keycap sound effect ('down' or 'up')."""
         resp = self.send_request("play_sound", {"key_type": key_type})
         return resp.get("status") == "ok"
+
+    def browser_sync(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Forward active browser playback and optional captions to aurastaged."""
+        return self.send_request("browser_sync", payload)
+
+    def clear_browser_state(self) -> Dict[str, Any]:
+        """Clear active browser playback state inside aurastaged."""
+        return self.send_request("clear_browser_state")

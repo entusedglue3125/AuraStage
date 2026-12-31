@@ -9,6 +9,7 @@ const { URL, fileURLToPath } = require('url');
 const { AuraStageIpcClient, defaultConfigDir } = require('./ipc-client');
 const { UpdateManager, isSafeUpdateUrl } = require('./updater');
 const { NotchServices } = require('./notch-services');
+const { BrowserLinkManager, isAllowedExtensionOrigin } = require('./browser-link');
 
 let yamlLib = null;
 try {
@@ -103,6 +104,12 @@ const DEFAULT_MOTION_SETTINGS = {
   notchGamingMode: 'off',
   notchAlarmSound: 'chime',
   notchAlarmVolume: 75,
+  karaokeEngine: 'ai',
+  karaokeProfile: 'cpu',
+  karaokeVocalLevel: 0,
+  karaokeTargetScope: 'active_player',
+  youtubeSyncMode: 'auto',
+  youtubeCaptionLang: 'auto',
 };
 
 const MIME_BY_EXT = {
@@ -123,9 +130,25 @@ const MIME_BY_EXT = {
 };
 
 const LOOPBACK_ORIGIN_RE = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?$/;
+const CAPTION_LANG_RE = /^[a-zA-Z0-9_-]{2,12}$/;
+const VALID_YT_SYNC_MODES = ['auto', 'captions_first', 'lyrics_first'];
+const MAX_BROWSER_SYNC_BYTES = 4 * 1024 * 1024;
+const BROWSER_EXTENSION_PATHS = new Set([
+  '/api/browser/sync',
+  '/api/browser/heartbeat',
+  '/api/browser/gone',
+]);
 
 function isLoopbackOrigin(origin) {
   return Boolean(origin && LOOPBACK_ORIGIN_RE.test(String(origin).trim()));
+}
+
+function normCaptionLang(val, fallback = 'auto') {
+  if (typeof val === 'string') {
+    const clean = val.trim();
+    if (CAPTION_LANG_RE.test(clean)) return clean;
+  }
+  return fallback;
 }
 
 function normChoice(val, validList, fallback) {
@@ -301,6 +324,25 @@ function normalizeMotionSettings(data = {}) {
     lyricColor: normHexColor(src.lyricColor, DEFAULT_MOTION_SETTINGS.lyricColor),
     highlightColor: normHexColor(src.highlightColor, DEFAULT_MOTION_SETTINGS.highlightColor),
     secondaryColor: normHexColor(src.secondaryColor, DEFAULT_MOTION_SETTINGS.secondaryColor),
+    karaokeEngine: normChoice(src.karaokeEngine, ['ai'], DEFAULT_MOTION_SETTINGS.karaokeEngine),
+    karaokeProfile: normChoice(src.karaokeProfile, ['cpu', 'gpu'], DEFAULT_MOTION_SETTINGS.karaokeProfile),
+    karaokeVocalLevel: normInt(src.karaokeVocalLevel, 0, 100, DEFAULT_MOTION_SETTINGS.karaokeVocalLevel),
+    karaokeTargetScope: normChoice(
+      src.karaokeTargetScope,
+      ['active_player', 'all_media'],
+      DEFAULT_MOTION_SETTINGS.karaokeTargetScope,
+    ),
+    youtubeSyncMode: normChoice(
+      src.youtubeSyncMode || src.youtube_sync_mode,
+      VALID_YT_SYNC_MODES,
+      DEFAULT_MOTION_SETTINGS.youtubeSyncMode,
+    ),
+    youtubeCaptionLang: normCaptionLang(
+      src.youtubeCaptionLang !== undefined && src.youtubeCaptionLang !== null
+        ? src.youtubeCaptionLang
+        : src.youtube_caption_lang,
+      DEFAULT_MOTION_SETTINGS.youtubeCaptionLang,
+    ),
     nowPlayingWidget: normChoice(
       src.nowPlayingWidget,
       ['none', 'minimal_pill', 'vinyl_corner', 'top_island'],
@@ -448,15 +490,16 @@ function parseWordsyncYaml(lyricsfile) {
   }
 }
 
-function buildDiagnosticsPayload(state, lyricsData, beatData) {
+function buildDiagnosticsPayload(state, lyricsData, beatData, browserStatus = null) {
   const st = state || {};
   const lyr = lyricsData || {};
   const beat = beatData || {};
+  const bl = browserStatus || {};
   const track = st.track && typeof st.track === 'object' ? st.track : {};
   const title = String(track.title || '');
   const artist = String(track.artist || '');
   const src = String(track.source || '');
-  const playerConnected = Boolean(st.player_connected) || src.startsWith('org.mpris.MediaPlayer2.');
+  const playerConnected = Boolean(st.player_connected) || src.startsWith('org.mpris.MediaPlayer2.') || src.startsWith('browser:');
   let syncMode = String(lyr.lyrics_sync_mode || '');
   if (!['word_sync', 'line_sync', 'plain', 'none'].includes(syncMode)) {
     if (lyr.lyricsfile) syncMode = 'word_sync';
@@ -469,6 +512,10 @@ function buildDiagnosticsPayload(state, lyricsData, beatData) {
     trackTitle: title,
     trackArtist: artist,
     lyricsSyncMode: syncMode,
+    lyricsSource: String(lyr.lyrics_source || 'none'),
+    captionLabel: lyr.caption_label !== undefined ? lyr.caption_label : null,
+    browserConnected: Boolean(bl.connected) || src.startsWith('browser:'),
+    browserName: String(bl.browserName || ''),
     audioCaptureActive: Boolean(beat.active_capture),
   };
 }
@@ -544,6 +591,14 @@ class BridgeServer {
     this.notchServices = opts.notchServices || new NotchServices(this.configDir, {
       electron: opts.electron || null,
       enableClipboardPoller: opts.enableClipboardPoller !== false,
+    });
+    this.browserLink = opts.browserLink || new BrowserLinkManager({
+      configDir: this.configDir,
+      extensionDir: opts.extensionDir,
+      openFolder: opts.openExtensionFolder,
+      which: opts.whichBrowser,
+      defaultDownloadsDir: opts.defaultDownloadsDir,
+      electron: opts.electron || null,
     });
 
     this._writeBridgeToken();
@@ -635,6 +690,8 @@ class BridgeServer {
       keep_screen_awake: normalized.keepScreenAwake,
       monitor_selection: normalized.monitorSelection,
       enabled_monitors: normalized.enabledMonitors,
+      youtube_sync_mode: normalized.youtubeSyncMode,
+      youtube_caption_lang: normalized.youtubeCaptionLang,
       ...normalized,
     };
     this.ipc.saveSettings(ipcSettings).catch(() => {});
@@ -907,20 +964,72 @@ class BridgeServer {
     res.end(body);
   }
 
+  _bridgeUrl() {
+    return `http://127.0.0.1:${this.port}`;
+  }
+
+  _extensionSettingsPayload() {
+    const cur = this.loadMotionSettings();
+    return {
+      youtubeSyncMode: cur.youtubeSyncMode,
+      youtubeCaptionLang: cur.youtubeCaptionLang,
+    };
+  }
+
+  _isExtensionCorsPath(req) {
+    try {
+      const parsed = new URL(req.url || '/', `http://127.0.0.1:${this.port}`);
+      return BROWSER_EXTENSION_PATHS.has(parsed.pathname);
+    } catch {
+      return false;
+    }
+  }
+
   _commonHeaders(req, extra = {}) {
     const origin = (req.headers.origin || '').trim();
+    const isExtPath = this._isExtensionCorsPath(req);
     const out = {
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Aura-Token, Authorization',
+      'Access-Control-Allow-Headers': isExtPath
+        ? 'Content-Type, X-Verse-Link-Token, X-Aura-Token, Authorization'
+        : 'Content-Type, X-Aura-Token, Authorization',
       'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
       Pragma: 'no-cache',
       ...extra,
     };
-    if (isLoopbackOrigin(origin)) {
+    if (isExtPath) {
+      if (origin && isAllowedExtensionOrigin(origin)) {
+        out['Access-Control-Allow-Origin'] = origin;
+        out.Vary = 'Origin';
+      }
+    } else if (isLoopbackOrigin(origin)) {
       out['Access-Control-Allow-Origin'] = origin;
       out.Vary = 'Origin';
     }
     return out;
+  }
+
+  _authorizeLoopbackGet(req, res) {
+    const origin = (req.headers.origin || '').trim();
+    if (origin && !isLoopbackOrigin(origin)) {
+      this._sendJson(res, req, 403, { status: 'error', message: 'Forbidden origin' });
+      return false;
+    }
+    return true;
+  }
+
+  _authorizeExtensionPost(req, res) {
+    const origin = (req.headers.origin || '').trim();
+    if (origin && !isAllowedExtensionOrigin(origin)) {
+      this._sendJson(res, req, 403, { status: 'error', message: 'Forbidden origin' });
+      return false;
+    }
+    const token = String(req.headers['x-verse-link-token'] || '').trim();
+    if (!this.browserLink.verifyToken(token)) {
+      this._sendJson(res, req, 401, { status: 'error', message: 'Unauthorized' });
+      return false;
+    }
+    return true;
   }
 
   _authorizePost(req, res) {
@@ -945,21 +1054,45 @@ class BridgeServer {
     return true;
   }
 
-  _readBody(req) {
+  _readBody(req, maxBytes = 2 * 1024 * 1024) {
     return new Promise((resolve, reject) => {
+      const clHeader = req.headers['content-length'];
+      if (clHeader !== undefined) {
+        const cl = Number.parseInt(String(clHeader), 10);
+        if (!Number.isFinite(cl) || cl < 0) {
+          const err = new Error('Invalid Content-Length');
+          err.statusCode = 400;
+          reject(err);
+          return;
+        }
+        if (cl > maxBytes) {
+          const err = new Error('Payload too large');
+          err.statusCode = 413;
+          reject(err);
+          return;
+        }
+      }
       const chunks = [];
       let total = 0;
+      let tooLarge = false;
       req.on('data', chunk => {
         total += chunk.length;
-        if (total > 2 * 1024 * 1024) {
-          reject(new Error('Request too large'));
+        if (total > maxBytes) {
+          tooLarge = true;
+          const err = new Error('Payload too large');
+          err.statusCode = 413;
+          reject(err);
           req.destroy();
           return;
         }
         chunks.push(chunk);
       });
-      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-      req.on('error', reject);
+      req.on('end', () => {
+        if (!tooLarge) resolve(Buffer.concat(chunks).toString('utf8'));
+      });
+      req.on('error', err => {
+        if (!tooLarge) reject(err);
+      });
     });
   }
 
@@ -971,11 +1104,19 @@ class BridgeServer {
       const clientLyricsSig = parsedUrl.searchParams.get('lyrics_sig') || '';
       let rawLrc = '';
       let wordsyncLines = [];
+      let lyricsSource = 'none';
+      let captionLabel = null;
       if (!isLite) {
         // Fetch lyrics BEFORE sampling state so slow remote LRC lookups never make track.position stale.
         const lyr = await this.ipc.getLyrics();
         rawLrc = lyr.raw_lrc || '';
-        wordsyncLines = this._parseWordsyncCached(lyr.lyricsfile);
+        if (Array.isArray(lyr.wordsync_lines) && lyr.wordsync_lines.length > 0) {
+          wordsyncLines = lyr.wordsync_lines;
+        } else {
+          wordsyncLines = this._parseWordsyncCached(lyr.lyricsfile);
+        }
+        lyricsSource = String(lyr.lyrics_source || 'none');
+        captionLabel = lyr.caption_label !== undefined ? lyr.caption_label : null;
       }
       const state = await this.ipc.getState();
 
@@ -1000,6 +1141,8 @@ class BridgeServer {
             posSec = durationSec > 0 ? Math.min(durationSec, posSec + elapsed) : posSec + elapsed;
           }
         }
+        const rawSource = String(t.source || '');
+        const trackSource = rawSource.startsWith('browser:') ? rawSource : 'spotify_mpris';
         trackDict = {
           title: t.title || 'Unknown Track',
           artist: t.artist || 'Unknown Artist',
@@ -1009,7 +1152,7 @@ class BridgeServer {
           playing: Boolean(t.playing),
           artwork_url: this._registerArtworkUrl(t.artwork_url || ''),
           volume: t.volume !== undefined && t.volume !== null ? Number(t.volume) : 1.0,
-          source: 'spotify_mpris',
+          source: trackSource,
         };
       }
 
@@ -1018,6 +1161,7 @@ class BridgeServer {
       if (!isLite) {
         const sigSrc =
           `${trackDict.title}::${trackDict.artist}::` +
+          `${lyricsSource}::${captionLabel || ''}::` +
           `${rawLrc.length}::${wordsyncLines.length}::` +
           `${rawLrc.slice(0, 64)}::${rawLrc.slice(-64)}`;
         lyricsSig = crypto.createHash('md5').update(sigSrc, 'utf8').digest('hex').slice(0, 12);
@@ -1033,6 +1177,8 @@ class BridgeServer {
         track: trackDict,
         lrc: rawLrc,
         wordsync_lines: wordsyncLines,
+        lyrics_source: lyricsSource,
+        caption_label: captionLabel,
         lyrics_sig: lyricsSig,
         settings: this.loadMotionSettings(),
         powerState: this.getPowerState(),
@@ -1100,6 +1246,7 @@ class BridgeServer {
         this.ipc.getBeat(),
       ]);
       const diag = await this.ipc.getDiagnostics();
+      const blStatus = this.browserLink.getStatus(this._bridgeUrl());
       let payload;
       if (diag && 'player_connected' in diag) {
         payload = {
@@ -1108,12 +1255,37 @@ class BridgeServer {
           trackTitle: String(diag.track_title || ''),
           trackArtist: String(diag.track_artist || ''),
           lyricsSyncMode: String(diag.lyrics_sync_mode || 'none'),
+          lyricsSource: String(diag.lyrics_source || 'none'),
+          captionLabel: diag.caption_label !== undefined ? diag.caption_label : null,
+          browserConnected: Boolean(diag.browser_connected) || Boolean(blStatus.connected),
+          browserName: String(diag.browser_name || blStatus.browserName || ''),
           audioCaptureActive: Boolean(diag.audio_capture_active),
         };
       } else {
-        payload = buildDiagnosticsPayload(st, lyr, beat);
+        payload = buildDiagnosticsPayload(st, lyr, beat, blStatus);
       }
       this._sendJson(res, req, 200, { status: 'ok', diagnostics: payload });
+      return;
+    }
+    if (p === '/api/browser/status') {
+      if (!this._authorizeLoopbackGet(req, res)) return;
+      this._sendJson(res, req, 200, { status: 'ok', ...this.browserLink.getStatus(this._bridgeUrl()) });
+      return;
+    }
+    if (p === '/api/browser/extension.zip') {
+      if (!this._authorizeLoopbackGet(req, res)) return;
+      const targetBrowser = parsedUrl.searchParams.get('browser') || 'chromium';
+      try {
+        const zipBuf = this.browserLink.buildExtensionZipBytes(this._bridgeUrl(), targetBrowser);
+        res.writeHead(200, this._commonHeaders(req, {
+          'Content-Type': 'application/zip',
+          'Content-Disposition': 'attachment; filename="Verse-Browser-Extension.zip"',
+          'Content-Length': String(zipBuf.length),
+        }));
+        res.end(zipBuf);
+      } catch (err) {
+        this._sendJson(res, req, 404, { status: 'error', message: String(err.message || err) });
+      }
       return;
     }
     if (p === '/api/sync-offset') {
@@ -1184,15 +1356,102 @@ class BridgeServer {
     res.end(data);
   }
 
-  async _handlePost(req, res, parsedUrl) {
-    if (!this._authorizePost(req, res)) return;
+  async _handleBrowserExtensionPost(req, res, parsedUrl) {
     const p = parsedUrl.pathname;
+    let bodyObj = {};
+    try {
+      const maxBytes = p === '/api/browser/sync' ? MAX_BROWSER_SYNC_BYTES : 2 * 1024 * 1024;
+      const raw = await this._readBody(req, maxBytes);
+      bodyObj = raw ? JSON.parse(raw) : {};
+    } catch (err) {
+      const code = err && err.statusCode ? err.statusCode : 400;
+      this._sendJson(res, req, code, { status: 'error', message: String(err.message || err) });
+      return;
+    }
+    if (!bodyObj || typeof bodyObj !== 'object' || Array.isArray(bodyObj)) {
+      this._sendJson(res, req, 400, { status: 'error', message: 'Expected JSON object' });
+      return;
+    }
+
+    if (p === '/api/browser/sync') {
+      this.browserLink.recordSync(bodyObj);
+      await this.ipc.browserSync(bodyObj);
+      this._sendJson(res, req, 200, {
+        status: 'ok',
+        commands: this.browserLink.popCommands(),
+        settings: this._extensionSettingsPayload(),
+      });
+      return;
+    }
+    if (p === '/api/browser/heartbeat') {
+      this.browserLink.recordHeartbeat(bodyObj);
+      this._sendJson(res, req, 200, {
+        status: 'ok',
+        commands: this.browserLink.popCommands(),
+        settings: this._extensionSettingsPayload(),
+      });
+      return;
+    }
+    if (p === '/api/browser/gone') {
+      this.browserLink.recordGone();
+      await this.ipc.clearBrowserState();
+      this._sendJson(res, req, 200, { status: 'ok' });
+      return;
+    }
+    this._sendJson(res, req, 404, { status: 'error', message: 'Not found' });
+  }
+
+  async _handlePost(req, res, parsedUrl) {
+    const p = parsedUrl.pathname;
+    if (BROWSER_EXTENSION_PATHS.has(p)) {
+      if (!this._authorizeExtensionPost(req, res)) return;
+      await this._handleBrowserExtensionPost(req, res, parsedUrl);
+      return;
+    }
+    if (!this._authorizePost(req, res)) return;
     let bodyObj;
     try {
       const raw = await this._readBody(req);
       bodyObj = raw ? JSON.parse(raw) : {};
     } catch (err) {
-      this._sendJson(res, req, 400, { status: 'error', message: String(err) });
+      const code = err && err.statusCode ? err.statusCode : 400;
+      this._sendJson(res, req, code, { status: 'error', message: String(err.message || err) });
+      return;
+    }
+
+    if (p === '/api/browser/download-extension') {
+      try {
+        const targetBrowser = bodyObj.targetBrowser || 'chromium';
+        const result = this.browserLink.exportExtensionBundle(this._bridgeUrl(), targetBrowser);
+        if (bodyObj.openFolder) {
+          await this.browserLink.openExtensionFolder(this._bridgeUrl());
+        }
+        this._sendJson(res, req, 200, { status: 'ok', ...result });
+      } catch (err) {
+        const code = err && err.code === 'ENOENT' ? 404 : 500;
+        this._sendJson(res, req, code, { status: 'error', message: String(err.message || err) });
+      }
+      return;
+    }
+    if (p === '/api/browser/open-folder') {
+      try {
+        const result = await this.browserLink.openExtensionFolder(this._bridgeUrl());
+        this._sendJson(res, req, 200, { status: 'ok', ...result });
+      } catch (err) {
+        const code = err && err.code === 'ENOENT' ? 404 : 500;
+        this._sendJson(res, req, code, { status: 'error', message: String(err.message || err) });
+      }
+      return;
+    }
+    if (p === '/api/browser/regenerate-token') {
+      this.browserLink.regenerateToken();
+      this._sendJson(res, req, 200, { status: 'ok', ...this.browserLink.getStatus(this._bridgeUrl()) });
+      return;
+    }
+    if (p === '/api/browser/disconnect') {
+      await this.ipc.clearBrowserState();
+      this.browserLink.recordGone({ resetSeen: true });
+      this._sendJson(res, req, 200, { status: 'ok', ...this.browserLink.getStatus(this._bridgeUrl()) });
       return;
     }
 
@@ -1289,12 +1548,32 @@ class BridgeServer {
         this._sendJson(res, req, 200, { status: 'ok', dispatched: action });
         setImmediate(() => this.handlers.onQuit?.());
         return;
-      } else if (action === 'play_pause' || action === 'next' || action === 'previous') {
+      } else if (action === 'play_pause') {
+        const st = await this.ipc.getState();
+        const src = String((st && st.track && st.track.source) || '');
+        if (src.startsWith('browser:')) {
+          this.browserLink.enqueueCommand('toggle');
+        } else {
+          await this.ipc.playerAction(action);
+        }
+      } else if (action === 'next' || action === 'previous') {
         await this.ipc.playerAction(action);
       } else if (action === 'seek' && payload !== undefined && payload !== null) {
-        await this.ipc.setPosition(Number(payload));
+        const st = await this.ipc.getState();
+        const src = String((st && st.track && st.track.source) || '');
+        if (src.startsWith('browser:')) {
+          this.browserLink.enqueueCommand('seek', Number(payload));
+        } else {
+          await this.ipc.setPosition(Number(payload));
+        }
       } else if (action === 'seek_delta' && payload !== undefined && payload !== null) {
-        await this.ipc.seekDelta(Number(payload));
+        const st = await this.ipc.getState();
+        const src = String((st && st.track && st.track.source) || '');
+        if (src.startsWith('browser:')) {
+          this.browserLink.enqueueCommand('skip', Number(payload));
+        } else {
+          await this.ipc.seekDelta(Number(payload));
+        }
       } else if (action === 'set_volume' && payload !== undefined && payload !== null) {
         await this.ipc.setVolume(Number(payload));
       } else if (action === 'save_settings' && payload) {
@@ -1381,7 +1660,11 @@ class BridgeServer {
         try {
           if (req.method === 'OPTIONS') {
             const origin = (req.headers.origin || '').trim();
-            if (origin && !isLoopbackOrigin(origin)) {
+            const isExtPath = this._isExtensionCorsPath(req);
+            const allowed = isExtPath
+              ? isAllowedExtensionOrigin(origin)
+              : (!origin || isLoopbackOrigin(origin));
+            if (!allowed) {
               res.writeHead(403, { 'Content-Length': '0' });
               res.end();
               return;
@@ -1452,6 +1735,7 @@ class BridgeServer {
       if (p === '/api/notch/controls/focus') return this._sendJson(res, req, 200, { status: 'ok', focus: await svc.getFocusState() });
       if (p === '/api/notch/controls/volume') return this._sendJson(res, req, 200, { status: 'ok', volume: await svc.getSystemVolume() });
       if (p === '/api/notch/mixer') return this._sendJson(res, req, 200, { status: 'ok', ...(await svc.listMixerApps()) });
+      if (p === '/api/notch/karaoke/status') return this._sendJson(res, req, 200, { status: 'ok', karaoke: svc.getKaraokeStatus() });
       if (p === '/api/notch/clipboard') return this._sendJson(res, req, 200, { status: 'ok', items: svc.getClipboardItems() });
       if (p === '/api/notch/shelf') return this._sendJson(res, req, 200, { status: 'ok', items: svc.getShelfItems() });
       if (p === '/api/notch/convert/capabilities') return this._sendJson(res, req, 200, { status: 'ok', capabilities: svc.getConvertCapabilities() });
@@ -1518,6 +1802,9 @@ class BridgeServer {
       if (p === '/api/notch/controls/focus') return this._sendJson(res, req, 200, { status: 'ok', focus: await svc.setFocusState(Boolean(data.active)) });
       if (p === '/api/notch/controls/volume') return this._sendJson(res, req, 200, { status: 'ok', volume: await svc.setSystemVolume(data.level, data.muted) });
       if (p === '/api/notch/mixer') return this._sendJson(res, req, 200, { status: 'ok', ...(await svc.setMixerApp(data.id, data.level, data.muted)) });
+      if (p === '/api/notch/karaoke' || p === '/api/notch/karaoke/install-ai' || p === '/api/notch/karaoke/recover') {
+        return this._sendJson(res, req, 200, { status: 'ok', karaoke: svc.getKaraokeStatus(), settings: this.cachedSettings || DEFAULT_MOTION_SETTINGS });
+      }
       if (p === '/api/notch/media/focus-app') return this._sendJson(res, req, 200, { status: 'ok', focused: await svc.focusPlayingApp(data.source, data.title) });
       if (p === '/api/notch/clipboard/copy') return this._sendJson(res, req, 200, { status: 'ok', copied: svc.copyClipboardItem(data.id) });
       if (p === '/api/notch/clipboard/delete') return this._sendJson(res, req, 200, { status: 'ok', items: svc.deleteClipboardItem(data.id) });

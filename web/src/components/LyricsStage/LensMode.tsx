@@ -26,7 +26,7 @@ const Z_KEYS = [24, 0, -16, -24] as const;
 const OPACITY_PAST_KEYS = [1, 0.84, 0, 0] as const;
 const OPACITY_FUTURE_KEYS = [1, 0.74, 0.14, 0] as const;
 
-export const LensMode: React.FC<LensModeProps> = ({ lines, currentTimeMs, palette }) => {
+export const LensMode: React.FC<LensModeProps> = React.memo(({ lines, currentTimeMs, palette }) => {
   const activeInfo = useMemo(
     () => resolveActiveLine(lines, currentTimeMs),
     [lines, currentTimeMs]
@@ -80,8 +80,8 @@ export const LensMode: React.FC<LensModeProps> = ({ lines, currentTimeMs, palett
           color,
           transform: `translate3d(-50%, calc(-50% + ${y.toFixed(2)}px), ${z.toFixed(1)}px) rotateX(${rot.toFixed(2)}deg) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
           opacity,
-          textShadow: `0 0 34px ${accent}66, 0 6px 26px rgba(0,0,0,0.65)`,
-          willChange: 'transform, opacity',
+          textShadow: `0 0 14px ${accent}66, 0 4px 14px rgba(0,0,0,0.6)`,
+          willChange: absD <= 1.2 ? 'transform, opacity' : 'auto',
           backfaceVisibility: 'hidden',
         }}
       >
@@ -110,4 +110,8 @@ export const LensMode: React.FC<LensModeProps> = ({ lines, currentTimeMs, palett
       </div>
     </div>
   );
-};
+}, (prev, next) =>
+  prev.lines === next.lines &&
+  prev.currentTimeMs === next.currentTimeMs &&
+  prev.palette === next.palette
+);
