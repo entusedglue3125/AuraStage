@@ -4,6 +4,20 @@ All notable changes to **AuraStage** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-31
+
+### Added
+- **macOS Apple Silicon Port & Unsigned DMG (Beta)**: Added native macOS daemon backends (`ScreenCaptureKit` system audio capture on macOS 13+, `osascript` playback control for Apple Music & Spotify, `/usr/bin/afplay` sound playback, IP geolocation fallback), Electron DMG packaging (`Verse-1.5.0-mac-arm64.dmg` with `build/entitlements.mac.plist`), and unified GitHub Actions release publishing (`SHA256SUMS.txt` and `latest.json` now include `macos_dmg`).
+- **Studio AI Karaoke Mode (Linux PipeWire)**: Added on-demand local ONNX Runtime streaming vocal removal (`UVR_MDXNET_1_9703.onnx` CPU default, optional CUDA GPU `UVR-MDX-NET-Inst_HQ_3.onnx` profile), vocal level slider (`0–100%`), `active_player` / `all_media` scope toggle, `K` shortcut, live routing telemetry, automatic lyrics latency compensation, and graceful unsupported notices on Windows/macOS.
+- **YouTube & YouTube Music Browser Extension Sync**: Added companion MV3 extension (Chromium & auto-transformed Firefox ZIP export) with 48-hex pairing token, loopback-only bridge validation, 3-layer caption capture (`/api/timedtext`, player track API, live DOM fallback), **Smart Auto / Captions First / Lyrics First** sync modes, caption language selector, generic media playback sync, and `BrowserSyncPanel` UI.
+- **Render Performance Pass**: Added `React.memo` comparators across all 12 lyric modes and `AlbumCoverBg`, GPU-only `scaleX`/transform sweeps, rAF frame pacing, collapsed-island throttling, and `BroadcastChannel('aurastage_beat_v1')` beat sharing.
+
+### Fixed
+- Hardened `browser-extension/` with loopback-only Bridge URL validation (`isLoopbackBridgeUrl()`), `event.origin` checks on `window` message listeners, and inline error feedback in the extension popup.
+- Fixed `openBrowserExtensionFolder()` in `web/src/services/ipc.ts` to read `data?.opened ?? data?.ok`, matching both Python and Electron bridge responses.
+- Guarded global keyboard shortcuts in `web/src/App.tsx` when interacting with `<select>` dropdowns (e.g., Caption Language).
+- Unified `release.yml` and `release-mac.yml` via `workflow_call` on Node.js 22 to eliminate parallel `action-gh-release` races and include macOS DMG checksums/metadata atomically in every release.
+
 ## [1.4.0] - 2026-12-30
 
 ### Added
