@@ -133,14 +133,27 @@ export interface AskConfig {
   hasKeys: Record<AskProvider, boolean>;
 }
 
-export interface AiUsageProvider {
+export type AgentStatus = 'running' | 'working' | 'idle' | 'waiting' | 'done' | 'error';
+
+export interface RunningAgent {
   id: string;
+  agent: string;
   name: string;
-  detected: boolean;
-  signedIn: boolean;
-  accountHint: string;
-  details: string;
-  checkedAt: number;
+  status: AgentStatus;
+  summary: string;
+  pid: number | null;
+  processCount: number;
+  cpuPct: number;
+  memoryMb: number;
+  uptime: string;
+  windowId: string | null;
+  windowTitle: string;
+  canFocus: boolean;
+  source: 'process' | 'reported' | 'merged';
+  progress: number | null;
+  cwd: string;
+  url: string;
+  updatedAt: number;
 }
 
 export type TradingProvider = 'edgrapi' | 'trading212';
@@ -554,10 +567,21 @@ export const notchApi = {
     }
   },
 
-  // AI Usage
-  async getUsage(): Promise<AiUsageProvider[]> {
-    const res = await getJson<{ providers: AiUsageProvider[] }>('/api/notch/usage', 2500);
-    return res?.providers ?? [];
+  // Live AI Agents
+  async getAgents(): Promise<RunningAgent[]> {
+    const res = await getJson<{ agents: RunningAgent[] }>('/api/notch/agents', 3000);
+    return res?.agents ?? [];
+  },
+  async focusAgent(agent: Pick<RunningAgent, 'id' | 'agent' | 'pid' | 'windowId' | 'windowTitle' | 'url'>): Promise<{ focused: boolean; method: string }> {
+    const res = await postJson<{ focused: boolean; method: string }>('/api/notch/agents/focus', {
+      id: agent.id,
+      agent: agent.agent,
+      pid: agent.pid,
+      windowId: agent.windowId,
+      windowTitle: agent.windowTitle,
+      url: agent.url,
+    });
+    return { focused: Boolean(res?.focused), method: String(res?.method || 'none') };
   },
 
   // Trading 212 & Edgrapi

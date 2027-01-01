@@ -10,7 +10,7 @@ Provides local, privacy-preserving backend services for all Dynamic Island / Not
 - File Converter (Pillow images, CSV/JSON/XLSX/MD/HTML/TXT, FFmpeg audio/video)
 - Encrypted Vault (AES-256-GCM + PBKDF2 310k, server-side PIN lockout & RFC 6238 TOTP)
 - AI Ask streaming SSE proxy (Anthropic, OpenAI, OpenRouter, Gemini, Ollama, Custom)
-- Local AI CLI usage inspector (Claude Code, Codex, Gemini CLI, Cursor)
+- Live AI Agents monitor & focus launcher (Antigravity, Hermes, Claude Code, Codex, Gemini CLI, OpenCode, Cursor, Aider, Ollama)
 - Trading 212 read-only portfolio summary & Edgrapi SEC/Congress/Insider intel
 - Discord local voice IPC status & actions
 - Enhanced Open-Meteo weather (current, hourly, 7-day, UV, geocoding search)
@@ -329,11 +329,15 @@ class NotchServicesManager:
         self.secrets_path = os.path.join(config_dir, "notch_secrets.json")
         self.trading_history_path = os.path.join(config_dir, "notch_trading_history.json")
         self.edgrapi_cache_path = os.path.join(config_dir, "notch_edgrapi_cache.json")
+        self.agents_live_path = os.path.join(config_dir, "agents_live.json")
 
         self._store_lock = threading.RLock()
         self._shelf_lock = threading.RLock()
         self._secrets_lock = threading.RLock()
         self._trading_lock = threading.RLock()
+        self._agents_lock = threading.RLock()
+        self._reported_agents: Dict[str, Dict[str, Any]] = {}
+        self._agent_cpu_prev: Dict[int, Tuple[float, float]] = {}
         self._edgrapi_account_cache: Optional[Dict[str, Any]] = None
         self._edgrapi_account_cache_ts: float = 0.0
         self._chart_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
@@ -1737,57 +1741,666 @@ class NotchServicesManager:
                         if delta:
                             yield str(delta)
 
-    # ── 11. Local AI CLI Usage Inspector ────────────────────────────────────
+    # ── 11. Live AI Agents Monitor & Focus Launcher ────────────────────────
 
-    def get_ai_usage(self) -> List[Dict[str, Any]]:
-        home = os.path.expanduser("~")
+    _AGENT_SPECS: Tuple[Dict[str, Any], ...] = (
+        {
+            "key": "antigravity",
+            "name": "Antigravity",
+            "tokens": ("antigravity-app", "/opt/antigravity/", "override_ide_name antigravity", "antigravity"),
+            "wm_hints": ("antigravity",),
+            "app_names": ("Antigravity", "antigravity-app"),
+            "is_helper": ("--type=renderer", "--type=gpu-process", "--type=zygote", "--type=utility", "sidecar_sdk", "mcp_entry"),
+            "exclude": ("aurastage", "verse", "notch_services", "bridge_server", "grep ", "tail ", "less ", "cat "),
+        },
+        {
+            "key": "hermes",
+            "name": "Hermes Agent",
+            "tokens": ("hermes-agent", "/.hermes/", "hermes"),
+            "wm_hints": ("hermes",),
+            "app_names": ("Hermes", "hermes"),
+            "is_helper": ("mcp-server-",),
+            "exclude": ("aurastage", "obsidian", "grep "),
+        },
+        {
+            "key": "claude",
+            "name": "Claude Code",
+            "tokens": ("@anthropic-ai/claude-code", "/bin/claude", "claude-code", "claude "),
+            "wm_hints": ("claude",),
+            "app_names": ("Claude", "claude"),
+            "is_helper": (),
+            "exclude": ("grep ", "claude-desktop-not-matching-empty"),
+        },
+        {
+            "key": "codex",
+            "name": "Codex CLI",
+            "tokens": ("@openai/codex", "/bin/codex", "codex "),
+            "wm_hints": ("codex",),
+            "app_names": ("Codex", "codex"),
+            "is_helper": (),
+            "exclude": ("grep ",),
+        },
+        {
+            "key": "gemini",
+            "name": "Gemini CLI",
+            "tokens": ("@google/gemini-cli", "/bin/gemini", "gemini-cli"),
+            "wm_hints": ("gemini cli",),
+            "app_names": ("Gemini CLI",),
+            "is_helper": (),
+            "exclude": ("brave", "chrome", "firefox", "google-chrome", "language_server", "antigravity", "grep "),
+        },
+        {
+            "key": "opencode",
+            "name": "OpenCode",
+            "tokens": ("/.opencode/", "/bin/opencode", "opencode serve", "opencode "),
+            "wm_hints": ("opencode",),
+            "app_names": ("OpenCode", "opencode"),
+            "is_helper": (),
+            "exclude": ("grep ",),
+        },
+        {
+            "key": "cursor",
+            "name": "Cursor",
+            "tokens": ("/cursor/", "cursor.appimage", "cursor "),
+            "wm_hints": ("cursor",),
+            "app_names": ("Cursor", "cursor"),
+            "is_helper": ("--type=renderer", "--type=gpu-process", "--type=zygote", "--type=utility"),
+            "exclude": ("grep ", "cursor-theme", "xcursor"),
+        },
+        {
+            "key": "aider",
+            "name": "Aider",
+            "tokens": ("/bin/aider", "aider-chat", "python -m aider"),
+            "wm_hints": ("aider",),
+            "app_names": ("Aider", "aider"),
+            "is_helper": (),
+            "exclude": ("grep ",),
+        },
+        {
+            "key": "ollama",
+            "name": "Ollama",
+            "tokens": ("/bin/ollama", "ollama serve", "ollama run"),
+            "wm_hints": ("ollama",),
+            "app_names": ("Ollama", "ollama"),
+            "is_helper": (),
+            "exclude": ("grep ",),
+        },
+    )
+
+    _AGENT_TTL_SECONDS: float = 300.0
+    _VALID_AGENT_STATUSES: Tuple[str, ...] = ("running", "working", "idle", "waiting", "done", "error")
+
+    @staticmethod
+    def _format_uptime(seconds: float) -> str:
+        s = max(0, int(seconds))
+        if s < 60:
+            return f"{s}s"
+        m, s = divmod(s, 60)
+        if m < 60:
+            return f"{m}m {s}s" if m < 10 else f"{m}m"
+        h, m = divmod(m, 60)
+        if h < 24:
+            return f"{h}h {m}m"
+        d, h = divmod(h, 24)
+        return f"{d}d {h}h"
+
+    @classmethod
+    def _classify_agent_process(cls, comm: str, args: str) -> Optional[Tuple[Dict[str, Any], bool]]:
+        """Return (agent_spec, is_helper) for a process command line, or None."""
+        comm_l = (comm or "").lower().strip()
+        args_l = (args or "").lower().strip()
+        # Ignore Verse's own processes and generic shells/inspectors
+        if any(skip in args_l for skip in ("aurastage.py", "bridge_server.py", "notch_services.py", "aurastaged")):
+            return None
+        if comm_l in ("sh", "bash", "zsh", "fish", "grep", "rg", "ps", "xprop", "wmctrl", "xdotool"):
+            return None
+        # Ignore MCP server helpers spawned under agents unless matched to parent agent later
+        for spec in cls._AGENT_SPECS:
+            if any(ex in args_l for ex in spec["exclude"]):
+                continue
+            matched = False
+            for tok in spec["tokens"]:
+                if tok == comm_l or tok in args_l:
+                    # For short bare names ("hermes", "antigravity"), guard against substring noise
+                    if " " not in tok and "/" not in tok and "." not in tok:
+                        pat = rf"(?:^|[\s/_\-]){re.escape(tok)}(?:$|[\s/_\-\.:])"
+                        if not (comm_l.startswith(tok) or re.search(pat, args_l)):
+                            continue
+                    matched = True
+                    break
+            if matched:
+                is_helper = any(h in args_l for h in spec["is_helper"])
+                # Treat standalone MCP servers as helpers of their parent
+                if "mcp-server" in comm_l or "mcp_server" in args_l:
+                    is_helper = True
+                return spec, is_helper
+        return None
+
+    def _list_desktop_windows(self) -> List[Dict[str, Any]]:
+        """Enumerate top-level X11 windows with PID, class, and title using xprop."""
+        if os.name == "nt" or not shutil.which("xprop"):
+            return []
+        rc, out, _ = _run_cmd(["xprop", "-root", "_NET_CLIENT_LIST"], timeout=1.0)
+        if rc != 0 or not out:
+            return []
+        wids = re.findall(r"0x[0-9a-fA-F]+", out.decode("utf-8", errors="ignore"))
+        windows: List[Dict[str, Any]] = []
+        for wid in wids[:64]:
+            rc_w, out_w, _ = _run_cmd(
+                ["xprop", "-id", wid, "_NET_WM_PID", "WM_CLASS", "_NET_WM_NAME", "WM_NAME"],
+                timeout=0.5,
+            )
+            if rc_w != 0 or not out_w:
+                continue
+            txt = out_w.decode("utf-8", errors="ignore")
+            pid_val: Optional[int] = None
+            m_pid = re.search(r"_NET_WM_PID\(CARDINAL\)\s*=\s*(\d+)", txt)
+            if m_pid:
+                try:
+                    pid_val = int(m_pid.group(1))
+                except ValueError:
+                    pid_val = None
+            wm_class = ""
+            m_cls = re.search(r"WM_CLASS\([^)]+\)\s*=\s*(.+)", txt)
+            if m_cls:
+                wm_class = m_cls.group(1).strip().lower()
+            title = ""
+            m_title = re.search(r'_NET_WM_NAME\([^)]+\)\s*=\s*"((?:[^"\\]|\\.)*)"', txt)
+            if not m_title:
+                m_title = re.search(r'WM_NAME\([^)]+\)\s*=\s*"((?:[^"\\]|\\.)*)"', txt)
+            if m_title:
+                title = m_title.group(1).replace('\\"', '"').strip()
+            # Skip desktop icons / wallpaper layers / Verse's own windows
+            if any(skip in wm_class for skip in ("fresco-wallpaper", "aurastage", "verse")) or title.startswith("Desktop Icons"):
+                continue
+            windows.append({
+                "windowId": wid,
+                "pid": pid_val,
+                "wmClass": wm_class,
+                "title": title,
+            })
+        return windows
+
+    @staticmethod
+    def _activate_x11_window(window_id: str) -> bool:
+        """Activate an X11 window via EWMH _NET_ACTIVE_WINDOW using libX11 directly."""
+        if not re.fullmatch(r"0x[0-9a-fA-F]+", str(window_id or "").strip()):
+            return False
+        wid = int(window_id, 16)
+        if wid <= 0:
+            return False
+        # Fast path: wmctrl / xdotool if installed
+        if shutil.which("wmctrl"):
+            rc, _, _ = _run_cmd(["wmctrl", "-ia", window_id], timeout=0.8)
+            if rc == 0:
+                return True
+        if shutil.which("xdotool"):
+            rc, _, _ = _run_cmd(["xdotool", "windowactivate", str(wid)], timeout=0.8)
+            if rc == 0:
+                return True
+        # Zero-dependency fallback: direct libX11 EWMH _NET_ACTIVE_WINDOW message
+        if os.name == "nt":
+            return False
+        try:
+            import ctypes
+
+            class _XData(ctypes.Union):
+                _fields_ = [("b", ctypes.c_char * 20), ("s", ctypes.c_short * 10), ("l", ctypes.c_long * 5)]
+
+            class _XClientMsg(ctypes.Structure):
+                _fields_ = [
+                    ("type", ctypes.c_int),
+                    ("serial", ctypes.c_ulong),
+                    ("send_event", ctypes.c_int),
+                    ("display", ctypes.c_void_p),
+                    ("window", ctypes.c_ulong),
+                    ("message_type", ctypes.c_ulong),
+                    ("format", ctypes.c_int),
+                    ("data", _XData),
+                ]
+
+            class _XEvent(ctypes.Union):
+                _fields_ = [("type", ctypes.c_int), ("xclient", _XClientMsg), ("pad", ctypes.c_long * 24)]
+
+            x11 = ctypes.CDLL("libX11.so.6")
+            x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+            x11.XDefaultRootWindow.restype = ctypes.c_ulong
+            x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+            x11.XInternAtom.restype = ctypes.c_ulong
+            x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_bool]
+            x11.XSendEvent.restype = ctypes.c_int
+            x11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_bool, ctypes.c_long, ctypes.POINTER(_XEvent)]
+            x11.XMapRaised.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            x11.XFlush.argtypes = [ctypes.c_void_p]
+
+            disp = x11.XOpenDisplay(None)
+            if not disp:
+                return False
+            try:
+                root = x11.XDefaultRootWindow(disp)
+                atom = x11.XInternAtom(disp, b"_NET_ACTIVE_WINDOW", False)
+                ev = _XEvent()
+                ev.xclient.type = 33  # ClientMessage
+                ev.xclient.serial = 0
+                ev.xclient.send_event = 1
+                ev.xclient.display = disp
+                ev.xclient.window = wid
+                ev.xclient.message_type = atom
+                ev.xclient.format = 32
+                ev.xclient.data.l[0] = 2  # pager / user-initiated activation
+                ev.xclient.data.l[1] = 0  # CurrentTime
+                ev.xclient.data.l[2] = 0
+                ev.xclient.data.l[3] = 0
+                ev.xclient.data.l[4] = 0
+                mask = (1 << 20) | (1 << 19)  # SubstructureRedirectMask | SubstructureNotifyMask
+                x11.XSendEvent(disp, root, False, mask, ctypes.byref(ev))
+                x11.XMapRaised(disp, wid)
+                x11.XFlush(disp)
+                return True
+            finally:
+                x11.XCloseDisplay(disp)
+        except Exception:
+            return False
+
+    def _collect_agent_processes(self) -> List[Dict[str, Any]]:
+        """Collect raw process records using psutil (preferred) or ps fallback."""
+        records: List[Dict[str, Any]] = []
+        now = time.time()
+        if psutil is not None:
+            try:
+                next_cpu_prev: Dict[int, Tuple[float, float]] = {}
+                for proc in psutil.process_iter(["pid", "ppid", "name", "cmdline", "cpu_times", "memory_info", "create_time"]):
+                    try:
+                        info = proc.info
+                        pid = int(info.get("pid") or 0)
+                        if pid <= 0:
+                            continue
+                        cmdline = info.get("cmdline") or []
+                        args = " ".join(str(x) for x in cmdline)
+                        comm = str(info.get("name") or "")
+                        mem_info = info.get("memory_info")
+                        rss_mb = (float(mem_info.rss) / (1024.0 * 1024.0)) if mem_info is not None else 0.0
+                        ctime = float(info.get("create_time") or now)
+                        uptime_s = max(0.0, now - ctime)
+                        cpu_pct = 0.0
+                        ctimes = info.get("cpu_times")
+                        if ctimes is not None:
+                            total_cpu = float(getattr(ctimes, "user", 0.0) or 0.0) + float(getattr(ctimes, "system", 0.0) or 0.0)
+                            next_cpu_prev[pid] = (total_cpu, now)
+                            prev = self._agent_cpu_prev.get(pid)
+                            if prev is not None and (now - prev[1]) > 0.1:
+                                delta_cpu = max(0.0, total_cpu - prev[0])
+                                cpu_pct = min(100.0 * (os.cpu_count() or 1), (delta_cpu / (now - prev[1])) * 100.0)
+                            elif uptime_s > 1.0 and total_cpu > 0.0:
+                                cpu_pct = min(100.0 * (os.cpu_count() or 1), (total_cpu / uptime_s) * 100.0)
+                        records.append({
+                            "pid": pid,
+                            "ppid": int(info.get("ppid") or 0),
+                            "comm": comm,
+                            "args": args,
+                            "cpuPct": cpu_pct,
+                            "memoryMb": rss_mb,
+                            "uptimeS": uptime_s,
+                        })
+                    except Exception:
+                        continue
+                if records:
+                    self._agent_cpu_prev = next_cpu_prev
+                    return records
+            except Exception:
+                pass
+        # Fallback: `ps`
+        rc, out, _ = _run_cmd(["ps", "-eo", "pid,ppid,pcpu,rss,etimes,comm,args"], timeout=1.5)
+        if rc != 0 or not out:
+            return records
+        for line in out.decode("utf-8", errors="ignore").splitlines()[1:]:
+            parts = line.strip().split(None, 6)
+            if len(parts) < 6:
+                continue
+            try:
+                pid = int(parts[0])
+                ppid = int(parts[1])
+                cpu = float(parts[2])
+                rss_mb = float(parts[3]) / 1024.0
+                uptime_s = float(parts[4])
+                comm = parts[5]
+                args = parts[6] if len(parts) > 6 else comm
+                records.append({
+                    "pid": pid,
+                    "ppid": ppid,
+                    "comm": comm,
+                    "args": args,
+                    "cpuPct": cpu,
+                    "memoryMb": rss_mb,
+                    "uptimeS": uptime_s,
+                })
+            except ValueError:
+                continue
+        return records
+
+    def _load_live_reported_agents(self) -> List[Dict[str, Any]]:
+        """Merge in-memory reported agents with optional local heartbeat file (TTL-pruned)."""
         now_ms = int(time.time() * 1000)
+        ttl_ms = int(self._AGENT_TTL_SECONDS * 1000)
+        merged: Dict[str, Dict[str, Any]] = {}
 
-        def _entry(pid: str, name: str, paths: List[str], hint: str, details: str) -> Dict[str, Any]:
-            existing = [p for p in paths if os.path.exists(p)]
-            return {
-                "id": pid,
-                "name": name,
-                "detected": len(existing) > 0,
-                "signedIn": len(existing) > 0,
-                "accountHint": hint if existing else "Not detected locally",
-                "details": details if existing else "Sign in with the CLI on this machine to show local status.",
-                "checkedAt": now_ms,
-            }
+        with self._agents_lock:
+            stale = [k for k, v in self._reported_agents.items() if (now_ms - int(v.get("updatedAt") or 0)) > ttl_ms]
+            for k in stale:
+                self._reported_agents.pop(k, None)
+            for k, v in self._reported_agents.items():
+                merged[k] = dict(v)
 
-        claude_paths = [
-            os.path.join(home, ".claude", ".credentials.json"),
-            os.path.join(home, ".claude.json"),
-        ]
-        claude_hint = "Local session found"
-        claude_details = "Claude Code login detected"
-        if os.path.isfile(claude_paths[1]):
-            meta = _read_json_file(claude_paths[1], {})
-            if isinstance(meta, dict) and isinstance(meta.get("oauthAccount"), dict):
-                acct = meta["oauthAccount"]
-                claude_hint = str(acct.get("emailAddress") or acct.get("displayName") or "Signed in")
-                if acct.get("organizationName"):
-                    claude_details = f"Org: {acct['organizationName']}"
+        if os.path.isfile(self.agents_live_path):
+            raw = _read_json_file(self.agents_live_path, None)
+            items: List[Any] = []
+            if isinstance(raw, list):
+                items = raw
+            elif isinstance(raw, dict):
+                if isinstance(raw.get("agents"), list):
+                    items = raw["agents"]
+                else:
+                    items = list(raw.values())
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                rid = str(item.get("id") or item.get("agent") or "").strip()[:80]
+                if not rid:
+                    continue
+                updated = int(item.get("updatedAt") or 0)
+                if updated > 0 and (now_ms - updated) > ttl_ms:
+                    continue
+                if rid not in merged or updated >= int(merged[rid].get("updatedAt") or 0):
+                    merged[rid] = self._normalize_reported_agent(item, updated or now_ms)
+        return list(merged.values())
 
-        codex_paths = [os.path.join(home, ".codex", "auth.json"), os.path.join(home, ".codex", "config.toml")]
-        gemini_paths = [os.path.join(home, ".gemini", "oauth_creds.json"), os.path.join(home, ".gemini", "google_accounts.json")]
-        gemini_hint = "Local session found"
-        if os.path.isfile(gemini_paths[1]):
-            ga = _read_json_file(gemini_paths[1], {})
-            if isinstance(ga, dict) and ga.get("active"):
-                gemini_hint = str(ga["active"])
+    def _normalize_reported_agent(self, payload: Dict[str, Any], updated_at: Optional[int] = None) -> Dict[str, Any]:
+        now_ms = int(time.time() * 1000)
+        agent_key = str(payload.get("agent") or payload.get("id") or "custom").strip().lower()[:40]
+        raw_id = str(payload.get("id") or f"reported:{agent_key}").strip()[:80]
+        status = str(payload.get("status") or "working").strip().lower()
+        if status not in self._VALID_AGENT_STATUSES:
+            status = "working"
+        progress_raw = payload.get("progress")
+        progress: Optional[int] = None
+        if progress_raw is not None:
+            try:
+                progress = max(0, min(100, int(round(float(progress_raw)))))
+            except (TypeError, ValueError):
+                progress = None
+        pid_val: Optional[int] = None
+        if payload.get("pid") is not None:
+            try:
+                p = int(payload["pid"])
+                if p > 0:
+                    pid_val = p
+            except (TypeError, ValueError):
+                pid_val = None
+        raw_url = str(payload.get("url") or "").strip()[:400]
+        safe_url = raw_url if re.match(r"^(https?|antigravity)://\S+$", raw_url, re.I) else ""
+        return {
+            "id": raw_id,
+            "agent": agent_key,
+            "name": str(payload.get("name") or agent_key.title()).strip()[:60],
+            "status": status,
+            "summary": str(payload.get("summary") or payload.get("task") or "").strip()[:160],
+            "progress": progress,
+            "pid": pid_val,
+            "windowTitle": str(payload.get("windowTitle") or "").strip()[:120],
+            "cwd": str(payload.get("cwd") or "").strip()[:200],
+            "url": safe_url,
+            "updatedAt": int(updated_at or now_ms),
+        }
 
-        cursor_paths = [
-            os.path.join(home, ".config", "Cursor", "User", "globalStorage", "state.vscdb"),
-            os.path.join(home, ".cursor"),
-        ]
+    def report_agent(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Accept live task/progress updates pushed by local AI agents or hooks."""
+        if not isinstance(payload, dict):
+            raise ValueError("Invalid agent payload")
+        raw_id = str(payload.get("id") or payload.get("agent") or "").strip()[:80]
+        if payload.get("clear"):
+            with self._agents_lock:
+                if raw_id:
+                    self._reported_agents.pop(raw_id, None)
+                    self._reported_agents.pop(f"reported:{raw_id}", None)
+                else:
+                    self._reported_agents.clear()
+            return {"cleared": True, "agents": self.get_running_agents()}
+        entry = self._normalize_reported_agent(payload)
+        with self._agents_lock:
+            self._reported_agents[entry["id"]] = entry
+        return {"entry": entry, "agents": self.get_running_agents()}
 
-        return [
-            _entry("claude", "Claude Code", claude_paths, claude_hint, claude_details),
-            _entry("codex", "Codex / ChatGPT", codex_paths, "Local session found", "Codex CLI login detected"),
-            _entry("gemini", "Gemini CLI", gemini_paths, gemini_hint, "Gemini CLI credentials detected"),
-            _entry("cursor", "Cursor", cursor_paths, "Local installation found", "Cursor local storage detected"),
-        ]
+    def get_running_agents(self) -> List[Dict[str, Any]]:
+        """Detect live running AI agent processes, group helpers, and match desktop windows."""
+        now_ms = int(time.time() * 1000)
+        procs = self._collect_agent_processes()
+        ppid_map: Dict[int, int] = {int(p["pid"]): int(p["ppid"]) for p in procs}
+        windows = self._list_desktop_windows()
+
+        def _is_descendant(child_pid: int, ancestor_pids: set) -> bool:
+            cur = child_pid
+            for _ in range(10):
+                if cur in ancestor_pids:
+                    return True
+                nxt = ppid_map.get(cur, 0)
+                if nxt <= 1 or nxt == cur:
+                    return False
+                cur = nxt
+            return False
+
+        # Group processes by canonical agent key
+        grouped: Dict[str, Dict[str, Any]] = {}
+        spec_by_key = {s["key"]: s for s in self._AGENT_SPECS}
+
+        for p in procs:
+            hit = self._classify_agent_process(p["comm"], p["args"])
+            if not hit:
+                continue
+            spec, is_helper = hit
+            key = spec["key"]
+            g = grouped.get(key)
+            if g is None:
+                g = {
+                    "key": key,
+                    "name": spec["name"],
+                    "pids": set(),
+                    "primaryPid": int(p["pid"]),
+                    "primaryIsHelper": is_helper,
+                    "primaryUptime": float(p["uptimeS"]),
+                    "primaryCpu": float(p["cpuPct"]),
+                    "processCount": 0,
+                    "cpuPct": 0.0,
+                    "memoryMb": 0.0,
+                    "uptimeS": float(p["uptimeS"]),
+                    "cmdHint": p["args"],
+                }
+                grouped[key] = g
+            g["pids"].add(int(p["pid"]))
+            g["processCount"] += 1
+            g["cpuPct"] += float(p["cpuPct"])
+            g["memoryMb"] += float(p["memoryMb"])
+            if float(p["uptimeS"]) > g["uptimeS"]:
+                g["uptimeS"] = float(p["uptimeS"])
+            # Prefer a non-helper root/main process as the primary PID
+            if (g["primaryIsHelper"] and not is_helper) or (
+                g["primaryIsHelper"] == is_helper and float(p["uptimeS"]) > g["primaryUptime"]
+            ):
+                g["primaryPid"] = int(p["pid"])
+                g["primaryIsHelper"] = is_helper
+                g["primaryUptime"] = float(p["uptimeS"])
+                g["primaryCpu"] = float(p["cpuPct"])
+                g["cmdHint"] = p["args"]
+
+        # Merge live reported agent heartbeats
+        reported_list = self._load_live_reported_agents()
+        reported_by_key: Dict[str, Dict[str, Any]] = {}
+        extra_reported: List[Dict[str, Any]] = []
+        for rep in reported_list:
+            ak = rep["agent"]
+            if ak in grouped and ak not in reported_by_key:
+                reported_by_key[ak] = rep
+            else:
+                extra_reported.append(rep)
+
+        results: List[Dict[str, Any]] = []
+        for key, g in grouped.items():
+            spec = spec_by_key.get(key, {})
+            matched_win: Optional[Dict[str, Any]] = None
+            pids = g["pids"]
+            # 1. Exact PID or ancestor match against X11 windows
+            for w in windows:
+                wpid = w.get("pid")
+                if wpid and (wpid in pids or _is_descendant(wpid, pids)):
+                    matched_win = w
+                    break
+            # 2. Fallback WM_CLASS / title hint match
+            if matched_win is None:
+                hints = spec.get("wm_hints") or ()
+                for w in windows:
+                    blob = f"{w.get('wmClass', '')} {w.get('title', '')}".lower()
+                    if any(h in blob for h in hints):
+                        matched_win = w
+                        break
+
+            rep = reported_by_key.get(key)
+            cpu_val = round(g["cpuPct"], 1)
+            mem_val = int(round(g["memoryMb"]))
+            status = rep["status"] if rep else ("working" if cpu_val >= 5.0 else "running")
+            win_title = (matched_win.get("title") if matched_win else "") or (rep["windowTitle"] if rep else "")
+            summary = (rep["summary"] if rep and rep["summary"] else "") or win_title
+            if not summary:
+                summary = "Background service active" if "serve" in g["cmdHint"].lower() else "Running locally"
+            window_id = matched_win.get("windowId") if matched_win else None
+            results.append({
+                "id": f"{key}:{g['primaryPid']}",
+                "agent": key,
+                "name": rep["name"] if rep and rep["name"] else g["name"],
+                "status": status,
+                "summary": summary[:160],
+                "pid": g["primaryPid"],
+                "processCount": g["processCount"],
+                "cpuPct": cpu_val,
+                "memoryMb": mem_val,
+                "uptime": self._format_uptime(g["uptimeS"]),
+                "windowId": window_id,
+                "windowTitle": win_title[:120],
+                "canFocus": bool(window_id or (rep and rep.get("url")) or g["primaryPid"]),
+                "source": "merged" if rep else "process",
+                "progress": rep["progress"] if rep else None,
+                "cwd": rep["cwd"] if rep else "",
+                "url": rep["url"] if rep else "",
+                "updatedAt": rep["updatedAt"] if rep else now_ms,
+            })
+
+        # Add standalone reported entries (e.g., extra conversations or remote tasks)
+        for rep in extra_reported:
+            win_title = rep.get("windowTitle") or ""
+            matched_win = None
+            if rep.get("pid"):
+                for w in windows:
+                    if w.get("pid") == rep["pid"]:
+                        matched_win = w
+                        break
+            if matched_win is None and win_title:
+                tl = win_title.lower()
+                for w in windows:
+                    if tl in w.get("title", "").lower():
+                        matched_win = w
+                        break
+            window_id = matched_win.get("windowId") if matched_win else None
+            results.append({
+                "id": rep["id"],
+                "agent": rep["agent"],
+                "name": rep["name"],
+                "status": rep["status"],
+                "summary": rep["summary"] or win_title or "Reported active",
+                "pid": rep.get("pid"),
+                "processCount": 1 if rep.get("pid") else 0,
+                "cpuPct": 0.0,
+                "memoryMb": 0,
+                "uptime": "",
+                "windowId": window_id,
+                "windowTitle": (matched_win.get("title") if matched_win else win_title)[:120],
+                "canFocus": bool(window_id or rep.get("url") or rep.get("pid")),
+                "source": "reported",
+                "progress": rep.get("progress"),
+                "cwd": rep.get("cwd") or "",
+                "url": rep.get("url") or "",
+                "updatedAt": rep["updatedAt"],
+            })
+
+        # Sort: active working/error/waiting first, then desktop-focusable windows, then CPU
+        status_rank = {"working": 0, "waiting": 1, "error": 2, "running": 3, "idle": 4, "done": 5}
+        results.sort(
+            key=lambda a: (
+                status_rank.get(a["status"], 4),
+                0 if a.get("windowId") else 1,
+                -float(a.get("cpuPct") or 0.0),
+                a["name"].lower(),
+            )
+        )
+        return results
+
+    def focus_agent(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Focus or open the running AI agent's desktop window or URL."""
+        window_id = str(payload.get("windowId") or "").strip()
+        agent_key = str(payload.get("agent") or "").strip().lower()
+        win_title = str(payload.get("windowTitle") or "").strip()
+        raw_url = str(payload.get("url") or "").strip()
+        pid_val: Optional[int] = None
+        if payload.get("pid") is not None:
+            try:
+                p = int(payload["pid"])
+                if p > 0:
+                    pid_val = p
+            except (TypeError, ValueError):
+                pid_val = None
+
+        # 1. Direct X11 window ID activation (zero external deps via libX11)
+        if window_id and self._activate_x11_window(window_id):
+            return {"focused": True, "method": "x11_window", "windowId": window_id}
+
+        # 2. Resolve window dynamically from PID, title, or agent WM_CLASS hints
+        windows = self._list_desktop_windows()
+        if pid_val:
+            for w in windows:
+                if w.get("pid") == pid_val and self._activate_x11_window(w["windowId"]):
+                    return {"focused": True, "method": "pid_window", "windowId": w["windowId"]}
+        if win_title:
+            tl = win_title.lower()
+            for w in windows:
+                if tl in w.get("title", "").lower() and self._activate_x11_window(w["windowId"]):
+                    return {"focused": True, "method": "title_window", "windowId": w["windowId"]}
+        if agent_key:
+            spec = next((s for s in self._AGENT_SPECS if s["key"] == agent_key), None)
+            hints = spec["wm_hints"] if spec else (agent_key,)
+            for w in windows:
+                blob = f"{w.get('wmClass', '')} {w.get('title', '')}".lower()
+                if any(h in blob for h in hints) and self._activate_x11_window(w["windowId"]):
+                    return {"focused": True, "method": "class_window", "windowId": w["windowId"]}
+
+        # 3. Safe URL fallback (for agents exposing a web/protocol deep link)
+        if raw_url and re.match(r"^(https?|antigravity)://\S+$", raw_url, re.I):
+            if os.name == "nt":
+                try:
+                    os.startfile(raw_url)  # type: ignore[attr-defined]
+                    return {"focused": True, "method": "url"}
+                except Exception:
+                    pass
+            elif shutil.which("xdg-open"):
+                try:
+                    subprocess.Popen(["xdg-open", raw_url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    return {"focused": True, "method": "url"}
+                except Exception:
+                    pass
+
+        # 4. Generic wmctrl / xdotool title fallback
+        if self.focus_playing_app(source=agent_key, title=win_title):
+            return {"focused": True, "method": "wm_hint"}
+
+        return {"focused": False, "method": "none"}
 
     # ── 12. Trading 212 & Edgrapi (SEC EDGAR / Insider / Congress) ──────────
 

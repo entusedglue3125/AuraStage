@@ -84,12 +84,12 @@ const DEFAULT_SETTINGS: AuraStageMotionSettings = {
   notchToolsOrder: [
     'overview', 'player', 'lyrics', 'stage', 'timer', 'todos', 'notes',
     'clipboard', 'shelf', 'ask', 'convert', 'weather', 'system',
-    'discord', 'trading', 'usage', 'vault',
+    'discord', 'trading', 'agents', 'vault',
   ],
   notchEnabledTools: [
     'overview', 'player', 'lyrics', 'stage', 'timer', 'todos', 'notes',
     'clipboard', 'shelf', 'ask', 'convert', 'weather', 'system',
-    'discord', 'trading', 'usage', 'vault',
+    'discord', 'trading', 'agents', 'vault',
   ],
   notchFocusMode: false,
   notchFocusLook: 'thin_line',

@@ -43,7 +43,7 @@ const VALID_STYLES = new Set([
 const VALID_NOTCH_TOOLS = [
   'overview', 'player', 'lyrics', 'stage', 'timer', 'todos', 'notes',
   'clipboard', 'shelf', 'ask', 'convert', 'weather', 'system',
-  'discord', 'trading', 'usage', 'vault',
+  'discord', 'trading', 'agents', 'vault',
 ];
 const VALID_NOTCH_TOOLS_SET = new Set(VALID_NOTCH_TOOLS);
 
@@ -362,7 +362,7 @@ function normalizeMotionSettings(data = {}) {
       if (!Array.isArray(src.notchToolsOrder)) return [...VALID_NOTCH_TOOLS];
       const out = [];
       for (const item of src.notchToolsOrder) {
-        const id = String(item);
+        const id = String(item) === 'usage' ? 'agents' : String(item);
         if (VALID_NOTCH_TOOLS_SET.has(id) && !out.includes(id)) out.push(id);
       }
       for (const id of VALID_NOTCH_TOOLS) {
@@ -374,7 +374,7 @@ function normalizeMotionSettings(data = {}) {
       if (!Array.isArray(src.notchEnabledTools)) return [...VALID_NOTCH_TOOLS];
       const out = [];
       for (const item of src.notchEnabledTools) {
-        const id = String(item);
+        const id = String(item) === 'usage' ? 'agents' : String(item);
         if (VALID_NOTCH_TOOLS_SET.has(id) && !out.includes(id)) out.push(id);
       }
       return out.length > 0 ? out : ['overview', 'player'];
@@ -1816,7 +1816,7 @@ class BridgeServer {
       if (p === '/api/notch/vault/status') return this._sendJson(res, req, 200, { status: 'ok', vault: svc.getVaultStatus() });
       if (p === '/api/notch/vault/items') return this._sendJson(res, req, 200, { status: 'ok', ...svc.getVaultItems() });
       if (p === '/api/notch/ask/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.getAskConfig() });
-      if (p === '/api/notch/usage') return this._sendJson(res, req, 200, { status: 'ok', providers: svc.getAiUsage() });
+      if (p === '/api/notch/agents') return this._sendJson(res, req, 200, { status: 'ok', agents: await svc.getRunningAgents(), checkedAt: Date.now() });
       if (p === '/api/notch/trading/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.getTradingConfig() });
       if (p === '/api/notch/trading/summary') return this._sendJson(res, req, 200, { status: 'ok', trading: await svc.getTradingSummary() });
       if (p === '/api/notch/trading/edgrapi') {
@@ -1899,6 +1899,8 @@ class BridgeServer {
         res.end();
         return;
       }
+      if (p === '/api/notch/agents/focus') return this._sendJson(res, req, 200, { status: 'ok', ...(await svc.focusAgent(data)) });
+      if (p === '/api/notch/agents/report') return this._sendJson(res, req, 200, { status: 'ok', ...(await svc.reportAgent(data)) });
       if (p === '/api/notch/trading/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.saveTradingConfig(data) });
       if (p === '/api/notch/discord/config') return this._sendJson(res, req, 200, { status: 'ok', config: svc.saveDiscordConfig(data) });
       if (p === '/api/notch/discord/action') return this._sendJson(res, req, 200, { status: 'ok', discord: svc.getDiscordStatus() });

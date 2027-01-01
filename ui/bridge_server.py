@@ -189,7 +189,7 @@ MOTION_SETTINGS_FILE = os.path.join(CONFIG_DIR, "motion_settings.json")
 VALID_NOTCH_TOOLS: Tuple[str, ...] = (
     "overview", "player", "lyrics", "stage", "timer", "todos", "notes",
     "clipboard", "shelf", "ask", "convert", "weather", "system",
-    "discord", "trading", "usage", "vault",
+    "discord", "trading", "agents", "vault",
 )
 
 DEFAULT_MOTION_SETTINGS: Dict[str, Any] = {
@@ -729,7 +729,7 @@ def _norm_notch_tools_order(raw: Any) -> List[str]:
         return list(VALID_NOTCH_TOOLS)
     out: List[str] = []
     for item in raw:
-        tid = str(item)
+        tid = "agents" if str(item) == "usage" else str(item)
         if tid in VALID_NOTCH_TOOLS and tid not in out:
             out.append(tid)
     for tid in VALID_NOTCH_TOOLS:
@@ -743,7 +743,7 @@ def _norm_notch_enabled_tools(raw: Any) -> List[str]:
         return list(VALID_NOTCH_TOOLS)
     out: List[str] = []
     for item in raw:
-        tid = str(item)
+        tid = "agents" if str(item) == "usage" else str(item)
         if tid in VALID_NOTCH_TOOLS and tid not in out:
             out.append(tid)
     return out if out else ["overview", "player"]
@@ -3458,8 +3458,14 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
             if path == "/api/notch/ask/config":
                 self._send_json(200, {"status": "ok", "config": svc.get_ask_config()})
                 return
-            if path == "/api/notch/usage":
-                self._send_json(200, {"status": "ok", "providers": svc.get_ai_usage()})
+            if path == "/api/notch/agents":
+                self._send_json(200, {"status": "ok", "agents": svc.get_running_agents(), "checkedAt": int(time.time() * 1000)})
+                return
+            if path == "/api/notch/agents/focus":
+                self._send_json(200, {"status": "ok", **svc.focus_agent(data)})
+                return
+            if path == "/api/notch/agents/report":
+                self._send_json(200, {"status": "ok", **svc.report_agent(data)})
                 return
             if path == "/api/notch/trading/config":
                 self._send_json(200, {"status": "ok", "config": svc.get_trading_config()})
@@ -3721,6 +3727,12 @@ class AuraStageBridgeHandler(http.server.SimpleHTTPRequestHandler):
                         self.wfile.flush()
                     except OSError:
                         pass
+                return
+            if path == "/api/notch/agents/focus":
+                self._send_json(200, {"status": "ok", **svc.focus_agent(data)})
+                return
+            if path == "/api/notch/agents/report":
+                self._send_json(200, {"status": "ok", **svc.report_agent(data)})
                 return
             if path == "/api/notch/trading/config":
                 self._send_json(200, {"status": "ok", "config": svc.save_trading_config(data)})

@@ -16,7 +16,7 @@ export type IslandTabId =
   | 'system'
   | 'discord'
   | 'trading'
-  | 'usage'
+  | 'agents'
   | 'vault';
 
 export type IslandPresentation = 'compact' | 'peek' | 'expanded';
@@ -44,7 +44,7 @@ export const NOTCH_TOOL_REGISTRY: NotchToolMeta[] = [
   { id: 'system', label: 'Hardware', shortLabel: 'Stats', category: 'system' },
   { id: 'discord', label: 'Discord Voice', shortLabel: 'Discord', category: 'services' },
   { id: 'trading', label: 'Portfolio', shortLabel: 'Stocks', category: 'services' },
-  { id: 'usage', label: 'AI Usage', shortLabel: 'Usage', category: 'services' },
+  { id: 'agents', label: 'AI Agents', shortLabel: 'Agents', category: 'services' },
   { id: 'vault', label: 'Vault', shortLabel: 'Vault', category: 'security' },
 ];
 
@@ -64,8 +64,9 @@ export function resolveNotchTools(
   const ordered: IslandTabId[] = [];
   if (Array.isArray(order)) {
     for (const raw of order) {
-      if (VALID_TOOL_IDS.has(raw) && !ordered.includes(raw as IslandTabId)) {
-        ordered.push(raw as IslandTabId);
+      const id = raw === 'usage' ? 'agents' : raw;
+      if (VALID_TOOL_IDS.has(id) && !ordered.includes(id as IslandTabId)) {
+        ordered.push(id as IslandTabId);
       }
     }
   }
@@ -74,7 +75,7 @@ export function resolveNotchTools(
   }
   const enabledSet =
     Array.isArray(enabled) && enabled.length > 0
-      ? new Set(enabled.filter(id => VALID_TOOL_IDS.has(id)))
+      ? new Set(enabled.map(id => (id === 'usage' ? 'agents' : id)).filter(id => VALID_TOOL_IDS.has(id)))
       : new Set<string>(DEFAULT_NOTCH_TOOLS_ORDER);
 
   const filtered = ordered.filter(id => {

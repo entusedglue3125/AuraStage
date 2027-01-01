@@ -351,6 +351,58 @@ class NotchServicesTests(unittest.TestCase):
         self.assertEqual(ds[0], raw_pts[0])
         self.assertEqual(ds[-1], raw_pts[-1])
 
+    def test_running_agents_grouping_report_and_migration(self):
+        from unittest.mock import patch
+
+        # Legacy "usage" slot migrates cleanly to "agents"
+        order = bridge_server._norm_notch_tools_order(["overview", "usage", "vault"])
+        self.assertIn("agents", order)
+        self.assertNotIn("usage", order)
+        self.assertEqual(order[:3], ["overview", "agents", "vault"])
+        enabled = bridge_server._norm_notch_enabled_tools(["player", "usage"])
+        self.assertEqual(enabled, ["player", "agents"])
+
+        fake_procs = [
+            {"pid": 100, "ppid": 1, "comm": "antigravity-app", "args": "/opt/antigravity/antigravity-app", "cpuPct": 3.0, "memoryMb": 250.0, "uptimeS": 600.0},
+            {"pid": 101, "ppid": 100, "comm": "antigravity-app", "args": "/opt/antigravity/antigravity-app --type=renderer", "cpuPct": 4.0, "memoryMb": 400.0, "uptimeS": 599.0},
+            {"pid": 200, "ppid": 1, "comm": "opencode", "args": "/home/u/.opencode/bin/opencode serve --service", "cpuPct": 1.2, "memoryMb": 120.0, "uptimeS": 90.0},
+            {"pid": 300, "ppid": 1, "comm": "python3", "args": "python3 /home/u/.local/share/aurastage/ui/aurastage.py", "cpuPct": 5.0, "memoryMb": 80.0, "uptimeS": 900.0},
+        ]
+        fake_wins = [
+            {"windowId": "0x123456", "pid": 100, "wmClass": "antigravity-app", "title": "Verse Notch Task"},
+        ]
+        with patch.object(self.svc, "_collect_agent_processes", return_value=fake_procs), \
+             patch.object(self.svc, "_list_desktop_windows", return_value=fake_wins):
+            agents = self.svc.get_running_agents()
+            self.assertEqual(len(agents), 2)
+            agy = next(a for a in agents if a["agent"] == "antigravity")
+            self.assertEqual(agy["processCount"], 2)
+            self.assertEqual(agy["pid"], 100)
+            self.assertEqual(agy["windowId"], "0x123456")
+            self.assertEqual(agy["summary"], "Verse Notch Task")
+            self.assertEqual(agy["status"], "working")
+
+            # Push live progress report and verify merge
+            self.svc.report_agent({"agent": "antigravity", "status": "working", "summary": "Building AgentsTool", "progress": 75})
+            merged = self.svc.get_running_agents()
+            agy2 = next(a for a in merged if a["agent"] == "antigravity")
+            self.assertEqual(agy2["source"], "merged")
+            self.assertEqual(agy2["summary"], "Building AgentsTool")
+            self.assertEqual(agy2["progress"], 75)
+
+            # Clear reported entry
+            self.svc.report_agent({"agent": "antigravity", "clear": True})
+            after = self.svc.get_running_agents()
+            agy3 = next(a for a in after if a["agent"] == "antigravity")
+            self.assertEqual(agy3["source"], "process")
+
+            # Focus prefers direct X11 window activation
+            with patch.object(self.svc, "_activate_x11_window", return_value=True) as mock_act:
+                res = self.svc.focus_agent({"windowId": "0x123456", "agent": "antigravity"})
+                self.assertTrue(res["focused"])
+                self.assertEqual(res["method"], "x11_window")
+                mock_act.assert_called_once_with("0x123456")
+
 
 if __name__ == "__main__":
     unittest.main()

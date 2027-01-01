@@ -240,6 +240,8 @@ class NotchServices {
     this.secretsPath = path.join(configDir, 'notch_secrets.json');
     this.tradingHistoryPath = path.join(configDir, 'notch_trading_history.json');
     this.edgrapiCachePath = path.join(configDir, 'notch_edgrapi_cache.json');
+    this.agentsLivePath = path.join(configDir, 'agents_live.json');
+    this.reportedAgents = new Map();
     this.edgrapiAccountCache = null;
     this.edgrapiAccountCacheTs = 0;
     this.chartCache = new Map();
@@ -1000,30 +1002,278 @@ $scr = (Get-Process -Name obs64,obs32,Bandicam,ShareX -ErrorAction SilentlyConti
     res.write('data: {"done": true}\n\n');
   }
 
-  getAiUsage() {
-    const home = os.homedir();
+  // ── Live AI Agents Monitor & Focus Launcher ─────────────────────────────
+  async getRunningAgents() {
+    const AGENT_SPECS = [
+      { key: 'antigravity', name: 'Antigravity', tokens: ['antigravity-app', '/opt/antigravity/', 'override_ide_name antigravity', 'antigravity'], appNames: ['Antigravity'], helpers: ['--type=renderer', '--type=gpu-process', '--type=zygote', '--type=utility', 'sidecar_sdk', 'mcp_entry'], exclude: ['aurastage', 'verse', 'notch_services', 'bridge_server', 'grep '] },
+      { key: 'hermes', name: 'Hermes Agent', tokens: ['hermes-agent', '/.hermes/', 'hermes'], appNames: ['Hermes'], helpers: ['mcp-server-'], exclude: ['aurastage', 'obsidian', 'grep '] },
+      { key: 'claude', name: 'Claude Code', tokens: ['@anthropic-ai/claude-code', '/bin/claude', 'claude-code', 'claude.exe', 'claude '], appNames: ['Claude'], helpers: [], exclude: ['grep '] },
+      { key: 'codex', name: 'Codex CLI', tokens: ['@openai/codex', '/bin/codex', 'codex.exe', 'codex '], appNames: ['Codex'], helpers: [], exclude: ['grep '] },
+      { key: 'gemini', name: 'Gemini CLI', tokens: ['@google/gemini-cli', '/bin/gemini', 'gemini-cli'], appNames: ['Gemini CLI'], helpers: [], exclude: ['chrome', 'brave', 'firefox', 'language_server', 'antigravity', 'grep '] },
+      { key: 'opencode', name: 'OpenCode', tokens: ['/.opencode/', '/bin/opencode', 'opencode serve', 'opencode.exe', 'opencode '], appNames: ['OpenCode'], helpers: [], exclude: ['grep '] },
+      { key: 'cursor', name: 'Cursor', tokens: ['/cursor/', 'cursor.exe', 'cursor.app', 'cursor '], appNames: ['Cursor'], helpers: ['--type=renderer', '--type=gpu-process', '--type=zygote', '--type=utility'], exclude: ['grep ', 'cursor-theme'] },
+      { key: 'aider', name: 'Aider', tokens: ['/bin/aider', 'aider-chat', 'python -m aider'], appNames: ['Aider'], helpers: [], exclude: ['grep '] },
+      { key: 'ollama', name: 'Ollama', tokens: ['/bin/ollama', 'ollama.exe', 'ollama serve', 'ollama run'], appNames: ['Ollama'], helpers: [], exclude: ['grep '] },
+    ];
     const now = Date.now();
-    const check = (id, name, paths, hint, details) => {
-      const found = paths.some(p => fs.existsSync(p));
-      return {
-        id, name, detected: found, signedIn: found,
-        accountHint: found ? hint : 'Not detected locally',
-        details: found ? details : 'Sign in with the CLI on this machine to show local status.',
-        checkedAt: now,
-      };
-    };
-      const cursorPaths = [path.join(home, '.cursor')];
-      if (process.platform === 'win32' && process.env.APPDATA) {
-        cursorPaths.push(path.join(process.env.APPDATA, 'Cursor', 'User', 'globalStorage', 'state.vscdb'));
-      } else if (process.platform === 'darwin') {
-        cursorPaths.push(path.join(home, 'Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'state.vscdb'));
+    const procs = [];
+
+    if (process.platform === 'win32') {
+      const psScript = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,WorkingSetSize | ConvertTo-Json -Compress';
+      const r = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], 2500);
+      if (r.ok && r.stdout.trim()) {
+        try {
+          const parsed = JSON.parse(r.stdout.trim());
+          const rows = Array.isArray(parsed) ? parsed : [parsed];
+          for (const row of rows) {
+            if (!row) continue;
+            procs.push({
+              pid: Number(row.ProcessId || 0),
+              ppid: Number(row.ParentProcessId || 0),
+              comm: String(row.Name || ''),
+              args: String(row.CommandLine || row.Name || ''),
+              cpuPct: 0,
+              memoryMb: Number(row.WorkingSetSize || 0) / (1024 * 1024),
+              uptimeS: 0,
+            });
+          }
+        } catch { /* ignore */ }
       }
-      return [
-        check('claude', 'Claude Code', [path.join(home, '.claude', '.credentials.json'), path.join(home, '.claude.json')], 'Local session found', 'Claude Code login detected'),
-        check('codex', 'Codex / ChatGPT', [path.join(home, '.codex', 'auth.json')], 'Local session found', 'Codex CLI login detected'),
-        check('gemini', 'Gemini CLI', [path.join(home, '.gemini', 'oauth_creds.json'), path.join(home, '.gemini', 'google_accounts.json')], 'Local session found', 'Gemini CLI credentials detected'),
-        check('cursor', 'Cursor', cursorPaths, 'Local installation found', 'Cursor local storage detected'),
-      ];
+    } else {
+      const r = await execFileAsync('ps', ['-eo', 'pid,ppid,pcpu,rss,etimes,comm,args'], 2000);
+      if (r.ok && r.stdout) {
+        for (const line of r.stdout.split('\n').slice(1)) {
+          const m = line.trim().match(/^(\d+)\s+(\d+)\s+([0-9.]+)\s+(\d+)\s+(\d+)\s+(\S+)\s*(.*)$/);
+          if (!m) continue;
+          procs.push({
+            pid: Number(m[1]),
+            ppid: Number(m[2]),
+            cpuPct: Number(m[3]),
+            memoryMb: Number(m[4]) / 1024,
+            uptimeS: Number(m[5]),
+            comm: m[6],
+            args: m[7] || m[6],
+          });
+        }
+      }
+    }
+
+    const fmtUptime = (sec) => {
+      const s = Math.max(0, Math.floor(sec || 0));
+      if (!s) return '';
+      if (s < 60) return `${s}s`;
+      const m = Math.floor(s / 60);
+      if (m < 60) return m < 10 ? `${m}m ${s % 60}s` : `${m}m`;
+      const h = Math.floor(m / 60);
+      if (h < 24) return `${h}h ${m % 60}m`;
+      return `${Math.floor(h / 24)}d ${h % 24}h`;
+    };
+
+    const grouped = new Map();
+    for (const p of procs) {
+      if (!p.pid) continue;
+      const cl = (p.comm || '').toLowerCase();
+      const al = (p.args || '').toLowerCase();
+      if (al.includes('aurastage') || al.includes('bridge.js') || al.includes('notch-services.js') || al.includes('aurastaged')) continue;
+      if (['sh', 'bash', 'zsh', 'fish', 'grep', 'rg', 'ps'].includes(cl)) continue;
+      let hit = null;
+      let isHelper = false;
+      for (const spec of AGENT_SPECS) {
+        if (spec.exclude.some(ex => al.includes(ex))) continue;
+        const matched = spec.tokens.some(tok => {
+          if (tok === cl || al.includes(tok)) {
+            if (!tok.includes(' ') && !tok.includes('/') && !tok.includes('.')) {
+              const re = new RegExp(`(?:^|[\\s/_-])${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[\\s/_-.:])`);
+              return cl.startsWith(tok) || re.test(al);
+            }
+            return true;
+          }
+          return false;
+        });
+        if (matched) {
+          hit = spec;
+          isHelper = spec.helpers.some(h => al.includes(h)) || cl.includes('mcp-server');
+          break;
+        }
+      }
+      if (!hit) continue;
+      let g = grouped.get(hit.key);
+      if (!g) {
+        g = { key: hit.key, name: hit.name, primaryPid: p.pid, primaryIsHelper: isHelper, primaryUptime: p.uptimeS, processCount: 0, cpuPct: 0, memoryMb: 0, uptimeS: p.uptimeS, cmdHint: p.args };
+        grouped.set(hit.key, g);
+      }
+      g.processCount += 1;
+      g.cpuPct += p.cpuPct;
+      g.memoryMb += p.memoryMb;
+      if (p.uptimeS > g.uptimeS) g.uptimeS = p.uptimeS;
+      if ((g.primaryIsHelper && !isHelper) || (g.primaryIsHelper === isHelper && p.uptimeS > g.primaryUptime)) {
+        g.primaryPid = p.pid;
+        g.primaryIsHelper = isHelper;
+        g.primaryUptime = p.uptimeS;
+        g.cmdHint = p.args;
+      }
+    }
+
+    const ttlMs = 300000;
+    const reported = new Map();
+    for (const [k, v] of this.reportedAgents.entries()) {
+      if (now - (v.updatedAt || 0) > ttlMs) this.reportedAgents.delete(k);
+      else reported.set(k, v);
+    }
+    if (fs.existsSync(this.agentsLivePath)) {
+      const raw = readJson(this.agentsLivePath, null);
+      const list = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.agents) ? raw.agents : (raw && typeof raw === 'object' ? Object.values(raw) : []));
+      for (const item of list) {
+        if (!item || typeof item !== 'object') continue;
+        const rid = String(item.id || item.agent || '').trim().slice(0, 80);
+        if (!rid) continue;
+        const updatedAt = Number(item.updatedAt || now);
+        if (updatedAt > 0 && (now - updatedAt) > ttlMs) continue;
+        if (!reported.has(rid) || updatedAt >= Number(reported.get(rid)?.updatedAt || 0)) {
+          reported.set(rid, this._normalizeReportedAgent(item, updatedAt));
+        }
+      }
+    }
+
+    const results = [];
+    const matchedRepKeys = new Set();
+    for (const [key, g] of grouped.entries()) {
+      const rep = [...reported.values()].find(r => r.agent === key);
+      if (rep) matchedRepKeys.add(rep.id);
+      const cpuVal = Math.round(g.cpuPct * 10) / 10;
+      const summary = (rep && rep.summary) || (rep && rep.windowTitle) || (String(g.cmdHint || '').toLowerCase().includes('serve') ? 'Background service active' : 'Running locally');
+      results.push({
+        id: `${key}:${g.primaryPid}`,
+        agent: key,
+        name: (rep && rep.name) || g.name,
+        status: rep ? rep.status : (cpuVal >= 5 ? 'working' : 'running'),
+        summary: String(summary).slice(0, 160),
+        pid: g.primaryPid,
+        processCount: g.processCount,
+        cpuPct: cpuVal,
+        memoryMb: Math.round(g.memoryMb),
+        uptime: fmtUptime(g.uptimeS),
+        windowId: null,
+        windowTitle: (rep && rep.windowTitle) || '',
+        canFocus: true,
+        source: rep ? 'merged' : 'process',
+        progress: rep ? rep.progress : null,
+        cwd: (rep && rep.cwd) || '',
+        url: (rep && rep.url) || '',
+        updatedAt: rep ? rep.updatedAt : now,
+      });
+    }
+    for (const rep of reported.values()) {
+      if (matchedRepKeys.has(rep.id)) continue;
+      results.push({
+        id: rep.id,
+        agent: rep.agent,
+        name: rep.name,
+        status: rep.status,
+        summary: rep.summary || rep.windowTitle || 'Reported active',
+        pid: rep.pid || null,
+        processCount: rep.pid ? 1 : 0,
+        cpuPct: 0,
+        memoryMb: 0,
+        uptime: '',
+        windowId: null,
+        windowTitle: rep.windowTitle || '',
+        canFocus: Boolean(rep.pid || rep.url || rep.windowTitle),
+        source: 'reported',
+        progress: rep.progress,
+        cwd: rep.cwd || '',
+        url: rep.url || '',
+        updatedAt: rep.updatedAt,
+      });
+    }
+    const rank = { working: 0, waiting: 1, error: 2, running: 3, idle: 4, done: 5 };
+    results.sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4) || b.cpuPct - a.cpuPct || a.name.localeCompare(b.name));
+    return results;
+  }
+
+  _normalizeReportedAgent(payload, updatedAt = Date.now()) {
+    const valid = new Set(['running', 'working', 'idle', 'waiting', 'done', 'error']);
+    const agent = String(payload.agent || payload.id || 'custom').trim().toLowerCase().slice(0, 40);
+    const id = String(payload.id || `reported:${agent}`).trim().slice(0, 80);
+    const status = valid.has(String(payload.status || '').toLowerCase()) ? String(payload.status).toLowerCase() : 'working';
+    let progress = null;
+    if (payload.progress !== undefined && payload.progress !== null && Number.isFinite(Number(payload.progress))) {
+      progress = Math.max(0, Math.min(100, Math.round(Number(payload.progress))));
+    }
+    const pid = Number.isInteger(Number(payload.pid)) && Number(payload.pid) > 0 ? Number(payload.pid) : null;
+    const rawUrl = String(payload.url || '').trim().slice(0, 400);
+    const safeUrl = /^(https?|antigravity):\/\/\S+$/i.test(rawUrl) ? rawUrl : '';
+    return {
+      id,
+      agent,
+      name: String(payload.name || agent).trim().slice(0, 60),
+      status,
+      summary: String(payload.summary || payload.task || '').trim().slice(0, 160),
+      progress,
+      pid,
+      windowTitle: String(payload.windowTitle || '').trim().slice(0, 120),
+      cwd: String(payload.cwd || '').trim().slice(0, 200),
+      url: safeUrl,
+      updatedAt: Number(updatedAt || Date.now()),
+    };
+  }
+
+  async reportAgent(payload = {}) {
+    if (payload.clear) {
+      const id = String(payload.id || payload.agent || '').trim();
+      if (id) {
+        this.reportedAgents.delete(id);
+        this.reportedAgents.delete(`reported:${id}`);
+      } else {
+        this.reportedAgents.clear();
+      }
+      return { cleared: true, agents: await this.getRunningAgents() };
+    }
+    const entry = this._normalizeReportedAgent(payload);
+    this.reportedAgents.set(entry.id, entry);
+    return { entry, agents: await this.getRunningAgents() };
+  }
+
+  async focusAgent(payload = {}) {
+    const pid = Number.isInteger(Number(payload.pid)) && Number(payload.pid) > 0 ? Number(payload.pid) : null;
+    const agent = String(payload.agent || '').trim().toLowerCase();
+    const title = String(payload.windowTitle || '').trim();
+    const rawUrl = String(payload.url || '').trim();
+
+    if (process.platform === 'darwin') {
+      if (pid) {
+        const r = await execFileAsync('osascript', ['-e', `tell application "System Events" to set frontmost of first process whose unix id is ${pid} to true`], 1200);
+        if (r.ok) return { focused: true, method: 'osascript_pid' };
+      }
+      const appName = agent === 'antigravity' ? 'Antigravity' : agent === 'cursor' ? 'Cursor' : agent === 'claude' ? 'Claude' : (title || agent);
+      if (appName) {
+        const safe = appName.replace(/"/g, '');
+        const r = await execFileAsync('osascript', ['-e', `tell application "${safe}" to activate`], 1200);
+        if (r.ok) return { focused: true, method: 'osascript_app' };
+      }
+    } else if (process.platform === 'win32') {
+      const target = pid ? String(pid) : (title || agent).replace(/'/g, '');
+      if (target) {
+        const arg = pid ? pid : `'${target}'`;
+        const r = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(New-Object -ComObject WScript.Shell).AppActivate(${arg})`], 1500);
+        if (r.ok && /true/i.test(r.stdout)) return { focused: true, method: 'win32_activate' };
+      }
+    } else {
+      const wid = String(payload.windowId || '').trim();
+      if (/^0x[0-9a-fA-F]+$/.test(wid)) {
+        const r = await execFileAsync('wmctrl', ['-ia', wid], 900);
+        if (r.ok) return { focused: true, method: 'wmctrl' };
+      }
+      if (await this.focusPlayingApp(agent, title)) return { focused: true, method: 'wm_hint' };
+    }
+
+    if (rawUrl && /^(https?|antigravity):\/\/\S+$/i.test(rawUrl) && this.electron?.shell?.openExternal) {
+      try {
+        await this.electron.shell.openExternal(rawUrl);
+        return { focused: true, method: 'url' };
+      } catch { /* ignore */ }
+    }
+    return { focused: false, method: 'none' };
   }
 
   _detectTradingProvider(tr) {

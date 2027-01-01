@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
-  BarChart3,
+  Bot,
   CheckSquare,
   ChevronDown,
   ClipboardList,
@@ -102,7 +102,7 @@ import { SystemTool } from './tools/SystemTool';
 import { TimerTool } from './tools/TimerTool';
 import { TodosTool } from './tools/TodosTool';
 import { TradingTool } from './tools/TradingTool';
-import { UsageTool } from './tools/UsageTool';
+import { AgentsTool } from './tools/AgentsTool';
 import { formatTimerClock, useTimerState } from './tools/useTimerStore';
 import { VaultTool } from './tools/VaultTool';
 import { WeatherTool } from './tools/WeatherTool';
@@ -166,7 +166,7 @@ function renderToolIcon(id: IslandTabId, className = 'w-3.5 h-3.5') {
     case 'system': return <Cpu className={className} />;
     case 'discord': return <Headphones className={className} />;
     case 'trading': return <TrendingUp className={className} />;
-    case 'usage': return <BarChart3 className={className} />;
+    case 'agents': return <Bot className={className} />;
     case 'vault': return <Lock className={className} />;
     default: return <Music2 className={className} />;
   }
@@ -247,6 +247,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   const [privacy, setPrivacy] = useState<PrivacyStatus>({ mic: false, camera: false, screen: false });
   const [sysStats, setSysStats] = useState<SystemStats | null>(null);
   const [discordStatus, setDiscordStatus] = useState<DiscordStatus | null>(null);
+  const [hasRunningAgents, setHasRunningAgents] = useState(false);
   const [dragOverFile, setDragOverFile] = useState(false);
   const [pendingShelfFiles, setPendingShelfFiles] = useState<File[]>([]);
   const [isDesktopMode, setIsDesktopMode] = useState(false);
@@ -2037,8 +2038,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                     <DiscordTool palette={palette} onStatusChange={setDiscordStatus} />
                   ) : activeTab === 'trading' ? (
                     <TradingTool palette={palette} presentationMode={presentationMode} />
-                  ) : activeTab === 'usage' ? (
-                    <UsageTool />
+                  ) : activeTab === 'agents' ? (
+                    <AgentsTool onAgentsChange={list => setHasRunningAgents(list.some(a => a.status === 'working' || a.status === 'running' || a.status === 'waiting'))} />
                   ) : (
                     <VaultTool palette={palette} presentationMode={presentationMode} />
                   )}
@@ -2055,7 +2056,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                       const isActive = !showToolsManager && activeTab === id;
                       const showBadge =
                         (id === 'timer' && (timerRunning || timer.finished)) ||
-                        (id === 'discord' && Boolean(discordStatus?.inCall));
+                        (id === 'discord' && Boolean(discordStatus?.inCall)) ||
+                        (id === 'agents' && hasRunningAgents);
                       return (
                         <button
                           key={id}
@@ -2075,7 +2077,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
                           {showBadge && (
                             <span
                               className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${
-                                id === 'discord' ? 'bg-emerald-400' : timer.finished ? 'bg-amber-400' : 'bg-sky-400'
+                                id === 'discord' || id === 'agents' ? 'bg-emerald-400' : timer.finished ? 'bg-amber-400' : 'bg-sky-400'
                               }`}
                             />
                           )}
